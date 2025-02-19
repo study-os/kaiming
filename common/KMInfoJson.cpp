@@ -1,0 +1,359 @@
+/*
+ * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
+ *
+ * kaiming is licensed under the GPL v2.0+.
+ * 
+ * See the LICENSE file for more details.
+ */
+
+#include "KMInfoJson.h"
+#include <fstream>
+#include <filesystem>
+#include <regex>
+#include <iterator>
+#include "KMException.h"
+#include "KMStringUtils.h"
+
+namespace fs = std::filesystem;
+
+void KMInfoJson::InfoBase::baseParse()
+{
+    std::vector<std::string> channel_base = KMStringUtils::splitString(m_baseString, ":");
+    std::vector<std::string> id_version = KMStringUtils::splitString(channel_base.at(1), "/");
+    m_baseId = id_version.at(0);
+    m_baseVersion = id_version.at(1);
+}
+
+void KMInfoJson::InfoBase::versionParse()
+{
+    std::vector<std::string> versionNums = KMStringUtils::splitString(m_baseVersion, ".");
+    m_versionMajor = versionNums.at(0);
+    if (versionNums.size() >= 2)
+    {
+        m_versionMinor = versionNums.at(1);
+    }
+}
+
+bool KMInfoJson::InfoBase::checkVersion(const InfoBase &ver)
+{
+    if (m_versionMajor != ver.m_versionMajor)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+void KMInfoJson::loadFile(const std::string &jsonFile)
+{
+    m_root = KMJsonHelper::loadFile(jsonFile);
+
+    fromJson();
+}
+
+void KMInfoJson::saveFile(const std::string &jsonFile)
+{
+    fs::path baseDir = fs::path(jsonFile).parent_path();
+    if (!fs::exists(baseDir))
+    {
+        std::error_code ec;
+        bool result = fs::create_directories(baseDir.string(), ec);
+        if (!result && 0 != ec.value())
+        {
+            throw KMException(ec.message());
+        }
+    }
+
+    toJson();
+
+    std::ofstream o(jsonFile);
+    o << std::setw(4) << m_root << std::endl;
+}
+
+void KMInfoJson::setRoot(nlohmann::json &root)
+{
+    m_root = root;
+
+    fromJson();
+}
+
+nlohmann::json KMInfoJson::root()
+{
+    toJson();
+
+    return m_root;
+}
+
+void KMInfoJson::parsePermissions()
+{
+    if (!m_root.contains("permission"))
+    {
+        return;
+    }
+
+    if (m_root["permission"].is_array())
+    {
+        permissions.all = true;
+        return;
+    }
+
+    KMJsonHelper helper(m_root);
+    nlohmann::json j = helper.getObjectValue("permission");
+    if (!j.is_object())
+    {
+        return;
+    }
+
+    // 解析 "filesystem" 部分
+    if (j.contains("filesystem") && j["filesystem"].is_object())
+    {
+        KMJsonHelper permFs(j["filesystem"]);
+        permissions.xdgUserDirs = permFs.getBoolValue("xdg-user-dirs", false);
+        permissions.filesystemDirs = permFs.getStringListValue("filesystem-dirs");
+    }
+
+    // 解析 "net" 部分
+    if (j.contains("net") && j["net"].is_object())
+    {
+        KMJsonHelper permNet(j["net"]);
+        permissions.network = permNet.getBoolValue("network", false);
+        permissions.firewall = permNet.getBoolValue("firewall", false);
+        permissions.scanning = permNet.getBoolValue("scanning", false);
+    }
+
+    // 解析 "device" 部分
+    if (j.contains("device") && j["device"].is_object())
+    {
+        KMJsonHelper permDevice(j["device"]);
+        permissions.bluetooth = permDevice.getBoolValue("bluetooth", false);
+        permissions.microphone = permDevice.getBoolValue("microphone", false);
+        permissions.camera = permDevice.getBoolValue("camera", false);
+        permissions.usb = permDevice.getBoolValue("usb", false);
+        permissions.serial = permDevice.getBoolValue("serial", false);
+    }
+
+    // 解析 "processManager" 部分
+    if (j.contains("processManager") && j["processManager"].is_object())
+    {
+        KMJsonHelper permProcMan(j["processManager"]);
+        permissions.autostart = permProcMan.getBoolValue("autostart", false);
+    }
+
+    // 解析 "others" 部分
+    if (j.contains("others") && j["others"].is_object())
+    {
+        KMJsonHelper permOthers(j["others"]);
+        permissions.systemNotice = permOthers.getBoolValue("system-notice", false);
+        permissions.systemTime = permOthers.getBoolValue("system-time", false);
+        permissions.systemServer = permOthers.getBoolValue("system-server", false);
+        permissions.modifySystemSettings = permOthers.getBoolValue("modify-system-settings", false);
+        permissions.windowTop = permOthers.getBoolValue("window-top", false);
+        permissions.preventSleep = permOthers.getBoolValue("prevent-sleep", false);
+    }
+}
+
+const Permissions &KMInfoJson::getPermissions() const
+{
+    return permissions;
+}
+
+/**
+ * @brief : 解析JSON中的annotations字段
+ * @param : 包含自定义信息
+ * @return : void
+ */
+void KMInfoJson::parseAnnotations()
+{
+    // 解析annotations
+    if (m_root.contains("annotations") && m_root["annotations"].is_object())
+    {
+        KMJsonHelper annotions(m_root["annotations"]);
+        annotations.privilege = annotions.getBoolValue("kylin.privilege", false);
+        annotations.sysapp = annotions.getBoolValue("kylin.sysapp", false);
+    }
+}
+
+/**
+ * @brief 获取已解析的权限信息
+ * @return const Permissions& 返回对已解析权限结构体的常量引用
+ */
+const Annotations KMInfoJson::getAnnotations() const
+{
+    return annotations;
+}
+
+void KMInfoJson::fromJson()
+{
+    KMJsonHelper helper(m_root);
+    schema_version = helper.getStringValue("schema_version", "1.0");
+    id = helper.getStringValue("id");
+    archs = helper.getStringListValue("arch");
+    base = helper.getStringValue("base");
+    runtime = helper.getStringValue("runtime");
+    channel = helper.getStringValue("channel");
+    commands = helper.getStringListValue("command");
+    name = helper.getStringValue("name");
+    description = helper.getStringValue("description");
+    kind = helper.getStringValue("kind");
+    module = helper.getStringValue("module");
+    size = helper.getUInt64Value("size");
+    version = helper.getStringValue("version");
+    envs = helper.getStringMapValue("env");
+    license = helper.getStringValue("license");
+    homepage = helper.getStringValue("homepage");
+    maintainers = helper.getStringListValue("maintainer");
+
+    // name[zh_CN]
+    names = helper.fromPrefix("name[");
+    // description[zh_CN]
+    descriptions = helper.fromPrefix("description[");
+
+    // 解析权限字段
+    parsePermissions();
+    // 解析自定义字段
+    parseAnnotations();
+}
+
+void KMInfoJson::permissionToJson()
+{
+    if (permissions.all)
+    {
+        std::vector<std::string> permission;
+        permission.push_back("all");
+        KMJsonHelper helper(m_root);
+        helper.setStringListValue("permission", permission);
+        return;
+    }
+
+    // 写入 Filesystem
+    if (permissions.xdgUserDirs || permissions.filesystemDirs.size() > 0)
+    {
+        KMJsonHelper fsHelper(m_root["permission"]["filesystem"]);
+        fsHelper.setBoolValue("xdg-user-dirs", permissions.xdgUserDirs, permissions.xdgUserDirs);
+        fsHelper.setStringListValue("filesystem-dirs", permissions.filesystemDirs);
+    }
+
+    // 写入 Net
+    if (permissions.network || permissions.firewall || permissions.scanning)
+    {
+        KMJsonHelper netHelper(m_root["permission"]["net"]);
+        netHelper.setBoolValue("network", permissions.network, permissions.network);
+        netHelper.setBoolValue("firewall", permissions.firewall, permissions.firewall);
+        netHelper.setBoolValue("scanning", permissions.scanning, permissions.scanning);
+    }
+
+    // 写入 Device
+    if (permissions.bluetooth || permissions.microphone || permissions.camera || permissions.usb || permissions.serial)
+    {
+        KMJsonHelper deviceHelper(m_root["permission"]["device"]);
+        deviceHelper.setBoolValue("bluetooth", permissions.bluetooth, permissions.bluetooth);
+        deviceHelper.setBoolValue("microphone", permissions.microphone, permissions.microphone);
+        deviceHelper.setBoolValue("camera", permissions.camera, permissions.camera);
+        deviceHelper.setBoolValue("usb", permissions.usb, permissions.usb);
+        deviceHelper.setBoolValue("serial", permissions.serial, permissions.serial);
+    }
+
+    // 写入 ProcessManager
+    if (permissions.autostart)
+    {
+        KMJsonHelper pmHelper(m_root["permission"]["processManager"]);
+        pmHelper.setBoolValue("autostart", permissions.autostart, permissions.autostart);
+    }
+
+    // 写入 Others
+    if (permissions.systemNotice || permissions.systemTime || permissions.systemServer || permissions.modifySystemSettings || permissions.windowTop || permissions.preventSleep)
+    {
+        KMJsonHelper othersHelper(m_root["permission"]["others"]);
+        othersHelper.setBoolValue("system-notice", permissions.systemNotice, permissions.systemNotice);
+        othersHelper.setBoolValue("system-time", permissions.systemTime, permissions.systemTime);
+        // othersHelper.setBoolValue("system-calendar", permissions.systemCalendar, permissions.systemCalendar);
+        othersHelper.setBoolValue("system-server", permissions.systemServer, permissions.systemServer);
+        othersHelper.setBoolValue("modify-system-settings", permissions.modifySystemSettings, permissions.modifySystemSettings);
+        othersHelper.setBoolValue("window-top", permissions.windowTop, permissions.windowTop);
+        othersHelper.setBoolValue("prevent-sleep", permissions.preventSleep, permissions.preventSleep);
+    }
+}
+
+void KMInfoJson::annotationsToJson()
+{
+    if (annotations.privilege || annotations.sysapp)
+    {
+        KMJsonHelper annotationsHelper(m_root["annotations"]);
+        annotationsHelper.setBoolValue("kylin.privilege", annotations.privilege, annotations.privilege);
+        annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
+    }
+}
+
+void KMInfoJson::toJson()
+{
+    m_root["schema_version"] = schema_version;
+    m_root["id"] = id;
+    m_root["base"] = base;
+    m_root["runtime"] = runtime;
+
+    KMJsonHelper helper(m_root);
+    helper.setStringValue("channel", channel);
+    helper.setStringValue("name", name);
+    helper.setStringValue("description", description);
+    helper.setStringValue("kind", kind);
+    helper.setStringValue("module", module);
+    helper.setUInt64Value("size", size);
+    helper.setStringValue("version", version);
+    helper.setStringValue("license", license);
+    helper.setStringValue("homepage", homepage);
+
+    helper.setStringListValue("arch", archs);
+    helper.setStringListValue("command", commands);
+    helper.add(names);
+    helper.add(descriptions);
+    helper.setStringMapValue("env", envs);
+    helper.setStringListValue("maintainer", maintainers);
+
+    permissionToJson();
+
+    annotationsToJson();
+}
+
+KMRef KMInfoJson::baseRef() const
+{
+    return parseKMRef(base);
+}
+
+KMRef KMInfoJson::runtimeRef() const
+{
+    if (runtime.empty())
+    {
+        return KMRef();
+    }
+
+    return parseKMRef(runtime);
+}
+
+/**
+ * @brief : 解析ref成KMRef
+ * @param : [in] ref, 格式：${channel}:${base-id}/${base-version}/${arch}
+ * @return: KMRef
+ */
+KMRef KMInfoJson::parseKMRef(const std::string &ref)
+{
+    std::regex reg{ "[:/]" };
+    std::vector<std::string> splits{ std::sregex_token_iterator(ref.begin(), ref.end(), reg, -1), std::sregex_token_iterator() };
+
+    if (splits.size() != 4)
+    {
+        throw KMException("The format of base and runtime must be : ${channel}:${base-id}/${base-version}/${arch}");
+    }
+
+    KMRef kmref = {
+        .id = splits.at(1),
+        .channel = splits.at(0),
+        .version = splits.at(2),
+        .arch = splits.at(3),
+        .module = "",
+        .branch = "",
+        .kind = "",
+        .baseInstallDir = "",
+    };
+
+    return kmref;
+}

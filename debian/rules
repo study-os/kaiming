@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+# See debhelper(7) (uncomment to enable)
+# output every command that modifies files on the build system.
+
+export DH_VERBOSE = 1
+export DEB_BUILD_OPTIONS = nocheck # Avoid dh_auto_test check
+
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- "-GNinja"
+
+override_dh_auto_build:
+	dh_auto_build -- -j8
+
+#TODO暂时删除，后续可能更改路径
+override_dh_installdocs:
+#	mkdir -p $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming
+
+override_dh_installchangelogs:
+#	cp -a debian/changelog $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
+#	cp -a debian/copyright $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/copyright
+#	chmod -x  $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
+#	gzip -9 -f $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
+
+

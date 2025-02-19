@@ -1,0 +1,16 @@
+#!/bin/bash
+# 删除符号链接 (如果存在)
+if [ -L /usr/bin/kaiming ]; then
+	rm -f /usr/bin/kaiming
+fi
+
+if [ -L /usr/bin/kaiming-system-dbus ]; then
+	rm -f /usr/bin/kaiming-system-dbus
+fi
+
+
+if [ -L /usr/bin/kaiming-session-dbus ]; then
+    rm -f /usr/bin/kaiming-session-dbus
+fi
+
+exit 0

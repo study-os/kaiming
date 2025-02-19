@@ -1,0 +1,654 @@
+kaiming (0.90.1-ok0.2k0.17) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 版本号3段是在线安装不上
+  * 其他改动影响域: 开明包在线安装
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Fri, 24 Jan 2025 16:07:02 +0800
+
+kaiming (0.90.1-ok0.2k0.16) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 新的base、runtime中bin等目录换成了软连接，需要注释部分代码
+  * 其他改动影响域: 构建
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Fri, 17 Jan 2025 17:11:36 +0800
+
+kaiming (0.90.1-ok0.2k0.15) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 17 Jan 2025 17:11:36 +0800
+
+kaiming (0.90.1-ok0.2k0.14) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 拆包逻辑优化
+  * 其他改动影响域: 拆包
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 15 Jan 2025 20:48:31 +0800
+
+kaiming (0.90.1-ok0.2k0.13) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 修复安全类软件提权问题; 新规范开发
+  * 其他改动影响域: 全领域
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Wed, 1 Jan 2025 18:00:13 +0800
+
+kaiming (0.90.1-ok0.2k0.12) v11-2503; urgency=medium
+
+  * BUG: 无 
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 全领域
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 03 Jan 2025 18:50:53 +0800
+
+kaiming (0.90.1-ok0.2k0.11) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 全领域
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 20 Dec 2024 18:27:02 +0800
+
+kaiming (0.90.1-ok0.2k0.10) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 更改脚本权限和删除dbus-c++库使用
+  * 其他改动影响域: 全领域
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 11 Dec 2024 15:18:54 +0800
+
+kaiming (0.90.1-ok0.2k0.9) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 全领域
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 11 Dec 2024 14:04:32 +0800
+
+kaiming (0.90.1-ok0.2k0.8) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 全领域
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Thu, 05 Dec 2024 17:40:06 +0800
+
+kaiming (0.90.1-ok0.2k0.7) v11-2501; urgency=medium
+
+  * BUG: 
+  - 修改离线包的desktop首次安装修改失败问题
+
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 02 Dec 2024 17:28:48 +0800
+
+kaiming (0.90.1-ok0.2k0.6) v11-2501; urgency=medium
+
+  * BUG: 无
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：合并分支版本
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 29 Nov 2024 11:10:32 +0800
+
+kaiming (0.90.1-ok0.2k0.5) v11-2501; urgency=medium
+
+  * BUG: 无
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：
+  - 增加离线包squashfs支持
+  - 完善包管理命令
+  - 完善运行命令
+  - 完善编译命令
+  - 增加自动补全脚本
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 29 Nov 2024 10:43:49 +0800
+
+kaiming (0.90.1-ok0.2k0.4) v11-2501; urgency=medium
+
+  * BUG: 无
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：合并分支版本
+
+  * 其他改动影响域：无
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Mon, 25 Nov 2024 14:00:00 +0800
+
+kaiming (0.90.1-ok0.2k0.3) v11-2501; urgency=medium
+
+  * BUG: 无
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：
+  - 修改命令行解析，去除 boost 库依赖
+  - 修改dbus接口，去除 rapidJson 库依赖
+  - 增加离线包安装功能
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 13 Nov 2024 17:03:54 +0800
+
+kaiming (0.90.1-ok0.2k0.2) v11-2501; urgency=medium
+
+  * BUG: 无
+  * 任务：无
+  * 需求：无
+
+  * 其他改动说明：
+  - 避免做镜像由于 tmpfs 文件系统导致失败问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 08 Nov 2024 18:20:57 +0800
+
+kaiming (0.90.1-ok0.2k0.1) v11-2501; urgency=medium
+
+  * 修改版本号，增加 kM.N 标志
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 22 Oct 2024 13:53:09 +0800
+
+kaiming (0.90.1-ok0.1) v11-2501; urgency=medium
+
+  * 修改版本号
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 22 Oct 2024 11:19:00 +0800
+
+kaiming (0.90.1) nile; urgency=medium
+
+  *  修改版本号
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Tue, 15 Oct 2024 11:13:13 +0800
+
+kaiming (0.16.0-6.1) nile; urgency=medium
+
+  *  增加校验和文件
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Sat, 12 Oct 2024 12:19:13 +0800
+
+kaiming (0.16.0-6) nile; urgency=medium
+
+  * 修复使用命令 --unused 卸载时错误删除依赖的runtime/base的问题
+  * 回退版本, 家目录文件都可修改
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 11 Oct 2024 16:41:20 +0800
+
+kaiming (0.16.0-5) nile; urgency=medium
+
+  * 修复 list 命令权限报错问题
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 11 Oct 2024 10:08:27 +0800
+
+kaiming (0.16.0-4.2) nile; urgency=medium
+
+  * 修复部分问题
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 10 Oct 2024 20:37:25 +0800
+
+kaiming (0.16.0-4) nile; urgency=medium
+
+  * 处理降级问题
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 04 Oct 2024 19:45:43 +0800
+
+kaiming (0.16.0-3) nile; urgency=medium
+
+  * 处理 devel 模块安装问题 
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 01 Oct 2024 17:47:58 +0800
+
+kaiming (0.16.0-2) nile; urgency=medium
+
+  * 增加卸载功能
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 30 Sep 2024 14:37:42 +0800
+
+kaiming (0.16.0-1) nile; urgency=medium
+
+  * 三段式代码处理 info 命令编译问题
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 30 Sep 2024 11:19:13 +0800
+
+kaiming (0.16.0-0) nile; urgency=medium
+
+  * 三段式代码整改 
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Sun, 29 Sep 2024 18:08:15 +0800
+
+kaiming (0.15.3) nile; urgency=medium
+
+  * [BUG]: 
+  - #IA95LY, 【开明】执行命令权限不足时，无任何提示 
+  - #I9Q3YZ, 【开明包】install命令后不输入内容直接点回车，不会安装且命令也不会退出 
+
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 适配kare和kaiming包规范，目前将exports目录数据统一放到/opt/kaiming目录下
+  - 修复trigger缓存文件生成失败问题
+
+  * 其他改动影响域：
+  - 修改影响包括安装、卸载、更新、修复等模块
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 11 Jul 2024 10:10:18 +0800
+
+kaiming (0.15.2) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 适配kare和kaiming包规范，目前将exports目录数据统一放到/var/opt/kaiming目录下
+  - 修复trigger缓存文件生成失败问题
+
+  * 其他改动影响域：
+  - 修改影响包括安装、卸载、更新、修复等模块
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 04 Jul 2024 11:31:54 +0800
+
+kaiming (0.15.1) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 适配kare和kaiming包规范，目前将exports目录数据统一放到/opt/kaiming目录下
+
+  * 其他改动影响域：
+  - 修改影响包括安装、卸载、更新、修复等模块
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 03 Jul 2024 17:56:39 +0800
+
+kaiming (0.15.0) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 开明不可变系统配置规范适配
+
+  * 其他改动影响域：无
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Tue, 2 July 2024 11:26:46 +0800
+
+kaiming (0.14.21) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 更改信息显示接口，避免软件商店在未发布情况下仍旧显示应用问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 13 Jun 2024 11:26:46 +0800
+
+kaiming (0.14.20) nile; urgency=medium
+
+  * BUG: 无
+  * 需求: 无
+  * 其他改动说明: 1、提供--show-commit和--show-metadata的功能
+                  2、修改原逻辑的bug，无法查询sdk和运行时信息
+  * 其它改动影响域: 无
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Sat, 08 Jun 2024 17:17:54 +0800
+
+kaiming (0.14.19) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理安装 org.kde.kamoso 包后桌面快捷方式双击运行失败问题
+  - 添加元数据文件 dbus socket 设置功能
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 06 Jun 2024 11:31:37 +0800
+
+kaiming (0.14.18) nile; urgency=medium
+
+  * [BUG]:
+  - 229138 【开明包】商店客户端显示的软件大小不对
+
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 修复运行时 info 查看信息失败问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 05 Jun 2024 11:20:18 +0800
+
+kaiming (0.14.17) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 添加 ostree 运行依赖
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 04 Jun 2024 21:15:05 +0800
+
+kaiming (0.14.16) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 安装时初始化本地仓库目录
+  - 处理安装包app.moosync.moosync段错误问题
+  - 处理运行时org.freedesktop.Platform安装不上问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 04 Jun 2024 20:55:43 +0800
+
+kaiming (0.14.15) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理安装报错问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 03 Jun 2024 21:37:05 +0800
+
+kaiming (0.14.14) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理编译问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 03 Jun 2024 18:10:19 +0800
+
+kaiming (0.14.13) nile; urgency=medium
+
+  * [BUG]:
+  - #I9NFW8 【开明包】安装完开明包后，各应用在开始菜单、固定在任务栏、桌面快捷方式、全局搜索的图标均显示异常
+
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 03 Jun 2024 17:42:52 +0800
+
+kaiming (0.14.12) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理 Ninja 编译问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 03 Jun 2024 14:43:54 +0800
+
+kaiming (0.14.11) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 修改默认编译为Ninja，增加8核编译参数加快编译
+  - 处理Wayland环境运行失败问题，增加DISPLAY环境变量
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Sat, 01 Jun 2024 18:50:16 +0800
+
+kaiming (0.14.10) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理编译错误问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 31 May 2024 17:34:42 +0800
+
+kaiming (0.14.9) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 更改desktop中Exec字段，解决桌面快捷方式双击不能打开问题
+  - 删除 lib 库形式代码，解决重复编译问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 30 May 2024 22:47:52 +0800
+
+kaiming (0.14.8) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 编译时指定链接libpthread库，处理低版本(v10 sp1)编译不过问题
+  - 修复部分 dbus 无法注册导致无法启动的问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 30 May 2024 16:00:59 +0800
+
+kaiming (0.14.7) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 添加 app 和 runtime 的环境变量参数设置
+  - 更改仓库默认源
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 30 May 2024 15:01:39 +0800
+
+kaiming (0.14.6) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：处理编译问题
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 29 May 2024 15:33:50 +0800
+
+kaiming (0.14.5) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理repair命令的进度信息显示错误问题
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 29 May 2024 14:45:58 +0800
+
+kaiming (0.14.4) nile; urgency=medium
+
+  * [BUG]:
+  - I9QAR8 处理离线安装进度条显示有误问题
+
+  * 任务号：无
+  * 需求号：无
+
+  * 其他改动说明：
+  - 处理不可变系统--bind目录不存在问题，运行时添加文件夹存在判断规则
+
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Mon, 27 May 2024 17:32:46 +0800
+
+kaiming (0.14.3) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：处理编译错误
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 24 May 2024 09:51:09 +0800
+
+kaiming (0.14.2) nile; urgency=medium
+
+  * [BUG]:
+    - #I9Q653 【主要】【开明包】修复开明包失败
+
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 23 May 2024 20:58:34 +0800
+
+kaiming (0.14.1) nile; urgency=medium
+
+  * [BUG]:
+    - 228340 【软件商店客户端】在历史安装界面，勾选开明软件，点击一键安装，安装进度卡住
+    - 228419 【软件商店客户端】不能检测到开明更新软件
+
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Thu, 16 May 2024 22:21:41 +0800
+
+kaiming (0.14.0) nile; urgency=medium
+
+  * [BUG]: 无
+  * 任务号：无
+  * 需求号：
+    - 【需求27750】辅助工具模块开发--repair子命令
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 14 May 2024 17:05:43 +0800
+
+kaiming (0.13.1) nile; urgency=medium
+
+  * [BUG]
+    - close-cd: #I9N0ZN 重复执行在线和离线安装命令，终端会显示nothing to do，建议显示为该应用已安装
+    - close-cd: #I9N13F 下载进度条一直显示为0%，无下载完成提示，实际下载成功
+    - close-cd: #I9NYYJ 升级进度条一直显示0%
+    - close-cd: #I9OC3T dev.vieb.Vieb卸载后重新安装报文件已存在的错误
+
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Sat, 11 May 2024 16:56:30 +0800
+
+kaiming (0.13.0) nile; urgency=medium
+
+  * [BUG]
+    - close-cd: #I9EVEL 【次要】开明包已安装的情况下再继续执行安装命令，终端会显示段错误信息
+    - close-cd: #I9EO90 【次要】下载后首次运行开明应用报错，之后正常
+
+  * 任务号：无
+  * 需求号：
+    - 【需求27741】【开明包】离线导出多个开明包
+    - 【需求27742】【开明包】离线安装单个开明包
+    - 【需求27743】【开明包】软件包升级
+    - 【需求29508】【开明包】info显示应用具体信息
+    - 【需求27749】【开明包】enter命令进入应用沙箱环境
+    - 【需求29381】【开明包】ps/kill命令查看和关闭开明进程
+    - 【需求27753、27754】【开明包】权限管控
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Tue, 07 May 2024 10:03:29 +0800
+
+kaiming (0.5.19) nile; urgency=medium
+
+  * [BUG]
+    - close-cd: #I9DCVE 安装开明包后会有错误信息，建议安装成功后不会有错误信息
+    - close-cd: #I9DGK1 不支持多个开明包同时安装
+    - close-cd: #I9DCSC [wayland] 无法运行开明包
+
+  * 任务号：无
+  * 需求号：无
+  * 其他改动说明：无
+  * 其他改动影响域：无
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 03 Apr 2024 14:46:28 +0800
+
+kaiming (0.5.18) nile; urgency=medium
+
+  * complete kaiming install command
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Fri, 05 Jan 2024 10:37:49 +0800
+

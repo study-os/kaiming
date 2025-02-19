@@ -1,0 +1,70 @@
+#!/bin/sh
+
+set -e
+
+adduser \
+	--force-badname \
+	--gecos "Kaiming system-wide installation helper" \
+	--group \
+	--home /nonexistent \
+	--no-create-home \
+	--quiet \
+	--system \
+	_kaiming
+
+kaimingdesktopdir="/opt/kaiming/share/applications"
+kaimingicondir="/opt/kaiming/share/icons"
+kaimingdir="/opt/kaiming"
+kaimingrepo="/opt/kaiming/repo"
+kaimingreposummaries="/opt/kaiming/repo/tmp/cache/summaries"
+kaimingurl="https://archive2.kylinos.cn/KM/repo-v11"
+
+if [ ! -d "${kaimingdir}" ]; then
+	mkdir -p "${kaimingdir}"
+fi
+
+if [ ! -d "${kaimingdesktopdir}" ]; then
+	mkdir -p "${kaimingdesktopdir}"
+fi
+
+if [ ! -d "${kaimingicondir}" ]; then
+	mkdir -p "${kaimingicondir}"
+fi
+
+if [ -e /etc/bash_completion.d/kaiming_completion.sh ]; then
+	chmod +x /etc/bash_completion.d/kaiming_completion.sh
+	#source /etc/bash_completion.d/kaiming_completion.sh
+fi
+
+# if [ ! -d "${kaimingrepo}" ]; then
+# 	ostree init --mode=bare-user --repo "${kaimingrepo}"
+# 	ostree remote add kaiming-repo --no-gpg-verify "${kaimingurl}"  --repo "${kaimingrepo}"
+# fi
+
+# if [ ! -d "${kaimingreposummaries}" ]; then
+# 	mkdir -p "${kaimingreposummaries}"
+# fi
+
+if [ ! -e /usr/bin/kaiming ]; then
+	ln -s /opt/kaiming-tools/bin/kaiming /usr/bin/kaiming
+fi
+
+if [ ! -e /usr/bin/kaiming-system-dbus ]; then
+	ln -s /opt/kaiming-tools/bin/kaiming-system-dbus /usr/bin/kaiming-system-dbus
+fi
+
+if [ ! -e /usr/bin/kaiming-session-dbus ]; then
+	ln -s /opt/kaiming-tools/bin/kaiming-session-dbus /usr/bin/kaiming-session-dbus
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming_version.sh ]; then
+    chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
+    /opt/kaiming-tools/bin/kaiming_version.sh
+fi
+
+systemctl enable org.kylin.kaiming.service
+
+
+exit 0
+
+# vim:set sw=4 sts=4 et:

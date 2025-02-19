@@ -1,0 +1,303 @@
+/*
+ * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
+ *
+ * kaiming is licensed under the GPL v2.0+.
+ * 
+ * See the LICENSE file for more details.
+ */
+
+#include "KMList.h"
+
+#include <sys/personality.h>
+#include <fcntl.h>
+#include <grp.h>
+#include <pwd.h>
+
+#include "common/KMInfoJson.h"
+#include "common/KMError.h"
+#include "common/KMLogger.h"
+#include "common/KMUtil.h"
+
+/**
+ * @brief list命令行选项
+ */
+class KMList::Options : public KMOption::Options
+{
+public:
+    Options() = default;
+    ~Options() override = default;
+
+protected:
+    /**
+     * @brief 命令行参数解析后操作
+     */
+    void preParseHook() override;
+
+    /**
+     * @brief 命令行参数解析后操作
+     */
+    void postParseHook() override;
+
+private:
+    /**
+     * @brief 命令行参数添加描述选项
+     */
+    void addOptions();
+
+public:
+    bool m_bHelp;
+    string m_sideload;
+    string m_arch;
+    string m_kind;
+};
+
+void KMList::Options::preParseHook()
+{
+    addOptions();
+}
+
+/**
+ * @brief 命令行参数解析后操作
+ */
+void KMList::Options::postParseHook()
+{
+    if (m_bHelp)
+    {
+        showUsage();
+        exit(EXIT_SUCCESS);
+    }
+}
+
+/**
+ * @brief 命令行参数添加描述选项
+ */
+void KMList::Options::addOptions()
+{
+    setDescription(_("\nUsage:\n \tkaiming list [options…]  - display installed applications or runtime\n"));
+    //CHANGE帮助选项
+    addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display Help Options"));
+    
+    //应用选项
+    addOption("arch","", KMOption::value<std::string>(&m_arch), _("specify architecture"));
+    addOption("kind","", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
+}
+
+
+class KMList::Private
+{
+public:
+    std::shared_ptr<Options> m_options;
+    std::shared_ptr<KMFolder> m_folder;
+    std::shared_ptr<KMUtil> m_util;
+    std::shared_ptr<KMEnv> m_env;
+    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
+    std::shared_ptr<KMFormatter> m_formatter; // 格式化输出
+
+    map<string, KMRef> m_localRefs;        // 本地安装的软件包列表
+    list<KMLocalInfoList> m_localInfoList; // 所有显示的本地信息
+};
+
+REGISTER_SUBCOMMAND_DYNCREATE(list, KMList)
+
+KMList::KMList()
+    : d(std::make_unique<Private>())
+{
+    init();
+}
+
+KMList::~KMList() = default;
+
+/**
+ * @brief list 命令参数处理,不需要参数
+ *
+ * 列出所有已安装的软件包信息,只支持不含参数
+ *
+ * 使用实例:
+ *      1. kaiming list
+ *
+ * @param argc
+ * @param argv
+ * @return int
+ */
+int KMList::dispose(int argc, char **argv)
+{
+    vector<string> vecList;
+    for (int i = 1; i < argc; i++)
+    {
+        if (argv[i][0] != '-')
+        {
+            vecList.emplace_back(argv[i]);
+            continue;
+        }
+        else if (!vecList.empty())
+        {
+            kmlogger.error("args error");
+            return KM_ERROR_INVALID_ARGS;
+        }
+    }
+
+    init();
+
+    d->m_options->parseCommandLine(argc, argv);
+
+    if (!vecList.empty())
+    {
+        kmlogger.error("Args number error, not support args.");
+        printf("%s\n", _("Args number error, not support args."));
+        return KM_ERROR_INVALID_ARGS;
+    }
+    vecList.clear();
+
+    int ret = start(vecList);
+
+    return ret;
+}
+
+/**
+ * @brief 列出所有的已安装软件包
+ *
+ *
+ * @param vecName
+ * @return int
+ */
+int KMList::start(const vector<string> &vecName)
+{
+    if (vecName.empty())
+    {
+        kmlogger.info("Args is empty, so list all packages.");
+
+        d->m_formatter->setColumnWidth(35, 35, 15, 25, 15, 18, 30, 15);
+        d->m_formatter->setShowArch(true);
+        d->m_formatter->setShowChannel(true);
+        d->m_formatter->printHeader();
+
+        auto layersPath = d->m_folder->getLayersPath();
+        auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation());
+        if (fs::exists(layersPath))
+        {
+            findInfoJsonFiles(layersPath,"info.json", layersPath);
+        }
+        if (fs::exists(develPath))
+        {
+            findInfoJsonFiles(develPath,"info.json", develPath);
+        }
+        d->m_formatter->printFooter();
+    }
+
+    return 0;
+}
+
+void KMList::init()
+{
+    d->m_options = std::make_shared<Options>();
+    d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
+    d->m_util = std::make_shared<KMUtil>();
+    d->m_env = std::make_shared<KMEnv>();
+    d->m_formatter = std::make_shared<KMFormatter>();
+}
+
+/**
+ * @brief 格式化文件大小
+ *
+ * @param size
+ * @return string
+ */
+std::string KMList::formatFileSize(double size) const
+{
+    vector<string> units = { "B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
+    int index = 0;
+
+    while (size >= 1024.0 && index < units.size())
+    {
+        size /= 1024.0;
+        index++;
+    }
+
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(1) << size << " " << units[index];
+    return oss.str();
+}
+
+void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targetFilename, const std::string &destDir) 
+{ 
+    KMInfoJson infoJson;
+    for (const auto &dirEntry : fs::directory_iterator(dirPath))
+    {   
+        KMEntry localInfo;
+        KMLocalInfoList localList;
+
+        if (fs::is_symlink(fs::path(dirEntry)))
+        {
+            continue;
+        }
+
+        if (fs::is_directory(dirEntry)) 
+        {  
+            // 递归处理子目录
+            std::string subSrcDir = dirEntry.path().string();
+            std::string subDestDir = destDir + "/" + dirEntry.path().filename().string();
+            fs::create_directory(subDestDir);
+            
+            // 过滤 "entires", "files" 目录，避免过深遍历或遍历到 bluetooth 这种 700权限目录导致读取权限有问题
+            if (subSrcDir.find("/entries") != std::string::npos || subSrcDir.find("/files") != std::string::npos)
+            {
+                continue;
+            }
+
+            // 如果是目录，则递归调用  
+            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir);  
+        }
+        else if (dirEntry.is_regular_file() && dirEntry.path().filename() == targetFilename)
+        {
+            fs::path infoJsonPath = dirEntry.path();
+
+            // 调用 loadFile() 函数解析info.json文件
+            infoJson.loadFile(infoJsonPath);
+
+            // 获取信息
+            localInfo.id = infoJson.id;
+            localInfo.channel = infoJson.channel;
+            localInfo.module = infoJson.module;
+            localInfo.version = infoJson.version;
+            localInfo.size = formatFileSize(infoJson.size);
+            localInfo.name = infoJson.name;
+            localInfo.description = infoJson.description; 
+            std::ostringstream oss;
+            for (size_t i = 0; i < infoJson.archs.size(); ++i) 
+            {
+                oss << infoJson.archs[i];
+                if (i != infoJson.archs.size() - 1) 
+                {
+                    oss << ", ";  // 分隔符
+                }
+            }
+            localInfo.arch = oss.str();
+            localList.kind = infoJson.kind;
+            localList.archs = infoJson.archs;
+            
+            // 获取当前语言环境，输出对应语言环境下的name和description
+            std::string localeName = KMUtil::getCurrentLocale();
+            localInfo.name = !infoJson.names["name[" + localeName + "]"].empty() ? infoJson.names["name[" + localeName + "]"] : infoJson.name;
+            KMStringUtils::removeTrailingNewline(localInfo.name);
+            localInfo.description = !infoJson.descriptions["description[" + localeName + "]"].empty() ? infoJson.descriptions["description[" + localeName + "]"] : infoJson.description;
+            KMStringUtils::removeTrailingNewline(localInfo.description);
+
+            // 使用--kind --arch参数时过滤，只输出匹配的应用
+            if(d->m_options->m_arch.empty())
+            {
+                d->m_options->m_arch = KMUtil::kmGetArch();
+            }
+            bool matchArch = std::find(localList.archs.begin(), localList.archs.end(), d->m_options->m_arch) != localList.archs.end();
+            if(matchArch)
+            {
+                localInfo.arch = d->m_options->m_arch;
+            }
+            bool matchKind = d->m_options->m_kind.empty() || localList.kind == d->m_options->m_kind;
+            if (matchArch && matchKind)
+            {
+                d->m_formatter->printEntry(localInfo);
+            }
+            break;
+        }
+    }
+}

@@ -1,0 +1,422 @@
+# Chinese translations for PACKAGE package
+# PACKAGE 软件包的简体中文翻译.
+# Copyright (C) 2024 THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# soda <soda@soda-thinkcentrem737t-n000>, 2024.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2024-11-14 13:57+0800\n"
+"PO-Revision-Date: 2024-11-15 11:08+0800\n"
+"Last-Translator: soda <soda@soda-thinkcentrem737t-n000>\n"
+"Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: app/info/KMInfoCommand.cpp:93
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming info [option…] [quote…] - View information on locally installed "
+"apps\n"
+msgstr ""
+"\n"
+"用法:\n"
+" \tkaiming info [选项…] [引用…] - 查看本地已安装应用的信息\n"
+
+#: app/info/KMInfoCommand.cpp:95
+msgid "display help information"
+msgstr "显示帮助信息"
+
+#: app/info/KMInfoCommand.cpp:96
+msgid "display all files installed by the application"
+msgstr "显示应用安装的所有文件"
+
+#: app/info/KMInfoCommand.cpp:97
+msgid "specify architecture"
+msgstr "指定架构"
+
+#: app/info/KMInfoCommand2.cpp:974
+msgid "specify architecture1234"
+msgstr "指定架构"
+
+#: app/info/KMInfoCommand.cpp:100
+msgid "application name"
+msgstr "应用程序名称"
+
+#: app/info/KMInfoCommand.cpp:298
+msgid "Name:"
+msgstr "名称"
+
+#: app/info/KMInfoCommand.cpp:299
+msgid "Id:"
+msgstr "标识"
+
+#: app/info/KMInfoCommand.cpp:300
+msgid "Branch:"
+msgstr "分支"
+
+#: app/info/KMInfoCommand.cpp:301
+msgid "Module:"
+msgstr "模块"
+
+#: app/info/KMInfoCommand.cpp:302
+msgid "Version:"
+msgstr "版本"
+
+#: app/info/KMInfoCommand.cpp:303
+msgid "Size:"
+msgstr "大小"
+
+#: app/info/KMInfoCommand.cpp:304
+msgid "Description:"
+msgstr "描述"
+
+#: app/info/KMInfoCommand.cpp:305
+msgid "Runtime:"
+msgstr "运行时"
+
+#: app/info/KMInfoCommand.cpp:310
+msgid "Commit:"
+msgstr "提交"
+
+#: app/info/KMInfoCommand.cpp:314
+msgid "Parent:"
+msgstr "父级"
+
+#: app/info/KMInfoCommand.cpp:319
+msgid "Subject:"
+msgstr "属于"
+
+#: app/info/KMInfoCommand.cpp:324
+msgid "Date:"
+msgstr "时间"
+
+#: app/install/KMInstall.cpp:81
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming install [option…] [quote…] - Install applications or runtime\n"
+msgstr ""
+"\n"
+"用法:\n"
+" \tkaiming install [选项…] [引用…] - 安装应用程序或运行时\n"
+
+#: app/install/KMInstall.cpp:84
+msgid "automatic answer to all questions is yes"
+msgstr "对所有问题自动回答是"
+
+#: app/install/KMInstall.cpp:88
+msgid "specify the type, such as app, runtime, base, extension, depend"
+msgstr "指定类型,如 app, runtime, base, extension, depend"
+
+#: app/install/KMInstall.cpp:91
+msgid "specify the application REF"
+msgstr "指定应用REF"
+
+#: app/kill/KMKill.cpp:72
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming kill [option…] containerid/pid/appid - Stop the running container "
+"application\n"
+msgstr ""
+"\n"
+"用法:\n"
+" \tkaiming kill [选项…] containerid/pid/appid - 停止正在运行的容器应用\n"
+
+#: app/kill/KMKill.cpp:75
+msgid "Display Help Options"
+msgstr "显示帮助选项"
+
+#: app/kill/KMKill.cpp:78
+msgid ""
+"ref support:\n"
+"containerId containerId \n"
+"pid processID \n"
+"id applicationID"
+msgstr ""
+"ref 支持:\n"
+"containerId 容器ID \n"
+"pid 进程ID \n"
+"id 应用ID"
+
+#: app/list/KMList.cpp:76
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming list [options…]  - display installed applications or runtime\n"
+msgstr "\n用法:\n \tkaiming list [选项…]  - 显示已安装应用程序或运行时\n"
+
+#: app/list/KMList.cpp:78
+msgid "display Help Options"
+msgstr "显示帮助选项"
+
+#: app/list/KMList.cpp:82
+msgid "specify the type, such as app, runtime, base, extension"
+msgstr "指定类型,如 app, runtime, base,extension"
+
+#: app/list/KMList.cpp:150
+msgid "Args number error, not support args."
+msgstr "参数编号错误，不支持参数。"
+
+#: app/ps/KMPS.cpp:72
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming ps [options]  - list the running container applications\n"
+msgstr "\n用法:\n \tkaiming ps [选项]  - 列出正在运行的容器应用\n"
+
+#: app/ps/KMPS.cpp:73
+msgid "display help options"
+msgstr "显示帮助选项"
+
+#: app/ps/KMPS.cpp:150
+msgid "appid"
+msgstr "应用id"
+
+#: app/ps/KMPS.cpp:150
+msgid "containerid"
+msgstr "容器id"
+
+#: app/ps/KMPS.cpp:150
+msgid "pid"
+msgstr "进程id"
+
+#: app/ps/KMPS.cpp:150
+msgid "path"
+msgstr "路径"
+
+#: app/ps/KMPS.cpp:155
+#, c-format
+msgid "%-30s %-40s %-10s %-80s\n"
+msgstr "%-30s %-40s %-10s %-80s\n"
+
+#: app/enter/KMEnter.cpp:69
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming enter [options...] containerid/pid/appid commands - run commands "
+"in a running container\n"
+msgstr "\n用法:\n \tkaiming enter [选项...] containerid/pid/appid commands - 在正在运行的容器中运行命令\n"
+
+#: app/repair/KMRepair.cpp:80
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming repair [options…] [quote…] - repair applications or runtime\n"
+msgstr "\n用法:\n \tkaiming repair [选项…] [引用…] - 修复应用程序或运行时\n"
+
+#: app/run/KMRunnerOptions.cpp:52
+msgid ""
+"\n"
+"Describe:\n"
+" \tkaiming run [OPTION…] ref args - run the installed application\n"
+msgstr "\n说明:\n \tkaiming run [OPTION…] ref args - 运行已安装的应用\n"
+
+#: app/run/KMRunnerOptions.cpp:55
+msgid "using the development runtime"
+msgstr "使用开发运行时"
+
+#: app/run/KMRunnerOptions.cpp:56
+msgid "enable file forwarding"
+msgstr "启用文件转发"
+
+#: app/run/KMRunnerOptions.cpp:57
+msgid "display running command example: -- command=bash"
+msgstr "显示运行命令 例:--command=bash"
+
+#: app/run/KMRunnerOptions.cpp:60
+msgid ""
+"ref support types:\n"
+"id \n"
+"id/version \n"
+"id/version/module \n"
+"id/version/module/channel"
+msgstr "ref 支持类型:\nid \nid/version \nid/version/module \nid/version/module/channel"
+
+#: app/run/KMRunnerOptions.cpp:61
+msgid "command parameter\n"
+msgstr "command 参数\n"
+
+#: app/search/KMSearch.cpp:80
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming search [options…] [quote…] - search for remote software package "
+"description\n"
+msgstr "\n用法:\n \tkaiming search [选项…] [引用…] - 搜索远程软件包描述\n"
+
+#: app/uninstall/KMUninstall.cpp:79
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming uninstall [Options…] [quote…] - uninstalling package description\n"
+msgstr "\n用法:\n \tkaiming uninstall [选项…] [引用…] - 卸载软件包描述\n"
+
+#: app/update/KMUpdate.cpp:77
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming update [options] [quote…] - upgrade package description\n"
+msgstr "\n用法:\n \tkaiming update [选项…] [引用…] - 升级软件包描述\n"
+
+#: app/update/KMUpdate.cpp:627 app/update/KMUpdate.cpp:703
+msgid "Not install this ref "
+msgstr "未安装该ref"
+
+#: app/update/KMUpdate.cpp:640 app/update/KMUpdate.cpp:665
+#: app/update/KMUpdate.cpp:776 app/update/KMUpdate.cpp:801
+msgid "Not find this ref "
+msgstr "未找到该ref"
+
+#: app/update/KMUpdate.cpp:724
+msgid "Curl download summary file failed!"
+msgstr "下载summary文件失败"
+
+#: app/update/KMUpdate.cpp:751
+msgid "Curl download binary summary file failed!"
+msgstr "下载二进制summary文件失败"
+
+#: app/KMApplication.cpp:74
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming [SUBCOMMAND] [OPTION...] [ARGMENTS]\n"
+msgstr "\n用法：\n\tkaiming [子命令] [选项…] [参数]\n"
+
+#: app/KMApplication.cpp:77
+msgid "Show help options"
+msgstr "显示帮助选项"
+
+#: app/KMApplication.cpp:78
+msgid "loglevel: trace, debug, info, warn, error, critical, off"
+msgstr "日志级别：trace, debug, info, warn, error, critical, off"
+
+#: app/KMApplication.cpp:79
+msgid "Show debug information"
+msgstr "显示调试信息"
+
+#: app/KMApplication.cpp:82
+msgid "Subcommand of kaiming, such as 'install', usage: kaiming install ..."
+msgstr "kaiming的子命令，如“install”，用法：kaiming install ..."
+
+#: app/KMApplication.cpp:83
+msgid "SUBCOMMAND args"
+msgstr "子命令参数"
+
+#: app/KMApplication.cpp:90
+msgid "Subcommands:"
+msgstr "子命令:"
+
+#: app/KMApplication.cpp:136
+msgid " Manage installed applications and runtimes"
+msgstr "管理已安装的应用程序和运行时"
+
+#: app/KMApplication.cpp:137
+msgid "Install an application or runtime"
+msgstr "安装应用程序或运行时"
+
+#: app/KMApplication.cpp:138
+msgid "Uninstall an application"
+msgstr "卸载应用程序"
+
+#: app/KMApplication.cpp:139
+msgid "Put applications or runtimes onto removable media"
+msgstr "将应用程序或运行时放到可移动介质上"
+
+#: app/KMApplication.cpp:140
+msgid "Show info for an app or runtime"
+msgstr "显示应用程序或运行时的信息"
+
+#: app/KMApplication.cpp:142
+msgid ""
+"\n"
+" Manage running applications"
+msgstr "\n管理正在运行的应用程序"
+
+#: app/KMApplication.cpp:143
+msgid "Run an application"
+msgstr "运行应用程序"
+
+#: app/KMApplication.cpp:144
+msgid "Enumerate running applications"
+msgstr "枚举正在运行的应用程序"
+
+#: app/KMApplication.cpp:145
+msgid "Stop a running application"
+msgstr "停止正在运行的应用程序"
+
+#: app/KMApplication.cpp:147
+msgid ""
+"\n"
+" Build applications"
+msgstr "\n构建应用程序"
+
+#: app/KMApplication.cpp:148
+msgid "Initialize a directory for building"
+msgstr "初始化用于构建的目录"
+
+#: app/KMApplication.cpp:149
+msgid "Run a build command inside the build dir"
+msgstr "初始化构建目录在构建目录中运行构建命令"
+
+#: app/KMApplication.cpp:150
+msgid "Finish a build dir for export"
+msgstr "完成导出的构建目录"
+
+#: app/KMApplication.cpp:151
+msgid "Export ok package"
+msgstr "导出ok包"
+
+#: app/KMApplication.cpp:177
+msgid "Unknowned exception"
+msgstr "未知异常"
+
+#: app/KMApplication.cpp:182
+msgid "Unknowned subcommand : "
+msgstr "未知子命令："
+
+#: common/KMBuildinOptions.cpp:287
+msgid "Options:"
+msgstr "选项:"
+
+#: common/KMBuildinOptions.cpp:297
+msgid "Position Options:"
+msgstr "位置选项:"
+
+#: common/KMFormatter.cpp
+msgid "id"
+msgstr "标识"
+
+#: common/KMFormatter.cpp 空格为调整字体的行间距
+msgid "name"
+msgstr "名称"
+
+#: common/KMFormatter.cpp
+msgid "version"
+msgstr "版本"
+
+#: common/KMFormatter.cpp
+msgid "arch"
+msgstr "架构"
+
+#: common/KMFormatter.cpp
+msgid "channel"
+msgstr "通道"
+
+#: common/KMFormatter.cpp
+msgid "size"
+msgstr "大小"
+
+#: common/KMFormatter.cpp
+msgid "module"
+msgstr "模块"
+
+#: common/KMFormatter.cpp
+msgid "description"
+msgstr "描述"

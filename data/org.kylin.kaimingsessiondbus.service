@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.kylin.kaiming
+Exec=/usr/bin/kaiming-session-dbus
+

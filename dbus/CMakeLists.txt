@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.10)
+
+# 配置生成静态库
+set(XML_FILE ${CMAKE_SOURCE_DIR}/dbus/kmsysteminterface.xml)
+set(GENERATED_FILE_PREFIX ${CMAKE_BINARY_DIR}/dbus/kmsysteminterface)
+
+set(XML_FILE_SESSION ${CMAKE_SOURCE_DIR}/dbus/kmsessioninterface.xml)
+set(GENERATED_FILE_PREFIX_SESSION ${CMAKE_BINARY_DIR}/dbus/kmsessioninterface)
+
+# 生成 kmsysteminterface 的 C 和 H 文件
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX}.c ${GENERATED_FILE_PREFIX}.h
+    COMMAND gdbus-codegen
+            --interface-prefix=org.kylin.
+            # --c-namespace=kaiming
+            --generate-c-code=${GENERATED_FILE_PREFIX}
+            ${XML_FILE}
+    DEPENDS ${XML_FILE}
+    COMMENT "Generating C and H files from XML using gdbus-codegen"
+)
+
+# 生成 kmsessioninterface 的 C 和 H 文件
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX_SESSION}.c ${GENERATED_FILE_PREFIX_SESSION}.h
+    COMMAND gdbus-codegen
+            --interface-prefix=org.kylin.
+            # --c-namespace=kaiming
+            --generate-c-code=${GENERATED_FILE_PREFIX_SESSION}
+            ${XML_FILE_SESSION}
+    DEPENDS ${XML_FILE_SESSION}
+    COMMENT "Generating C and H files from XML using gdbus-codegen for session interface"
+)
+
+# 编译 kmsysteminterface 的 C 文件
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX}.o
+    COMMAND gcc -c ${GENERATED_FILE_PREFIX}.c
+            -o ${GENERATED_FILE_PREFIX}.o
+            ${GLIB_CFLAGS} ${GIO2_CFLAGS} ${GIO_UNIX2_CFLAGS}
+    DEPENDS ${GENERATED_FILE_PREFIX}.c ${GENERATED_FILE_PREFIX}.h
+    COMMENT "Compiling kmsysteminterface.c to kmsysteminterface.o"
+)
+
+# 编译 kmsessioninterface 的 C 文件
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX_SESSION}.o
+    COMMAND gcc -c ${GENERATED_FILE_PREFIX_SESSION}.c
+            -o ${GENERATED_FILE_PREFIX_SESSION}.o
+            ${GLIB_CFLAGS} ${GIO2_CFLAGS} ${GIO_UNIX2_CFLAGS}
+    DEPENDS ${GENERATED_FILE_PREFIX_SESSION}.c ${GENERATED_FILE_PREFIX_SESSION}.h
+    COMMENT "Compiling kmsessioninterface.c to kmsessioninterface.o"
+)
+
+# 打包 kmsysteminterface.o 到静态库 kmsysteminterface.a
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX}.a
+    COMMAND ar -rc ${GENERATED_FILE_PREFIX}.a ${GENERATED_FILE_PREFIX}.o
+    DEPENDS ${GENERATED_FILE_PREFIX}.o
+    COMMENT "Packing kmsysteminterface.o into kmsysteminterface.a"
+)
+
+# 打包 kmsessioninterface.o 到静态库 kmsessioninterface.a
+add_custom_command(
+    OUTPUT ${GENERATED_FILE_PREFIX_SESSION}.a
+    COMMAND ar -rc ${GENERATED_FILE_PREFIX_SESSION}.a ${GENERATED_FILE_PREFIX_SESSION}.o
+    DEPENDS ${GENERATED_FILE_PREFIX_SESSION}.o
+    COMMENT "Packing kmsessioninterface.o into kmsessioninterface.a"
+)
+
+# 定义目标，依赖生成的静态库
+add_custom_target(build_kmsysteminterface DEPENDS ${GENERATED_FILE_PREFIX}.a)
+add_custom_target(build_kmsessioninterface DEPENDS ${GENERATED_FILE_PREFIX_SESSION}.a)

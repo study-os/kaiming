@@ -1,0 +1,311 @@
+
+/*
+ * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
+ *
+ * kaiming is licensed under the GPL v2.0+.
+ * 
+ * See the LICENSE file for more details.
+ */
+
+#include "KMOKFile.h"
+
+#include <iostream>
+#include <filesystem>
+
+#include "KMLogger.h"
+
+namespace fs = std::filesystem;
+
+class KMOKFile::Private
+{
+public:
+    std::shared_ptr<KMOABMetadata> m_okMetadata; // ok 文件meta节处理
+
+    std::string filePath; // 解析的 ok 文件名
+    std::string mountPoint; // 挂载点，即解压目录
+    int fd = -1; // 打开的 ok 文件句柄
+    Elf *elf = nullptr; // Elf 指针
+};
+
+
+KMOKFile::KMOKFile()
+    : d(std::make_unique<Private>())
+{
+    d->m_okMetadata = std::shared_ptr<KMOABMetadata>(new KMOABMetadata()); // ok 文件meta节处理
+}
+
+KMOKFile::~KMOKFile()
+{}
+
+
+bool KMOKFile::loadOKFile(const std::string &filePath)
+{
+    setOKFilePath(filePath);
+
+    // 初始化 libelf 库。如果库版本不匹配，程序将返回错误。
+    if (elf_version(EV_CURRENT) == EV_NONE)
+    {
+        KMError("Failed to initialize libelf.");
+        return false;
+    }
+
+    d->fd = ::open(d->filePath.c_str(), O_RDONLY);
+    if (d->fd < 0)
+    {
+        KMError("Failed to open file: " + d->filePath);
+        return false;
+    }
+
+    // 打开 ELF 文件进行读取。
+    d->elf = elf_begin(d->fd, ELF_C_READ, nullptr);
+    if (!d->elf)
+    {
+        KMError("Failed to open ELF descriptor.");
+        ::close(d->fd);
+        return false;
+    }
+    return true;
+}
+
+void KMOKFile::closeOKFile()
+{
+    if (d->elf)
+    {
+        elf_end(d->elf);
+        d->elf = nullptr;
+    }
+
+    if (d->fd >= 0)
+    {
+        ::close(d->fd);
+        d->fd = -1;
+    }
+}
+
+Elf_Scn* KMOKFile::getHeaderSection(const std::string &sectionName)
+{
+    if (!d->elf)
+    {
+        KMError("ELF file : " + d->filePath + " not opened.");
+        return nullptr;
+    }
+
+    Elf_Scn *section = nullptr;
+    GElf_Shdr shdr;
+    size_t shstrndx;
+
+    // 获取 section header string table 的索引。
+    elf_getshdrstrndx(d->elf, &shstrndx);
+
+    // 遍历 ELF 文件中的所有 sections。
+    while ((section = elf_nextscn(d->elf, section)) != nullptr)
+    {
+        // 读取每个节的头信息,例如节的大小、类型和偏移位置等。
+        gelf_getshdr(section, &shdr);
+
+        // 获取 section 名称。
+        const char *name = elf_strptr(d->elf, shstrndx, shdr.sh_name);
+        if (name && sectionName == name)
+        {
+            return section;
+        }
+    }
+
+    // KMError("Section " + sectionName + " not found.");
+    return nullptr;
+}
+
+std::string KMOKFile::getMetaInfo(Elf_Scn *section)
+{
+    GElf_Shdr shdr;
+    gelf_getshdr(section, &shdr);
+
+    if (shdr.sh_type == SHT_NOBITS)
+    {
+        return "";
+    }
+
+    //  获取特定 section 的内容并打印到标准输出。
+    Elf_Data *data = elf_getdata(section, nullptr);
+    if (!data || !data->d_buf)
+    {
+        KMError("Failed to read section data.");
+        return "";
+    }
+
+    return std::string(static_cast<char *>(data->d_buf), data->d_size);
+}
+
+std::string KMOKFile::setMountPoint(const std::string &mountPoint)
+{
+    fs::path path = mountPoint;
+    d->mountPoint = fs::absolute(path).string();
+
+    if (!fs::exists(d->mountPoint))
+    {
+        // 创建挂载点目录。
+        {
+            std::error_code ec;
+            fs::create_directories(d->mountPoint, ec);
+            if (ec)
+            {
+                KMError("Failed to create mount point directory: " + d->mountPoint);
+                return "";
+            }
+        }
+    }
+
+    // 检查挂载点是否为空。
+    if (!fs::is_empty(d->mountPoint))
+    {
+        // std::cout << "Mount point directory is not empty, need umount first: " << d->mountPoint << std::endl;
+
+        // 若挂载点为空，则使用 mount 命令卸载挂载点
+        std::string mountCmd = "umount " + d->mountPoint;
+
+        int ret = system(mountCmd.c_str());
+        if (ret != 0)
+        {
+            KMError("Failed to mount ok file.");
+            return "";
+        }
+    }
+
+    return d->mountPoint;
+}
+
+std::string KMOKFile::setOKFilePath(const std::string &filePath)
+{
+    fs::path path = filePath;
+    d->filePath = fs::absolute(path).string();
+
+    return d->filePath;
+}
+
+Elf64_Off KMOKFile::getSectionOffset(Elf_Scn *section)
+{
+    GElf_Shdr shdr;
+    gelf_getshdr(section, &shdr);
+
+    // std::cout << "Section offset: " << shdr.sh_offset << " bytes" << std::endl;
+
+    return shdr.sh_offset;
+}
+
+bool KMOKFile::mountOK()
+{
+    // std::cout << "Mounting ok file: " << d->filePath << std::endl;
+
+    // 解析 metaInfo 并挂载 section。
+    Elf_Scn *scn = nullptr;
+    scn = getHeaderSection(KMOABMETADATA_PREFIX ".meta");
+    if (scn == nullptr)
+    {
+        scn = getHeaderSection("kaiming.meta");
+        if (scn == nullptr)
+        {
+            KMError("Failed to get meta info.");
+            return false;
+        }
+    }
+    std::string metaInfo = getMetaInfo(scn);
+
+    // 解析 .meta 数据
+    d->m_okMetadata->parse(metaInfo);
+    std::string bundleName = d->m_okMetadata->sections.bundle;
+
+    // std::cout << "Bundle name: " << bundleName << std::endl;
+
+    if (metaInfo.empty())
+    {
+        KMError("Failed to get meta info.");
+        return false;
+    }
+    // std::cout << "Meta info: " << metaInfo << std::endl;
+
+    if (d->m_okMetadata->bundleFilesystem == BUNDLE_FILESYSTE_EROFS || d->m_okMetadata->bundleFilesystem.empty())
+    {
+        // 解析 bundler 并挂载 section。
+        scn = getHeaderSection(bundleName);
+        if (!scn)
+        {
+            KMError("Failed to get bundler section.");
+            return false;
+        }
+
+        Elf64_Off offset = 0;
+        offset = getSectionOffset(scn);
+
+        // 拼接 erofsfuse 挂载命令。
+        std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + d->filePath + " " + d->mountPoint;
+        // std::cout << "Mount command: " << erofsCmd << std::endl;
+
+        // 执行 erofsfuse 挂载命令。
+        int ret = system(erofsCmd.c_str());
+        if (ret != 0)
+        {
+            KMError("Failed to mount ok file.");
+            return false;
+        }
+    }
+    else if (d->m_okMetadata->bundleFilesystem == BUNDLE_FILESYSTE_SQUASHFS)
+    {
+        // 解析 bundler 并挂载 section。
+        scn = getHeaderSection(bundleName);
+        if (!scn)
+        {
+            KMError("Failed to get bundler section.");
+            return false;
+        }
+
+        Elf64_Off offset = 0;
+        offset = getSectionOffset(scn);
+
+        std::vector<std::string> args;
+        args.push_back("-o");
+        args.push_back("loop,offset=" + std::to_string(offset));
+        args.push_back("-t");
+        args.push_back("squashfs");
+        args.push_back(d->filePath);
+        args.push_back(d->mountPoint);
+
+        // 只能 root 权限进行挂载
+        if (!KMProcessUtils::spawn("mount", args))
+        {
+            KMError("Failed to mount squashfs ok file.");
+            return false;
+        }
+    }
+
+
+    return true;
+}
+
+int KMOKFile::umountOK()
+{
+    fs::path path = d->mountPoint;
+    std::string fullMountPoint = fs::absolute(path).string();
+    if (!fs::exists(fullMountPoint) || fs::is_empty(fullMountPoint))
+    {
+        return 0;
+    }
+
+    // 拼接 umount 挂载命令。
+    std::string umountCmd = "umount " + d->mountPoint;
+    // std::cout << "Umount command: " << umountCmd << std::endl;
+
+    // 执行 umount 挂载命令。
+    int ret = system(umountCmd.c_str());
+    if (ret != 0)
+    {
+        KMError("Failed to umount ok file: " + d->mountPoint);
+        return -1;
+    }
+
+    return 0;
+}
+
+std::shared_ptr<KMOABMetadata> KMOKFile::getMetadata()
+{
+    return d->m_okMetadata;
+}
