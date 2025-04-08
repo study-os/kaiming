@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <cstdlib>
 
 #include "KMProcessUtils.h"
 #include "KMConfig.h"
@@ -188,6 +189,24 @@ bool KMFileUtils::isEmptyDirectory(const std::string &path)
     }
 
     return ret;
+}
+bool KMFileUtils::isEmptyDir(const std::string &path)
+{
+    for (auto &dirEntry : fs::directory_iterator(path))
+    {
+        if (fs::is_directory(dirEntry))
+        {
+            if (!isEmptyDir(dirEntry.path()))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -1303,5 +1322,17 @@ bool KMFileUtils::cpRfAll(const std::string &src,const std::string &dest)
     }
 
     return true;
+}
+
+bool KMFileUtils::cpRfAllStar(const std::string &src,const std::string &dest)
+{
+    std::string cmd = "cp -rf ";
+    cmd = cmd + src;
+    cmd = cmd + " " + dest;
+    if (std::system(cmd.c_str()))
+    {
+        return true;
+    }
+    return false;
 }
 

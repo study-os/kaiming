@@ -33,7 +33,7 @@ public:
     void addMount(const std::string &src, const std::string &dest, const std::string &type, const std::vector<std::string> &options);
     void addShareMount(const std::string &name, const std::string &content, const std::string &dest, const std::vector<std::string> &options);
 
-    void setupOverlayfs(const std::string &base, const std::string &runtime, const std::string &upper, const std::string &workdir);
+    void setupOverlayfs(const std::string &base, const std::string &runtime, const std::string &upper, const std::string &workdir, const std::vector<std::string> &depends);
     void addOverlayfs(const std::string &lowerdir, const std::string &upperdir, const std::string &workdir, const std::string &mergedir);
     void setupBase(const std::shared_ptr<KMDeploy> &baseDeploy);
     void setupRuntime(const std::shared_ptr<KMDeploy> &runtimeDeploy);

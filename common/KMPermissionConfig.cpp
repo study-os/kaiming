@@ -83,23 +83,28 @@ AppPermissionConfig KMPermissionConfig::getPermissionConfig()
             permissions.filesystemDirs = perm.getBoolValue("filesystem-dirs",false);
             permissions.network = perm.getBoolValue("network",false);
             permissions.scanning = perm.getBoolValue("scanning",false);
-            permissions.firewall = perm.getBoolValue("firewall",false);
             permissions.bluetooth = perm.getBoolValue("bluetooth",false);
             permissions.microphone = perm.getBoolValue("microphone",false);
             permissions.camera = perm.getBoolValue("camera",false);
             permissions.usb = perm.getBoolValue("usb",false);
             permissions.serial = perm.getBoolValue("serial",false);
             permissions.autostart = perm.getBoolValue("autostart",false);
-            permissions.systemNotice = perm.getBoolValue("system_notice",false);
-            permissions.systemTime = perm.getBoolValue("system_time",false);
-            permissions.systemServer = perm.getBoolValue("system_server",false);
-            permissions.modifySystemSettings = perm.getBoolValue("modify_system_settings",false);
-            permissions.windowTop = perm.getBoolValue("window_top",false);
-            permissions.preventsleep = perm.getBoolValue("prevent_sleep",false);
+            permissions.systemNotice = perm.getBoolValue("system-notice",false);
+            permissions.systemTime = perm.getBoolValue("system-time",false);
+            permissions.systemServer = perm.getBoolValue("system-server",false);
+            permissions.windowTop = perm.getBoolValue("window-top",false);
+            permissions.preventsleep = perm.getBoolValue("prevent-sleep",false);
+            permissions.systemDisplayResolution = perm.getBoolValue("system-display-resolution",false);
+            permissions.systemDisplayBrightness = perm.getBoolValue("system-display-brightness",false);
+            permissions.systemAudioSettings = perm.getBoolValue("system-audio-settings",false);
+            permissions.systemAudioSize = perm.getBoolValue("system-audio-size",false);
+            permissions.systemCrontab = perm.getBoolValue("system-crontab",false);
+            permissions.systemPowerMode = perm.getBoolValue("system-power-mode",false);
+            permissions.systemPowerPolicy = perm.getBoolValue("system-power-policy",false);
         }
-        
-    }
 
+    }
+    
     return permissions;
 }
 

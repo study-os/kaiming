@@ -299,6 +299,9 @@ void KMContainerWrap::addShareMount(const std::string &name, const std::string &
     ofs << content << std::endl;
     ofs.close();
 
+    mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
+    ::chmod(src.c_str(), mode);
+
     d->m_container->addMount(Mount{ src, dest, "bind", options });
 }
 
@@ -329,9 +332,12 @@ void KMContainerWrap::lowerToUpperForSubDir(const std::string &lowerdir, const s
             continue;
         }
 
-        KMFileUtils::mkpath(upperdir + dst);
-        // 创建各级子目录（目的是使得目录可写）
-        // dupUpperDirTree(lowerdir + dst, upperdir + dst);
+        if (!fs::exists(upperdir + dst))
+        {
+            KMFileUtils::mkpath(upperdir + dst);
+            // 创建各级子目录（目的是使得目录可写）
+            // dupUpperDirTree(lowerdir + dst, upperdir + dst);
+        }
     }
 }
 
@@ -364,7 +370,7 @@ void KMContainerWrap::dupUpperDirTree(const std::string &src, const std::string 
     }
 }
 
-void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string &runtime, const std::string &upper, const std::string &work)
+void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string &runtime, const std::string &upper, const std::string &work, const std::vector<std::string> &depends)
 {
     if (base.empty() || !fs::exists(base))
     {
@@ -382,6 +388,7 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
     std::string upperDir, lowerdir, dst;
     std::vector<std::string> options;
     std::string workDir = std::string("workdir=") + work;
+
     for (auto &entry : fs::directory_iterator(base))
     {
         if (!entry.is_directory())
@@ -397,6 +404,15 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
         upperDir = std::string("upperdir=").append(upper + dst);
 
         lowerdir = "lowerdir=";
+        
+        for (const auto &depend : depends)
+        {
+            if (fs::exists(depend) && fs::exists(depend + dst))
+            {
+                lowerdir.append(depend + dst + string(":"));
+            }
+        }
+        
         if (!runtime.empty() && fs::exists(runtime + dst))
         {
             lowerdir.append(runtime + dst + string(":"));

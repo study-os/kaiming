@@ -1,17 +1,24 @@
-# Copyright&LICENSE
-
-Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
-
-kaiming is licensed under the GPL v2.0+.
-
-See the LICENSE file for more details.
-
-#
-
 # kaiming
+Kaiming is the container application toolkit of openKylin.
 
-## How to compile
+## Dependencies
 
 ```shell
-sudo apt install libxau-dev libdbus-1-dev libxau-dev libcurl4-gnutls-dev zlib1g-dev 
+sudo apt install debhelper build-essential libglib2.0-dev libostree-dev libxml2-dev pkg-config cmake ninja-build libdbus-glib-1-dev nlohmann-json3-dev libdbus-1-dev libcurl4-gnutls-dev zlib1g-dev libelf-dev liblz4-dev liblzma-dev libdeflate-dev libzstd-dev uuid-dev libgtest-dev crun libyajl-dev
 ```
+You can also check the "Build-Depends" provided in the debian/control file.
+
+## Build
+
+```shell
+mkdir build
+cd build
+cmake ..
+make -j$(nproc)
+```
+
+## License
+
+
+Kaiming is licensed under the [GPL v2.0+](./LICENSE).
+

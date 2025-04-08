@@ -6,6 +6,7 @@
  * See the LICENSE file for more details.
  */
 
+#include <fnmatch.h>
 #include "KMParseSummaryJson.h"
 
 #include "common/KMLogger.h"
@@ -93,14 +94,26 @@ bool KMParseSummaryJson::loadFile(const std::string &filePath)
 bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, ModuleInfo moduleData, string &maxVersionStr)
 {
     vector<string> versionVector; // 保存符合条件的版本号
+    std::string version;
+
+    if (pmRef.ref.isSpecialVersion != true && !pmRef.ref.version.empty())
+    {
+        KMVersion ver = KMVersion::parse(pmRef.ref.version, false);
+        version = std::to_string(ver.getMajor());
+    }
+    else
+    {
+        version = pmRef.ref.version;
+    }    
 
     for (const auto &[versionKey, versionData] : moduleData.versionInfo)
     {
-        if (!pmRef.ref.version.empty())
+        
+        if (!pmRef.ref.version.empty() && pmRef.ref.version[0] != '0')
         {
             if (pmRef.ref.version != versionKey)
             {
-                if (KMStringUtils::startsWith(versionKey, pmRef.ref.version))
+                if (KMStringUtils::startsWith(versionKey, version))
                 {
                     versionVector.push_back(versionKey);
                 }
@@ -162,9 +175,9 @@ void KMParseSummaryJson::from_json(const json &j, VersionInfo &version)
     {
         j.at("runtime").get_to(version.runtime);
     }
-    if (j.contains("depend"))
+    if (j.contains("depends") && j.at("depends").is_array())
     {
-        j.at("depend").get_to(version.depend);
+        j.at("depends").get_to(version.depend);
     }
 
 }
@@ -365,11 +378,16 @@ string KMParseSummaryJson::toLowerUtf8(const std::string& str) {
     return converter.to_bytes(wstr);
 }
 
-string KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, bool isPrint)
+string KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint)
 {   
     if(isPrint)
-    {
-        d->m_format->setColumnWidth(35, 35, 15, 10, 15, 25, 30, 25);
+    {   
+        if (specifyModule == "devel")
+        {
+            d->m_format->setShowBase(true);
+            d->m_format->setShowRuntime(true);
+        }
+        d->m_format->setColumnWidth(45, 30, 25, 10, 15, 15, 30, 15, 25, 25);
         d->m_format->setShowArch(false);
         d->m_format->setShowChannel(true);
         d->m_format->printHeader();
@@ -379,6 +397,19 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
     KMUtil m_localeLanguage;
     int byteSize;
     std::string localeName = m_localeLanguage.getCurrentLocale();
+
+    auto matchId = [](const std::string &pattern, const std::string &text) -> bool {
+        if (pattern.find('*') != std::string::npos) 
+        {   
+            // 使用 fnmatch 进行通配符匹配
+            return fnmatch(pattern.c_str(), text.c_str(), FNM_NOESCAPE) == 0;
+        } 
+        else 
+        {
+            return text.find(pattern) != std::string::npos;
+        }
+    };
+
     for (auto &channel : d->m_jsonData.items())
     {
         kmlogger.debug("channel: %s", channel.key().c_str());
@@ -393,19 +424,28 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
             }
             for (auto &kind : arch.value().items())
             {
-                
+                kmlogger.debug("kind: %s", kind.key().c_str());
+                if(!specifyKind.empty() && kind.key() != specifyKind)
+                {
+                    continue;
+                }
                 for (auto &id : kind.value().items())
                 {
                     string fid = id.key();
-                
+
                     string fidLower = toLowerUtf8(fid);
                     string idLower = toLowerUtf8(searchId);
-                    if (fidLower.find(idLower) != std::string::npos)
+                    if (matchId(idLower, fidLower))
                     {
                         entry.id = fid;
                         for (auto &module : id.value().items())
                         {
                             entry.module = module.key();
+                            kmlogger.debug("module: %s", module.key().c_str());
+                            if(!specifyModule.empty() && module.key() != specifyModule)
+                            {
+                                continue;
+                            }
                             if (module.value().contains("name") && module.value().contains("description"))
                             {
                                 entry.name  = !module.value()["name[" + localeName + "]"].empty() ? module.value()["name[" + localeName + "]"] : module.value()["name"];
@@ -424,6 +464,8 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
                                         string installedSize = KMUtil::formatInstalledSize((double)version.value()["installed-size"]);
                                         byteSize = (double)version.value()["installed-size"];
                                         entry.size = installedSize ; 
+                                        entry.base = version.value()["base"].get<std::string>();
+                                        entry.runtime = version.value()["runtime"].get<std::string>();
                                         if(isPrint)
                                         {
                                             d->m_format->printEntry(entry); 
@@ -445,6 +487,7 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
                                     d->completeRef = entry.channel;
                                     d->completeRef.append("/").append(entry.arch).append("/")
                                                 .append(kind.key()).append("/")
+                                                // .append(entry.kind).append("/")
                                                 .append(entry.id).append("/")
                                                 .append(entry.module).append("/")
                                                 .append(maxVersion.str()).append("/")
@@ -751,6 +794,46 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                 if (!currentFuzzyRefIsInstalled(pmRuntimeRef))
                 {
                     fuzzyMatchCompletedRef(pmRuntimeRef, fuzzyMatchRefs);
+                }
+            }
+
+            // depend 获取队列
+            if (!versionData.depend.empty())
+            {
+                for (std::string  dependStr: versionData.depend)
+                {
+                    KMPMRef pmDependRef;
+                    std::vector<std::string> tokens;
+                    std::stringstream ss(dependStr);
+                    std::string token;
+                    while (std::getline(ss, token, '/')) 
+                    {
+                        tokens.push_back(token); // 将切分后的部分添加到 tokens 向量中
+                    }
+                    if (dependStr.find('/') != std::string::npos)
+                    {
+                        pmDependRef.ref.arch = pmRef.ref.arch;
+                        pmDependRef.ref.id = tokens[0];
+                        pmDependRef.ref.version = tokens[1];
+                        pmDependRef.ref.module = pmRef.ref.module;
+                        pmDependRef.ref.channel = pmRef.ref.channel;
+                        if (!currentFuzzyRefIsInstalled(pmDependRef))
+                        {
+                            fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs);
+                        }    
+                    }
+                    else
+                    {
+                        pmDependRef.ref.arch = pmRef.ref.arch;
+                        pmDependRef.ref.id = tokens[0];
+                        pmDependRef.ref.version = "0.0.0";
+                        pmDependRef.ref.module = pmRef.ref.module;
+                        pmDependRef.ref.channel = pmRef.ref.channel;
+                        if (!currentFuzzyRefIsInstalled(pmDependRef))
+                        {
+                            fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs);
+                        } 
+                    }
                 }
             }
 

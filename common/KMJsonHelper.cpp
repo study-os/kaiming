@@ -14,6 +14,9 @@
 #include <string>
 
 #include "KMStringUtils.h"
+#include "KMFileUtils.h"
+
+namespace fs = std::filesystem;
 
 nlohmann::json KMJsonHelper::loadFile(const std::string& jsonFile)
 {
@@ -293,4 +296,20 @@ void KMJsonHelper::add(const std::map<std::string, std::string>& map)
     {
         m_node[pair.first] = pair.second;
     }
+}
+
+void KMJsonHelper::toJson(const std::string &jsonFile)
+{
+    fs::path baseDir = fs::path(jsonFile).parent_path();
+    if (!fs::exists(baseDir))
+    {
+        std::error_code e;
+        if (!fs::create_directories(baseDir,e))
+        {
+            throw KMException(e.message());
+        }
+    }
+
+    std::ofstream o(jsonFile);
+    o << std::setw(4) << m_node << std::endl;
 }

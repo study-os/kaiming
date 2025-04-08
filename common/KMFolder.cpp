@@ -21,17 +21,10 @@ KMFolder::KMFolder(fs::path path, bool user)
     m_entriesPath = path / "entries";
     m_layersPath = path / "layers";
     m_repoPath = path / "repo";
-    m_appPath = path / "app";
-    m_runtimePath = path / "runtime";
-    m_exportPath = path / "export";
     m_varExportPath = getDefaultSysExportsLocationPath();
     m_summaryPath = m_repoPath / "tmp" / "cache" / "summaries";
     m_user = user;
 
-    m_appUninstallPath=m_layersPath/ "stable" / "x86_64" / "app";
-    m_runtimeUninstallPath=m_layersPath/ "stable" / "x86_64" / "runtime";
-    m_baseUninstallPath=m_layersPath/ "stable" / "x86_64" / "base";
-    m_dependUninstallPath=m_layersPath/ "stable" / "x86_64" / "depend";
     initInstalled();
 }
 
@@ -127,7 +120,6 @@ bool KMFolder::ensureRepoForSudo(bool allowEmpty)
     }
 
     m_repo = ostree_repo_new(g_file_new_for_path(m_repoPath.c_str()));
-
     if (!fs::exists(m_repoPath))
     {
         // repo 文件夹不存在，则进行创建
@@ -229,6 +221,37 @@ bool KMFolder::findIdPaths(const fs::path& rootDir, const std::string& id, std::
             if (entry.is_directory())
             {
                 if (depth == 3 && entry.path().filename() == id)
+                {
+                    idPaths.push_back(entry.path());
+                }
+                else
+                {
+                    findIdPaths(entry.path(), id, idPaths, depth + 1);
+                }
+            }
+        }
+    }
+    catch (const fs::filesystem_error &e)
+    {
+        std::cerr << "Filesystem error: " << e.what() << std::endl;
+    }
+    return true;
+    
+}
+
+bool KMFolder::findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth)
+{
+    if (depth > 0)
+    {
+        return false; // Limit recursion to the 3rd level
+    }
+
+    try {
+        for (const auto &entry : fs::directory_iterator(rootDir))
+        {
+            if (entry.is_directory())
+            {
+                if (depth == 0 && entry.path().filename() == id)
                 {
                     idPaths.push_back(entry.path());
                 }
@@ -479,71 +502,9 @@ fs::path KMFolder::getSummariesPath()
     return m_summaryPath;
 }
 
-/**
- * @brief 获取 kaiming-repo.idx 路径, /opt/kaiming/repo/tmp/cache/summaries/kaiming-repo.idx
- *
- * @param remoteRepoName 远程仓库名称
- * @return fs::path 返回的文件路径
- */
-fs::path KMFolder::getSummariesIdxPath(std::string remoteRepoName)
-{
-    return m_summaryPath / (remoteRepoName + ".idx");
-}
-
-fs::path KMFolder::getSummariesJsonPath(std::string remoteRepoName)
-{
-    return m_summaryPath / (remoteRepoName + ".json");
-}
-
-/**
- * @brief 获取远程仓库 kaiming-repo 的 index 路径, /opt/kaiming/repo/tmp/cache/summaries/kaiming-repo-x86_64-5d8e4966ad282f50f138671397263ccee6866c4666b9f6c172e7609f3462a533.gz
- *
- * @param reponame 远程仓库名称
- * @param arch 架构名称
- * @param index 从 kaiming-repo.idx 获取的 32个字节的16进制index
- * @return fs::path 返回的文件路径
- */
-fs::path KMFolder::getSummariesIndexGzPath(std::string remoteRepoName, std::string arch, std::string index)
-{
-    return m_summaryPath / (remoteRepoName + "-" + arch + "-" + index + ".gz");
-}
-
-/**
- * @brief 获取远程仓库 kaiming-repo 的 index 路径, /opt/kaiming/repo/tmp/cache/summaries/kaiming-repo-x86_64-5d8e4966ad282f50f138671397263ccee6866c4666b9f6c172e7609f3462a533.sub
- *
- * @param reponame 远程仓库名称
- * @param arch 架构名称
- * @param index 从 kaiming-repo.idx 获取的 32个字节的16进制index文件，解压后的文件
- * @return fs::path 返回的文件路径
- */
-fs::path KMFolder::getSummariesIndexGzSubPath(std::string remoteRepoName, std::string arch, std::string index)
-{
-    return m_summaryPath / (remoteRepoName + "-" + arch + "-" + index + ".sub");
-}
-
 fs::path KMFolder::getRepoPath()
 {
     return m_repoPath;
-}
-
-fs::path KMFolder::getAppPath()
-{
-    return m_appPath;
-}
-
-fs::path KMFolder::getRuntimePath()
-{
-    return m_runtimeUninstallPath;
-}
-
-fs::path KMFolder::getBasePath()
-{
-    return m_baseUninstallPath;
-}
-
-fs::path KMFolder::getDependPath()
-{
-    return m_dependUninstallPath;
 }
 
 /**
@@ -647,26 +608,6 @@ bool KMFolder::isInstalledLike(const KMRef &ref, std::string &id)
     }
 
     return false;
-}
-
-bool KMFolder::isApp(const std::string &name)
-{
-    return fs::exists(m_appUninstallPath / name);
-}
-
-bool KMFolder::isRuntime(const std::string &name)
-{
-    return fs::exists(m_runtimeUninstallPath / name);
-}
-
-bool KMFolder::isBase(const std::string &name)
-{
-    return fs::exists(m_baseUninstallPath / name);
-}
-
-bool KMFolder::isDepend(const std::string &name)
-{
-    return fs::exists(m_dependUninstallPath / name);
 }
 
 bool KMFolder::isRuntimeExtension(const KMRef &ref)

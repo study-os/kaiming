@@ -31,7 +31,7 @@ struct VersionInfo
     uint64_t installedSize = 0;         // 安装大小
     string base = "";                   // 依赖的 base
     string runtime = "";                // 依赖的 runtime
-    string depend = "";
+    vector<string> depend;
     vector<string> extensions = { "" }; // 依赖的 extensions 列表
 };
 
@@ -135,7 +135,7 @@ public:
      * 
      * @param specifyArch 指定架构
      */
-    string printSearchJson(const string &searchId, const string &specifyArch,  bool isPrint);
+    string printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint);
 
     /**
      * @brief 获取summary信息并更新给定的 KMPMRef

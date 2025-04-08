@@ -92,6 +92,9 @@ static std::map<int, std::string> errorCodes = {
     { KM_ERROR_NOT_NEED_UPDATE, "不需要更新" },
     { KM_ERROR_LOAD_METADATA_FILE_FAILED, "加载 metadata 文件失败" },
     { KM_ERROR_UNINSTALL_FAILED, "卸载应用失败" },
+    { KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
+    { KM_ERROR_NO_MD5_FILES, "签名文件不存在"},
+    { KM_ERROR_SIGN_FAILED, "验签失败"},
 };
 
 static std::string getErrorMessage(int errorCode)
@@ -461,19 +464,22 @@ public:
 
     gboolean getRemoteSummary(KaimingInterface *object, GDBusMethodInvocation *invocation)
     {
+        KMFolder folder;
+        folder.ensureRepoForSudo(false);
+
         kmlogger.info("begin call getRemoteSummary api");
 
         int errorCode;
 
         // 下载和解析清单依赖文件 summary.json
-        fs::path repoPath = m_folder->getRepoPath(); // /opt/kaiming/repo
+        fs::path repoPath = folder.getRepoPath(); // /opt/kaiming/repo
 
         KMOSTreeHandler ostreeManager(repoPath.string());
 
         string ostreeRepoUrl = ostreeManager.getRemoteUrl(REPO_NAME);
         std::string summaryUrl = ostreeRepoUrl.append("/").append("summary.json");
 
-        fs::path basePath = m_folder->getPath();
+        fs::path basePath = folder.getPath();
         fs::path summaryJsonPath = basePath / "summary.json";
         bool isSummaryJsonExpired = KMFileUtils::isFileExpired(summaryJsonPath, 3600);
         errorCode = m_getRemoteSummary->getRemoteSummary(summaryUrl, isSummaryJsonExpired);

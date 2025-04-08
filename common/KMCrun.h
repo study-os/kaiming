@@ -33,7 +33,7 @@ public:
      * @param options 命令行参数
      * @return true 成功 false 失败
      */
-    static bool exec(const std::vector<std::string> &options);
+    static bool exec(const std::vector<std::string> &options, const bool &isWait = true);
 
     /**
      * @brief 执行run命令 
@@ -50,7 +50,7 @@ public:
 
         bool ret = false;
         std::variant<bool, std::string> varOutput = std::string("");
-        if (!(ret = doCmd(args, varOutput)))
+        if (!(ret = doCmd(args, varOutput, true)))
             return ret;
 
         std::string outputStr = std::get<std::string>(varOutput);
@@ -63,7 +63,7 @@ public:
         try
         {
             nlohmann::json j = nlohmann::json::parse(outputStr);
-        //    output = j;
+            //    output = j;
             from_json(j, output);
         }
         catch (const std::exception &e)
@@ -89,7 +89,7 @@ private:
      * @param output 输出
      * @return true 成功 false 失败
      */
-    static bool doCmd(const std::vector<const char *> &processArgs, std::variant<bool, std::string> &output);
+    static bool doCmd(const std::vector<const char *> &processArgs, std::variant<bool, std::string> &output, const bool &isWait);
 
     /**
      * @brief 获取进程参数

@@ -54,6 +54,8 @@ public:
     std::string m_remote;
     // std::string m_name;
     std::string m_arch;
+    std::string m_kind;
+    std::string m_module;
     vector<string> m_vecRefs;
 };
 
@@ -82,6 +84,8 @@ void KMSearch::Options::addOptions()
 
     //应用选项
     addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
+    addOption("kind","", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
+    addOption("module","", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
     //位置选项
     addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
 }
@@ -123,15 +127,14 @@ int KMSearch::dispose(int argc, char **argv)
 
     d->m_options->parseCommandLine(argc, argv);
 
-    if (d->m_options->m_vecRefs.size() < 1)
-    {
-        kmlogger.error("Args error");
-        return KM_ERROR_INVALID_ARGS;
-    }
-
     for (const auto &ref : d->m_options->m_vecRefs)
     {
         vecSearch.emplace_back(ref);
+    }
+
+    if (vecSearch.empty())
+    {
+        vecSearch.emplace_back("");
     }
 
     int ret = dbusStart(vecSearch);
@@ -144,6 +147,8 @@ int KMSearch::dbusStart(const vector<string> &vectorIds)
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
     pmOptions.arch = d->m_options->m_arch;
+    pmOptions.kind = d->m_options->m_kind;
+    pmOptions.module = d->m_options->m_module;
     if (pmOptions.arch.empty())
     {
         pmOptions.arch = KMUtil::kmGetArch();
@@ -164,6 +169,8 @@ int KMSearch::start(const vector<string> &vectorIds)
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
     pmOptions.arch = d->m_options->m_arch;
+    pmOptions.kind = d->m_options->m_kind;
+    pmOptions.module = d->m_options->m_module;
     if (pmOptions.arch.empty())
     {
         pmOptions.arch = KMUtil::kmGetArch();

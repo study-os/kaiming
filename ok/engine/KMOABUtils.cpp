@@ -515,8 +515,6 @@ const std::string KMOABUtils::arch()
     return "i386";
 #elif defined(__x86_64__)
     return "x86_64";
-#elif defined(__lonngarch64__)
-    return "loongarch64";
 #elif defined(__aarch64__)
     return "aarch64";
 #elif defined(__arm__)

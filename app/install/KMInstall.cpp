@@ -50,6 +50,7 @@ private:
 public:
     bool m_help;
     bool m_assumeYes;
+    bool m_skipSignatureVerification;
     bool m_force;
     string m_arch;
     string m_kind;
@@ -78,20 +79,25 @@ void KMInstall::Options::postParseHook()
  */
 void KMInstall::Options::addOptions()
 {
-     setDescription(_("\nUsage:\n \tkaiming install [option…] [quote…] - Install applications or runtime\n"));
+    setDescription(_("\nUsage:\n \tkaiming install [option…] [quote…] - Install applications or runtime\n"));
     //帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display help information"));
+    addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display help information"));
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     addOption("force", "i", KMOption::value<bool>(&m_force)->defaultValue(false), _("force installation of already installed applications"));
+    // TODO:先默认跳过签名
+    addOption("skip-signature-verification", "", KMOption::value<bool>(&m_skipSignatureVerification)->defaultValue(true), _("skip signature verification during installation"));
 
     //应用选项
-    addOption("arch","", KMOption::value<std::string>(&m_arch), _("specify architecture"));
+    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     addOption("kind", "", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension, depend"));
 
     //位置选项
-    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
+    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF, the supported formats are as follows:\n"
+                                                                                           "  id\n"
+                                                                                           "  id/version\n"
+                                                                                           "  id/version/module\n"
+                                                                                           "  id/version/module/channel"));
 }
-
 
 class KMInstall::Private
 {
@@ -105,7 +111,6 @@ public:
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(install, KMInstall)
-
 
 KMInstall::KMInstall()
     : d(std::make_unique<Private>())
@@ -140,7 +145,6 @@ int KMInstall::dispose(int argc, char **argv)
         vecInstall.emplace_back(ref);
     }
 
-
     int ret = start(vecInstall);
 
     return ret;
@@ -160,6 +164,7 @@ int KMInstall::start(const vector<string> &vectorAppIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.assumeYes = d->m_options->m_assumeYes;
+    pmOptions.skipSignatureVerification = d->m_options->m_skipSignatureVerification;
     pmOptions.arch = d->m_options->m_arch;
     pmOptions.kind = d->m_options->m_kind;
     pmOptions.force = d->m_options->m_force;
@@ -174,5 +179,3 @@ void KMInstall::init()
     d->m_folder = make_shared<KMFolder>("/opt/kaiming", false);
     d->m_packageManager = make_shared<KMPackageManager>();
 }
-
-

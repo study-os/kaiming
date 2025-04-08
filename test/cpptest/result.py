@@ -1,4 +1,16 @@
+"""
+# coding:  utf8
+@Time:     2025/02/2025/2/25
+@Author:   80402
+@File:     convert_lcov2xml.py
+@Desc:     convert_lcov2xml.py
+@email:    weijiang1994_1@qq.com
+@Software: Pycharm
+@License:  MIT
+"""
 import xml.etree.ElementTree as ET
+import argparse
+
 
 def parse_lcov(lcov_file):
     files = {}
@@ -25,7 +37,8 @@ def parse_lcov(lcov_file):
 
     return files
 
-def generate_xml(coverage_data):
+
+def generate_xml(coverage_data, output_file='sonarqube-coverage.xml'):
     root = ET.Element("coverage", version="1")
     for file_path, data in coverage_data.items():
         file_elem = ET.SubElement(root, "file", path=file_path)
@@ -42,9 +55,16 @@ def generate_xml(coverage_data):
             ET.SubElement(file_elem, "lineToCover", attrib=attribs)
 
     tree = ET.ElementTree(root)
-    tree.write("sonarqube-coverage.xml", encoding="utf-8", xml_declaration=True)
+    tree.write(output_file, encoding="utf-8", xml_declaration=True)
+
 
 if __name__ == "__main__":
-    lcov_data = parse_lcov("./test/.report/coverage.info")
-    generate_xml(lcov_data)
+    parser = argparse.ArgumentParser(description='lcov info文件转换为sonarqube支持的xml覆盖率文件')
+    parser.add_argument('-l', '--lcov', type=str, help='指定lcov命令生成coverage.info文件路径，建议绝对路径',
+                        default='coverage.info')
+    parser.add_argument('-o', '--output', type=str, default='sonarqube-coverage.xml',
+                        help='输出xml覆盖率文件路径，建议绝对路径，使用 `包名-coverage.xml` 的形式定义，存放debian目录下')
+    args = parser.parse_args()
 
+    lcov_data = parse_lcov(args.lcov)
+    generate_xml(lcov_data, args.output)

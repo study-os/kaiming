@@ -370,7 +370,6 @@ bool KMReference::ensurePerms()
     d_ptr->perms.xdgUserDirs = appPerm.xdgUserDirs;
     d_ptr->perms.network = appPerm.network;
     d_ptr->perms.scanning = appPerm.scanning;
-    d_ptr->perms.firewall = appPerm.firewall;
     d_ptr->perms.bluetooth = appPerm.bluetooth;
     d_ptr->perms.microphone = appPerm.microphone;
     d_ptr->perms.camera = appPerm.camera;
@@ -380,8 +379,14 @@ bool KMReference::ensurePerms()
     d_ptr->perms.systemNotice = appPerm.systemNotice;
     d_ptr->perms.systemTime = appPerm.systemTime;
     d_ptr->perms.systemServer = appPerm.systemServer;
-    d_ptr->perms.modifySystemSettings = appPerm.modifySystemSettings;
     d_ptr->perms.windowTop = appPerm.windowTop;
     d_ptr->perms.preventSleep = appPerm.preventsleep;
+    d_ptr->perms.systemDisplayResolution = appPerm.systemDisplayResolution;
+    d_ptr->perms.systemDisplayBrightness = appPerm.systemDisplayBrightness;
+    d_ptr->perms.systemAudioSettings = appPerm.systemAudioSettings;
+    d_ptr->perms.systemAudioSize = appPerm.systemAudioSize;
+    d_ptr->perms.systemCrontab = appPerm.systemCrontab;
+    d_ptr->perms.systemPowerMode = appPerm.systemPowerMode;
+    d_ptr->perms.systemPowerPolicy = appPerm.systemPowerPolicy;
     return true;
 }

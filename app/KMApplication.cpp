@@ -147,6 +147,7 @@ void KMApplication::init()
                                                      { "info", _("Show info for an app or runtime") },
                                                      { "list", _("Display installed applications or runtime environments") },
                                                      { "search", _("Search for remote package descriptions") },
+                                                     { "which", _("Search for which package the specified file belongs to") },
 
                                                      { "", _("\n Manage running applications") },
                                                      { "run", _("Run an application") },

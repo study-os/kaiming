@@ -6,7 +6,7 @@ Type=dbus
 Restart=always
 RestartSec=3
 BusName=org.kylin.kaiming
-ExecStart=/usr/bin/kaiming-system-dbus
+ExecStart=/opt/kaiming-tools/bin/kaiming-system-dbus
 StartLimitIntervalSec=0
 
 [Install]

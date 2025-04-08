@@ -25,6 +25,6 @@ public:
 TEST(KMTestInstall, test_install_depose)
 {
     KMTestInstall testInstall;
-    const char *argv[] = {"install","-y", "com.tencent.WeChat"};
+    const char *argv[] = {"install","-y", "com.daidouji.oneko"};
     EXPECT_EQ(testInstall.m_install.dispose(3, const_cast<char **>(argv)), 0);
 }

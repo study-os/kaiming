@@ -9,14 +9,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_BUILD_TYPE "debug")
 # 安全编译选项
-set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
-set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
+set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
+set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
 # 单元测试编译选项
 #set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
 #set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now")
-set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
+set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
 
 find_package(PkgConfig REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -54,6 +54,7 @@ aux_source_directory(app/enter SRC_APP_ENTER)
 aux_source_directory(app/run SRC_APP_RUN)
 aux_source_directory(app/ps SRC_APP_PS)
 aux_source_directory(app/kill SRC_APP_KILL)
+aux_source_directory(app/which SRC_APP_WHICH)
 aux_source_directory(dbus SRC_APP_DBUS)
 aux_source_directory(common SRC_COMMON)
 
@@ -70,6 +71,7 @@ add_library(kaiming-common
         ${SRC_APP_RUN}
         ${SRC_APP_PS}
         ${SRC_APP_KILL}
+        ${SRC_APP_WHICH}
         ${SRC_COMMON}
 )
 set_target_properties(kaiming-common

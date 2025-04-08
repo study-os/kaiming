@@ -16,7 +16,7 @@
 #include <sys/mount.h>
 #include <nlohmann/json.hpp>
 
-#define KAIMING_BOX "/usr/bin/crun"
+#define KAIMING_BOX (access("/opt/kaiming-tools/bin/crun", F_OK) == 0 ? "/opt/kaiming-tools/bin/crun" : "/usr/bin/crun")
 
 namespace nlohmann
 {
@@ -371,47 +371,47 @@ inline void from_json(nlohmann::json &j, std::vector<IDMap> &i)
 
 struct SyscallArg
 {
-    uint index;        // require
-    uint64_t value;    // require
-    uint64_t valueTwo; // optional
-    std::string op;    // require
+    uint32_t index;
+    std::string op;
+    uint64_t value;
 };
 
-inline void to_json(nlohmann::json &j, const SyscallArg &s)
+inline void to_json(nlohmann::json &j, const SyscallArg &arg)
 {
-    j["index"] = s.index;
-    j["value"] = s.value;
-    j["valueTwo"] = s.valueTwo;
-    j["op"] = s.op;
+    j["index"] = arg.index;
+    j["op"] = arg.op;
+    j["value"] = arg.value;
 }
 
 inline void from_json(const nlohmann::json &j, SyscallArg &s)
 {
-    s.index = j.at("index").get<uint>();
-    s.value = j.at("value").get<uint64_t>() ;
-    s.valueTwo = j.at("valueTwo").get<uint64_t>();
+    s.index = j.at("index").get<uint32_t>();
     s.op = j.at("op").get<std::string>();
+    s.value = j.at("value").get<uint64_t>();
 }
 
 struct Syscall
 {
     std::vector<std::string> names;
-    std::vector<std::string> args;
     std::string action;
+    uint32_t errnoRet = 1;
+    std::vector<SyscallArg> args;
 };
 
 inline void to_json(nlohmann::json &j, const Syscall &s)
 {
     j["names"] = s.names;
     j["action"] = s.action;
+    j["errnoRet"] = s.errnoRet;
     j["args"] = s.args;
 }
 
 inline void from_json(const nlohmann::json &j, Syscall &s)
 {
     s.names = j.at("names").get<std::vector<std::string>>();
-    s.args = j.at("args").get<std::vector<std::string>>();
     s.action = j.at("action").get<std::string>();
+    s.errnoRet = j.at("errnoRet").get<uint32_t>();
+    s.args = j.at("args").get<std::vector<SyscallArg>>();
 }
 
 inline void from_json(const nlohmann::json &j, std::vector<Syscall> &s)
@@ -429,7 +429,7 @@ inline void from_json(const nlohmann::json &j, std::vector<Syscall> &s)
 
 struct Seccomp
 {
-    std::string defaultAction = "INVALID_ACTION";
+    std::string defaultAction = "SCMP_ACT_ALLOW";
     std::vector<std::string> architectures;
     std::vector<Syscall> syscalls;
 };

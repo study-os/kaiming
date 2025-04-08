@@ -49,6 +49,7 @@ public:
     string m_sideload;
     string m_arch;
     string m_kind;
+    string m_module;
 };
 
 void KMList::Options::preParseHook()
@@ -80,6 +81,7 @@ void KMList::Options::addOptions()
     //应用选项
     addOption("arch","", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     addOption("kind","", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
+    addOption("module","", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
 }
 
 
@@ -166,13 +168,18 @@ int KMList::start(const vector<string> &vecName)
     {
         kmlogger.info("Args is empty, so list all packages.");
 
-        d->m_formatter->setColumnWidth(35, 35, 15, 25, 15, 18, 30, 15);
+        if (d->m_options->m_module == "devel")
+        {
+            d->m_formatter->setShowBase(true);
+            d->m_formatter->setShowRuntime(true);
+        }
+        d->m_formatter->setColumnWidth(45, 30, 15, 15, 15, 18, 30, 15, 25, 25);
         d->m_formatter->setShowArch(true);
         d->m_formatter->setShowChannel(true);
         d->m_formatter->printHeader();
 
         auto layersPath = d->m_folder->getLayersPath();
-        auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation());
+        auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
         if (fs::exists(layersPath))
         {
             findInfoJsonFiles(layersPath,"info.json", layersPath);
@@ -261,7 +268,10 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
             localInfo.version = infoJson.version;
             localInfo.size = formatFileSize(infoJson.size);
             localInfo.name = infoJson.name;
-            localInfo.description = infoJson.description; 
+            localInfo.description = infoJson.description;
+            localInfo.base = infoJson.base; 
+            localInfo.runtime = infoJson.runtime;
+
             std::ostringstream oss;
             for (size_t i = 0; i < infoJson.archs.size(); ++i) 
             {
@@ -274,6 +284,7 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
             localInfo.arch = oss.str();
             localList.kind = infoJson.kind;
             localList.archs = infoJson.archs;
+            localList.module = infoJson.module;
             
             // 获取当前语言环境，输出对应语言环境下的name和description
             std::string localeName = KMUtil::getCurrentLocale();
@@ -293,7 +304,8 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
                 localInfo.arch = d->m_options->m_arch;
             }
             bool matchKind = d->m_options->m_kind.empty() || localList.kind == d->m_options->m_kind;
-            if (matchArch && matchKind)
+            bool matchModule = d->m_options->m_module.empty() || localList.module == d->m_options->m_module;
+            if (matchArch && matchKind && matchModule)
             {
                 d->m_formatter->printEntry(localInfo);
             }

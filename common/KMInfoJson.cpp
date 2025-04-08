@@ -117,7 +117,6 @@ void KMInfoJson::parsePermissions()
     {
         KMJsonHelper permNet(j["net"]);
         permissions.network = permNet.getBoolValue("network", false);
-        permissions.firewall = permNet.getBoolValue("firewall", false);
         permissions.scanning = permNet.getBoolValue("scanning", false);
     }
 
@@ -146,9 +145,15 @@ void KMInfoJson::parsePermissions()
         permissions.systemNotice = permOthers.getBoolValue("system-notice", false);
         permissions.systemTime = permOthers.getBoolValue("system-time", false);
         permissions.systemServer = permOthers.getBoolValue("system-server", false);
-        permissions.modifySystemSettings = permOthers.getBoolValue("modify-system-settings", false);
         permissions.windowTop = permOthers.getBoolValue("window-top", false);
         permissions.preventSleep = permOthers.getBoolValue("prevent-sleep", false);
+        permissions.systemDisplayResolution = permOthers.getBoolValue("system-display-resolution", false);
+        permissions.systemDisplayBrightness = permOthers.getBoolValue("system-display-brightness", false);
+        permissions.systemAudioSettings = permOthers.getBoolValue("system-audio-settings", false);
+        permissions.systemAudioSize = permOthers.getBoolValue("system-audio-size", false);
+        permissions.systemCrontab = permOthers.getBoolValue("system-crontab", false);
+        permissions.systemPowerMode = permOthers.getBoolValue("system-power-mode", false);
+        permissions.systemPowerPolicy = permOthers.getBoolValue("system-power-policy", false);
     }
 }
 
@@ -170,6 +175,9 @@ void KMInfoJson::parseAnnotations()
         KMJsonHelper annotions(m_root["annotations"]);
         annotations.privilege = annotions.getBoolValue("kylin.privilege", false);
         annotations.sysapp = annotions.getBoolValue("kylin.sysapp", false);
+        annotations.depends = annotions.getStringListValue("kylin.depends");
+        annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
+        annotations.service = annotions.getStringListValue("service");
     }
 }
 
@@ -234,11 +242,10 @@ void KMInfoJson::permissionToJson()
     }
 
     // 写入 Net
-    if (permissions.network || permissions.firewall || permissions.scanning)
+    if (permissions.network || permissions.scanning)
     {
         KMJsonHelper netHelper(m_root["permission"]["net"]);
         netHelper.setBoolValue("network", permissions.network, permissions.network);
-        netHelper.setBoolValue("firewall", permissions.firewall, permissions.firewall);
         netHelper.setBoolValue("scanning", permissions.scanning, permissions.scanning);
     }
 
@@ -261,26 +268,35 @@ void KMInfoJson::permissionToJson()
     }
 
     // 写入 Others
-    if (permissions.systemNotice || permissions.systemTime || permissions.systemServer || permissions.modifySystemSettings || permissions.windowTop || permissions.preventSleep)
+    if (permissions.systemNotice || permissions.systemTime || permissions.systemServer || permissions.windowTop || permissions.preventSleep 
+    || permissions.systemDisplayResolution || permissions.systemDisplayBrightness || permissions.systemAudioSettings || permissions.systemAudioSize
+    || permissions.systemCrontab || permissions.systemPowerMode || permissions.systemPowerPolicy)
     {
         KMJsonHelper othersHelper(m_root["permission"]["others"]);
         othersHelper.setBoolValue("system-notice", permissions.systemNotice, permissions.systemNotice);
         othersHelper.setBoolValue("system-time", permissions.systemTime, permissions.systemTime);
-        // othersHelper.setBoolValue("system-calendar", permissions.systemCalendar, permissions.systemCalendar);
         othersHelper.setBoolValue("system-server", permissions.systemServer, permissions.systemServer);
-        othersHelper.setBoolValue("modify-system-settings", permissions.modifySystemSettings, permissions.modifySystemSettings);
         othersHelper.setBoolValue("window-top", permissions.windowTop, permissions.windowTop);
         othersHelper.setBoolValue("prevent-sleep", permissions.preventSleep, permissions.preventSleep);
+        othersHelper.setBoolValue("system-display-resolution", permissions.systemDisplayResolution, permissions.systemDisplayResolution);
+        othersHelper.setBoolValue("system-display-brightness", permissions.systemDisplayBrightness, permissions.systemDisplayBrightness);
+        othersHelper.setBoolValue("system-audio-settings", permissions.systemAudioSettings, permissions.systemAudioSettings);
+        othersHelper.setBoolValue("system-audio-size", permissions.systemAudioSize, permissions.systemAudioSize);
+        othersHelper.setBoolValue("system-crontab", permissions.systemCrontab, permissions.systemCrontab);
+        othersHelper.setBoolValue("system-power-mode", permissions.systemPowerMode, permissions.systemPowerMode);
+        othersHelper.setBoolValue("system-power-policy", permissions.systemPowerPolicy,permissions.systemPowerPolicy);
     }
 }
 
 void KMInfoJson::annotationsToJson()
 {
+    if (annotations.privilege || annotations.sysapp || !annotations.depends.empty())
     if (annotations.privilege || annotations.sysapp)
     {
         KMJsonHelper annotationsHelper(m_root["annotations"]);
         annotationsHelper.setBoolValue("kylin.privilege", annotations.privilege, annotations.privilege);
         annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
+        annotationsHelper.setStringListValue("kylin.depends", annotations.depends);
     }
 }
 
@@ -308,7 +324,7 @@ void KMInfoJson::toJson()
     helper.add(descriptions);
     helper.setStringMapValue("env", envs);
     helper.setStringListValue("maintainer", maintainers);
-
+    
     permissionToJson();
 
     annotationsToJson();
@@ -356,4 +372,22 @@ KMRef KMInfoJson::parseKMRef(const std::string &ref)
     };
 
     return kmref;
+}
+std::string& KMInfoJson::operator[](const std::string& key)
+{
+    if (key=="base")
+    {
+        return base;
+    }
+
+    if (key=="runtime")
+    {
+        return runtime;
+    }
+
+    if (key=="depend")
+    {
+        return depend;
+    }
+    throw std:: invalid_argument(key);
 }

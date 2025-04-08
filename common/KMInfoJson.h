@@ -17,7 +17,6 @@ struct Permissions
     bool all = false;
     bool xdgUserDirs = false;
     bool network = false;
-    bool firewall = false;
     bool scanning = false;
     bool bluetooth = false;
     bool microphone = false;
@@ -28,9 +27,15 @@ struct Permissions
     bool systemNotice = false;
     bool systemTime = false;
     bool systemServer = false;
-    bool modifySystemSettings = false;
     bool windowTop = false;
     bool preventSleep = false;
+    bool systemDisplayResolution = false;
+    bool systemDisplayBrightness = false;
+    bool systemAudioSettings = false;
+    bool systemAudioSize = false;
+    bool systemCrontab = false;
+    bool systemPowerMode = false;
+    bool systemPowerPolicy = false;
     std::vector<std::string> filesystemDirs;
 };
 
@@ -38,6 +43,9 @@ struct Annotations
 {
     bool privilege = false;
     bool sysapp = false;
+    std::vector<std::string> depends;
+    bool hostapp = false;
+    std::vector<std::string> service;
 };
 
 /**
@@ -132,6 +140,8 @@ public:
 
     static KMRef parseKMRef(const std::string &ref);
 
+    std::string& operator[](const std::string& key);
+
 private:
     void fromJson();
 
@@ -159,6 +169,8 @@ public:
     // 运行时
     std::string runtime;
 
+    std::string depend;
+    
     // 渠道
     std::string channel;
 

@@ -278,7 +278,7 @@ public:
      * @brief 运行容器
      * @return 运行成功返回true，否则返回false
      */
-    bool run();
+    bool run(const bool &wait = true);
 
 public:
     /**
@@ -316,21 +316,8 @@ public:
      */
     bool clearRunDir(const std::string &dir);
 
-    /**
-     * @brief 修正挂载信息
-     * @return true 成功 false 失败
-     */
-    bool amendMountInfo();
-
-    /**
-     * @brief 获取需要生成的tmpfs目录
-     * @param dir 目录
-     * @param tmpfsDir tmpfs目录
-     * @return true 成功 false 失败
-     */
-    bool getTmpfsDir(const std::string dir, std::string &tmpfsDir);
-
 public:
+    bool setSeccomp(const Seccomp &seccomp);
     /**
      * @brief 设置Linux的capabilities的权限能力
      * @param ids 权限 ID 的列表
@@ -381,8 +368,9 @@ public:
     /**
      * @brief 修改KMConfigDbata对象cfg
      * @param config, KMConfigDbata对象
-     */ 
+     */
     void setCfg(const KMConfigDbata &config);
+    
 
 private:
     class Private;

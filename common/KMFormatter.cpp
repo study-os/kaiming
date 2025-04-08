@@ -64,7 +64,7 @@ std::string KMFormatter::pad(const std::string &str, size_t width)
     return padded;
 }
 
-void KMFormatter::setColumnWidth(size_t idW, size_t nameW, size_t versionW, size_t archW, size_t channelW, size_t moduleW, size_t descriptionW, size_t sizeW)
+void KMFormatter::setColumnWidth(size_t idW, size_t nameW, size_t versionW, size_t archW, size_t channelW, size_t moduleW, size_t descriptionW, size_t sizeW, size_t baseW, size_t runtimeW)
 {
     idWidth = idW;
     nameWidth = nameW;
@@ -74,6 +74,8 @@ void KMFormatter::setColumnWidth(size_t idW, size_t nameW, size_t versionW, size
     moduleWidth = moduleW;
     descriptionWidth = descriptionW;
     sizeWidth = sizeW;
+    baseWidth = baseW;
+    runtimeWidth = runtimeW;
 }
 
 std::string KMFormatter::getColumnHead(const std::string &column)
@@ -104,29 +106,66 @@ void KMFormatter::printHeader()
     {
         std::cout << pad(truncate(getColumnHead(_("size")), sizeWidth), sizeWidth);
     }
-    std::cout << pad(truncate(getColumnHead(_("module")), moduleWidth), moduleWidth) << pad(truncate(getColumnHead(_("description")), descriptionWidth), descriptionWidth) << reset << std::endl;
+    std::cout << pad(truncate(getColumnHead(_("module")), moduleWidth), moduleWidth) << pad(truncate(getColumnHead(_("description")), descriptionWidth), descriptionWidth);
+
+    if (showBase)
+    {
+        std::cout << pad(truncate(getColumnHead(_("base")), baseWidth), baseWidth);
+    }
+
+    if (showRuntime)
+    {
+        std::cout << pad(truncate(getColumnHead(_("runtime")), runtimeWidth), runtimeWidth);
+    }
+
+    std::cout  << reset << std::endl;
 }
 
 void KMFormatter::printEntry(const KMEntry &entry)
 {
+    KMEntry tempEntry = entry;
+
+    tempEntry.arch = tempEntry.arch.empty() ? "N/A" : tempEntry.arch;
+    tempEntry.name = tempEntry.name.empty() ? "N/A" : tempEntry.name;
+    tempEntry.id = tempEntry.id.empty() ? "N/A" : tempEntry.id;
+    tempEntry.module = tempEntry.module.empty() ? "N/A" : tempEntry.module;
+    tempEntry.version = tempEntry.version.empty() ? "N/A" : tempEntry.version;
+    tempEntry.size = tempEntry.size.empty() ? "N/A" : tempEntry.size;
+    tempEntry.description = entry.description.empty() ? "N/A" : entry.description;
+    tempEntry.base = entry.base.empty() ? "N/A" : entry.base;
+    tempEntry.runtime = entry.runtime.empty() ? "N/A" : entry.runtime;
+
+
     // 逐列输出，确保中文字符对齐
-    std::cout << pad(truncate(entry.id, idWidth), idWidth) << pad(truncate(entry.name, nameWidth), nameWidth) << pad(truncate(entry.version, versionWidth), versionWidth);
+    std::cout << pad(truncate(tempEntry.id, idWidth), idWidth) << pad(truncate(tempEntry.name, nameWidth), nameWidth) << pad(truncate(tempEntry.version, versionWidth), versionWidth);
     if (showArch)
     {
-        std::cout << pad(truncate(entry.arch, archWidth), archWidth);
+        std::cout << pad(truncate(tempEntry.arch, archWidth), archWidth);
     }
 
     if (showChannel)
     {
-        std::cout << pad(truncate(entry.channel, channelWidth), channelWidth);
+        std::cout << pad(truncate(tempEntry.channel, channelWidth), channelWidth);
     }
 
     if (showSize)
     {
-        std::cout << pad(truncate(entry.size, sizeWidth), sizeWidth);
+        std::cout << pad(truncate(tempEntry.size, sizeWidth), sizeWidth);
     }
 
-    std::cout << pad(truncate(entry.module, moduleWidth), moduleWidth) << pad(truncate(entry.description, descriptionWidth), descriptionWidth) << std::endl;
+    std::cout << pad(truncate(tempEntry.module, moduleWidth), moduleWidth) << pad(truncate(tempEntry.description, descriptionWidth), descriptionWidth);
+    
+    if (showBase)
+    {
+        std::cout << pad(truncate(tempEntry.base, baseWidth), baseWidth);
+    }
+
+    if (showRuntime)
+    {
+        std::cout << pad(truncate(tempEntry.runtime, runtimeWidth), runtimeWidth);
+    }
+
+    std::cout << std::endl;
 }
 
 void KMFormatter::printEntries(const std::vector<KMEntry> &entries)
@@ -151,6 +190,16 @@ void KMFormatter::setShowArch(bool show)
 void KMFormatter::setShowSize(bool show)
 {
     showSize = show;
+}
+
+void KMFormatter::setShowBase(bool show)
+{
+    showBase = show;
+}
+
+void KMFormatter::setShowRuntime(bool show)
+{
+    showRuntime = show;
 }
 
 void KMFormatter::printFooter()

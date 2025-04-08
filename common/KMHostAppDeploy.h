@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
+ *
+ * kaiming is licensed under the GPL v2.0+.
+ * 
+ * See the LICENSE file for more details.
+ */
+
+#ifndef _KMHOSTAPPDEPLOY_H
+#define _KMHOSTAPPDEPLOY_H
+
+#include <filesystem>
+#include <iostream>
+#include <set>
+#include <sstream>
+#include <fstream>
+#include <stdexcept>
+#include <memory>
+
+#include "KMPackageManager.h"
+
+namespace fs = std::filesystem;
+
+class KMHostAppDeploy
+{
+public:
+    explicit KMHostAppDeploy();
+    virtual ~KMHostAppDeploy();
+
+public:
+    /**
+     * @brief 加载 info.json 以确定是否是 HostApp
+     */
+    bool loadHostAppInfo();
+
+    /**
+     * @brief 设置版本路径,refID
+     */
+    void setHostAppConfig(const fs::path &versionPath, const std::string &refID);
+
+    /**
+     * @brief 遍历解压目录，收集同步文件
+     */
+    void collectSynchronizedFiles();
+
+    /**
+     * @brief 检查文件是否已经存在，避免覆盖
+     */
+    bool checkFileConflicts();
+
+    /**
+     * @brief 执行 rsync 同步文件
+     */
+    void synchronizeFiles();
+
+    /**
+     * @brief 卸载方法
+     */
+    void uninstall();
+
+private:
+
+    /**
+     * @brief 写入已同步文件列表
+     */
+    void writeSynchronizedFileList();
+
+
+    /**
+     * @brief 读取已安装文件列表
+     */
+    std::set<std::string> readSynchronizedFileList();
+
+    /**
+     * @brief: 跳过特定文件
+     * @param {string} &file 待检测的文件
+     * @param {set<std::string>} &excludedDirs 需排除的目录
+     * @return {*}
+     */
+    bool shouldSkipFile(const std::string &file, const std::set<std::string> &excludedDirs);
+
+    /**
+     * @brief: 清理空目录
+     * @param {set<std::string>} &files 待清理所在目录文件
+     * @return {*}
+    */
+    void removeEmptyDirs(const std::set<std::string> &files);
+
+    /**
+     * @brief: 编译 GSettings schema 文件
+     * @return {*}
+     */
+    void handleSchemaCompilation();
+
+    /**
+     * @brief: 启动非容器应用相关服务
+     * @return {*}
+     */
+    void startServices();
+
+private:
+    class Private;
+    std::unique_ptr<Private> d;
+};
+
+#endif //_KMHOSTAPPDEPLOY_H

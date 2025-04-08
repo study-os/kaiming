@@ -360,7 +360,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
         }
         
         std::string deploy = KMStringUtils::buildFilename(baseDir, "deploy");
-        if (fs::exists(deploy))
+        if(fs::exists(deploy))
         {
             result.push_back(ref);
         }

@@ -40,6 +40,93 @@ static map<string, string> globalRuntimeRefTypeMap = {
 
 KMUtil::KMUtil() { }
 
+/**
+ * @brief : 查找可执行文件路径
+ * @param : [in] exe，可执行文件名
+ * @return: 可执行文件绝对路径
+ * @note  : 只探索下面目录，如果需要请自行添加
+ *          /usr/local/sbin
+ *          /usr/local/bin
+ *          /usr/bin
+ *          /usr/sbin
+ *          /bin
+ *          /sbin
+ */ 
+static std::string searchExecutable(const std::string &exe)
+{
+    char * path = std::getenv("PATH");
+    std::vector<std::string> binDirs;
+    if (path && path[0] != '\0')
+    {
+        binDirs = KMStringUtils::splitString(path, ":");
+    }
+    else
+    {
+        std::vector<std::string> binDirsDefault = {
+            "/usr/local/sbin",
+            "/usr/local/bin",
+            "/usr/sbin",
+            "/usr/bin",
+            "/sbin",
+            "/bin"
+        };
+
+        binDirs = binDirsDefault;
+    }
+
+    std::string result;
+
+    for (const std::string& binDir : binDirs)
+    {
+        std::string execPath = KMStringUtils::buildFilename(binDir, exe);
+        fs::path p(execPath);
+        if (!fs::exists(p))
+        {
+            continue;
+        }
+
+        if (!fs::is_regular_file(p))
+        {
+            continue;
+        }
+
+        return execPath;
+    }
+
+    return result;
+}
+
+static std::string packageArch(const std::string& platformArch)
+{
+    std::string arch = platformArch;
+
+    if (platformArch == "loongarch64")
+    {
+        std::string exe = searchExecutable("dpkg-architecture");
+        if (!exe.empty())
+        {
+            std::string result;
+            std::vector<std::string> args;
+            args.push_back("-q");
+            args.push_back("DEB_HOST_ARCH");
+            if (KMProcessUtils::spawn(exe, args, result))
+            {
+                KMStringUtils::replace(result, "\n", "");
+                if (!result.empty())
+                {
+                    arch = result;
+                }
+            }
+        }
+    }
+    else if (platformArch == "sw_64")
+    {
+        arch = "sw64";
+    }
+
+    return arch;
+}
+
 #if !defined(__i386__) && !defined(__x86_64__) && !defined(__aarch64__) && !defined(__arm__)
 static string get_kernel_arch()
 {
@@ -80,14 +167,16 @@ static string get_kernel_arch()
 }
 #endif
 
+/**
+ * @brief : 获取当前主机对应的开明包arch信息
+ * @note  : 注意此方法仅用于开明包arch使用，不是真正的主机架构值；如主机架构aarch64会转换为arm64
+ */ 
 const string KMUtil::kmGetArch()
 {
 #if defined(__i386__)
     return "i386";
 #elif defined(__x86_64__)
     return "x86_64";
-#elif defined(__lonngarch64__)
-    return "loongarch64";
 #elif defined(__aarch64__)
     return "arm64";
 #elif defined(__arm__)
@@ -97,30 +186,13 @@ const string KMUtil::kmGetArch()
     return "armeb";
 #  endif
 #else
-    return get_kernel_arch();
+    return packageArch(get_kernel_arch());
 #endif
 }
 
 const string KMUtil::kmGetDefaultModule()
 {
     return string("binary");
-}
-
-bool KMUtil::isLinux32Arch(const std::string &arch)
-{
-    std::string kernelArch = KMUtil::getKernelArch();
-
-    if (kernelArch == "x86_64" && arch == "i386")
-    {
-        return true;
-    }
-
-    if (kernelArch == "aarch64" && arch == "arm")
-    {
-        return true;
-    }
-
-    return false;
 }
 
 bool KMUtil::isJsonFile(const string &filePath)
@@ -238,61 +310,6 @@ std::string KMUtil::packageSourceTypeToString(KMPackageSourceType type)
     {
         return "Unknown Type";
     }
-}
-
-std::string KMUtil::getKernelArch()
-{
-    static struct utsname buf;
-    static const char *arch = NULL;
-    char *m;
-
-    if (arch != NULL)
-    {
-        return arch;
-    }
-
-    if (uname(&buf))
-    {
-        arch = "unknown";
-        return arch;
-    }
-
-    /* By default, just pass on machine, good enough for most arches */
-    arch = buf.machine;
-
-    /* Override for some arches */
-
-    m = buf.machine;
-    /* i?86 */
-    if (strlen(m) == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6')
-    {
-        arch = "i386";
-    }
-    else if (g_str_has_prefix(m, "arm"))
-    {
-        if (g_str_has_suffix(m, "b"))
-        {
-            arch = "armeb";
-        }
-        else
-        {
-            arch = "arm";
-        }
-    }
-    else if (strcmp(m, "mips") == 0)
-    {
-#if G_BYTE_ORDER == G_LITTLE_ENDIAN
-        arch = "mipsel";
-#endif
-    }
-    else if (strcmp(m, "mips64") == 0)
-    {
-#if G_BYTE_ORDER == G_LITTLE_ENDIAN
-        arch = "mips64el";
-#endif
-    }
-
-    return arch;
 }
 
 const string KMUtil::kmGetDefaultChannel()
@@ -573,11 +590,11 @@ KMPMRef KMUtil::parseKMPMRef(const std::string &ref)
         kmRef.ref.arch = kmGetArch();
     }
 
-    // 如果需要对version进行Semver规范校验，可以用正则表达式
-    if (!kmRef.ref.version.empty() && !KMStringUtils::isValidSemver(kmRef.ref.version))
-    {
-        throw std::invalid_argument("Invalid version format: version does not follow Semver specification.");
-    }
+    // // 如果需要对version进行Semver规范校验，可以用正则表达式
+    // if (!kmRef.ref.version.empty() && !KMStringUtils::isValidSemver(kmRef.ref.version))
+    // {
+    //     throw std::invalid_argument("Invalid version format: version does not follow Semver specification.");
+    // }
 
     return kmRef;
 }
@@ -847,9 +864,81 @@ std::list<std::string> KMUtil::vectorToList(const std::vector<std::string> &vect
     return std::list<std::string>(vector.cbegin(), vector.cend());
 }
 
+std::string KMUtil::getKernelArch()
+{
+    static struct utsname buf;
+    static const char *arch = NULL;
+    char *m;
+
+    if (arch != NULL)
+    {
+        return arch;
+    }
+
+    if (::uname(&buf))
+    {
+        arch = "unknown";
+        return arch;
+    }
+
+    /* By default, just pass on machine, good enough for most arches */
+    arch = buf.machine;
+
+    /* Override for some arches */
+
+    m = buf.machine;
+    /* i?86 */
+    if (strlen(m) == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6')
+    {
+        arch = "i386";
+    }
+    else if (g_str_has_prefix(m, "arm"))
+    {
+        if (g_str_has_suffix(m, "b"))
+        {
+            arch = "armeb";
+        }
+        else
+        {
+            arch = "arm";
+        }
+    }
+    else if (strcmp(m, "mips") == 0)
+    {
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
+        arch = "mipsel";
+#endif
+    }
+    else if (strcmp(m, "mips64") == 0)
+    {
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
+        arch = "mips64el";
+#endif
+    }
+
+    return arch;
+}
+
 // 返回对应架构的库目录
 std::string KMUtil::getLibraryDir()
 {
+    std::string exe = searchExecutable("dpkg-architecture");
+    if (!exe.empty())
+    {
+        std::string result;
+        std::vector<std::string> args;
+        args.push_back("-q");
+        args.push_back("DEB_HOST_MULTIARCH");
+        if (KMProcessUtils::spawn(exe, args, result))
+        {
+            KMStringUtils::replace(result, "\n", "");
+            if (!result.empty())
+            {
+                return result;
+            }
+        }
+    }
+
 #if defined(__x86_64__)
     return "x86_64-linux-gnu";
 #elif defined(__i386__)
@@ -865,7 +954,7 @@ std::string KMUtil::getLibraryDir()
 #elif defined(__powerpc64__) && !defined(__LITTLE_ENDIAN__)
     return "powerpc64-linux-gnu";
 #else
-    return kmGetArch() + "-linux-gnu";
+    return getKernelArch() + "-linux-gnu";
 #endif
 }
 

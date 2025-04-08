@@ -45,6 +45,36 @@ fi
 # 	mkdir -p "${kaimingreposummaries}"
 # fi
 
+if [ -e /opt/kaiming-tools/bin/kaiming ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming /opt/kaiming-tools/bin/kaiming_
+	chmod +x /opt/kaiming-tools/bin/kaiming_
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming_setlibrary.sh ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming_setlibrary.sh /opt/kaiming-tools/bin/kaiming
+	chmod +x /opt/kaiming-tools/bin/kaiming
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming-system-dbus ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming-system-dbus /opt/kaiming-tools/bin/kaiming-system-dbus_
+	chmod +x /opt/kaiming-tools/bin/kaiming-system-dbus_
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming-system-dbus.sh ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming-system-dbus.sh /opt/kaiming-tools/bin/kaiming-system-dbus
+	chmod +x /opt/kaiming-tools/bin/kaiming-system-dbus
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming-session-dbus ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming-session-dbus /opt/kaiming-tools/bin/kaiming-session-dbus_
+	chmod +x /opt/kaiming-tools/bin/kaiming-session-dbus_
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming-session-dbus.sh ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming-session-dbus.sh /opt/kaiming-tools/bin/kaiming-session-dbus
+	chmod +x /opt/kaiming-tools/bin/kaiming-session-dbus
+fi
+
 if [ ! -e /usr/bin/kaiming ]; then
 	ln -s /opt/kaiming-tools/bin/kaiming /usr/bin/kaiming
 fi
@@ -61,6 +91,44 @@ if [ -e /opt/kaiming-tools/bin/kaiming_version.sh ]; then
     chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
     /opt/kaiming-tools/bin/kaiming_version.sh
 fi
+
+if pgrep -f "kaiming-system-dbus" > /dev/null; then
+    killall kaiming-system-dbus > /dev/null 2>&1
+fi
+
+if [ -e /opt/kaiming-tools/bin/kaiming_crun.sh ]; then
+	mv -v /opt/kaiming-tools/bin/kaiming_crun.sh /opt/kaiming-tools/bin/crun
+	chmod +x /opt/kaiming-tools/bin/crun
+fi
+
+ARCH=$(uname -m)
+
+case "$ARCH" in 
+	x86_64)
+	if [ -e /opt/kaiming-tools/lib/ld-linux-x86-64.so.2  ]; then
+		chown -R $(logname):$(logname) /opt/kaiming-tools/lib/ld-linux-x86-64.so.2
+		chmod +x /opt/kaiming-tools/lib/ld-linux-x86-64.so.2
+	fi
+	;;
+	aarch64)
+	if [ -e /opt/kaiming-tools/lib/ld-linux-aarch64.so.1  ]; then
+		chown -R $(logname):$(logname) /opt/kaiming-tools/lib/ld-linux-aarch64.so.1
+		chmod +x /opt/kaiming-tools/lib/ld-linux-aarch64.so.1
+	fi
+	;;
+	loongarch64)
+	if [ -e /opt/kaiming-tools/lib/ld-linux-loongarch-lp64d.so.1  ]; then
+		chown -R $(logname):$(logname) /opt/kaiming-tools/lib/ld-linux-loongarch-lp64d.so.1
+		chmod +x /opt/kaiming-tools/lib/ld-linux-loongarch-lp64d.so.1
+	fi
+	;;
+	sw_64)
+	if [ -e /opt/kaiming-tools/lib/ld-linux.so.2  ]; then
+		chown -R $(logname):$(logname) /opt/kaiming-tools/lib/ld-linux.so.2
+		chmod +x /opt/kaiming-tools/lib/ld-linux.so.2
+	fi
+	;;
+esac	
 
 systemctl enable org.kylin.kaiming.service
 

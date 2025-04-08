@@ -1,3 +1,103 @@
+kaiming (0.90.1-ok0.2k0.27) v11-2503; urgency=medium
+
+  * BUG: 修改kwre部署文件删除逻辑，修复base文件无法删除问题
+  * 任务: 新增which模块，用于搜索指定文件属于哪个软件包
+  * 需求: [448097] 新增功能 kaiming which ，查询文件所属哪个包
+  * 其他改动说明:
+  * 其他改动影响域:
+
+ -- caoxiansheng <caoxiansheng@kylinos.cn>  Wed, 02 Apr 2025 09:56:44 +0800
+
+kaiming (0.90.1-ok0.2k0.26) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 自包含sw_64适配改造
+  * 其他改动影响域: sw_64架构
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Mon, 30 Mar 2025 10:10:30 +0800
+ 
+kaiming (0.90.1-ok0.2k0.25) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 简化yaml编写
+  * 其他改动影响域: 构建、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Thu, 27 Mar 2025 01:53:17 +0800
+
+kaiming (0.90.1-ok0.2k0.24) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 自包含loong64适配改造
+  * 其他改动影响域: loong64架构
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Mon, 24 Mar 2025 17:48:13 +0800
+
+kaiming (0.90.1-ok0.2k0.23) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: loong64适配改造
+  * 其他改动影响域: loong64架构
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Thu, 20 Mar 2025 20:21:45 +0800
+
+kaiming (0.90.1-ok0.2k0.22) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明:  完善开明分离功能
+  * 其他改动影响域: 暂无
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Mon, 17 Mar 2025 17:24:59 +0800
+
+kaiming (0.90.1-ok0.2k0.21) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 开明自包含功能
+  * 其他改动影响域: 暂无
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Fri, 14 Mar 2025 13:34:50 +0800
+
+kaiming (0.90.1-ok0.2k0.20) v11-2503; urgency=medium
+
+  * BUG: 332587 安全编译选项检查结果中，kaiming存在安全编译风险项
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 暂无
+  * 其他改动影响域: 暂无
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Thu, 06 Mar 2025 19:15:31 +0800
+
+kaiming (0.90.1-ok0.2k0.19) v11-2503; urgency=medium
+
+  * BUG:  #330342 【开明】  执行kaiming run 命令提示错误
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 开明包使用
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Mon, 24 Feb 2025 15:53:27 +0800
+
+kaiming (0.90.1-ok0.2k0.18) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 使用过程中发现的一些问题修复或优化
+  * 其他改动影响域: 开明包使用
+
+ -- yushuoqi <yushuoqi@kylinos.cn>  Wed, 12 Feb 2025 16:48:27 +0800
+
 kaiming (0.90.1-ok0.2k0.17) v11-2503; urgency=medium
 
   * BUG: 无

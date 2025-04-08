@@ -34,7 +34,7 @@ add_custom_command(
 # 编译 kmsysteminterface 的 C 文件
 add_custom_command(
     OUTPUT ${GENERATED_FILE_PREFIX}.o
-    COMMAND gcc -c ${GENERATED_FILE_PREFIX}.c
+    COMMAND gcc -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -c ${GENERATED_FILE_PREFIX}.c
             -o ${GENERATED_FILE_PREFIX}.o
             ${GLIB_CFLAGS} ${GIO2_CFLAGS} ${GIO_UNIX2_CFLAGS}
     DEPENDS ${GENERATED_FILE_PREFIX}.c ${GENERATED_FILE_PREFIX}.h
@@ -44,7 +44,7 @@ add_custom_command(
 # 编译 kmsessioninterface 的 C 文件
 add_custom_command(
     OUTPUT ${GENERATED_FILE_PREFIX_SESSION}.o
-    COMMAND gcc -c ${GENERATED_FILE_PREFIX_SESSION}.c
+    COMMAND gcc -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -c ${GENERATED_FILE_PREFIX_SESSION}.c
             -o ${GENERATED_FILE_PREFIX_SESSION}.o
             ${GLIB_CFLAGS} ${GIO2_CFLAGS} ${GIO_UNIX2_CFLAGS}
     DEPENDS ${GENERATED_FILE_PREFIX_SESSION}.c ${GENERATED_FILE_PREFIX_SESSION}.h

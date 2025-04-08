@@ -203,6 +203,16 @@ void KMBuildFinish::collectExports()
         "etc/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "share/kylin-user-guide/data/guide",  /* .md, .png files */
 
+        "local/share/applications",                 /* Copy desktop files */
+        "local/share/mime/packages",                /* Copy MIME Type files */
+        "local/share/icons",                        /* Icons */
+        "local/share/dbus-1/services",              /* D-Bus service files */
+        "local/share/gnome-shell/search-providers", /* Search providers */
+        "local/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
+        "local/share/metainfo",                     /* Copy appdata/metainfo files */
+        "local/lib/systemd",                        /* .service, .target, .timer, .socket, .conf */
+        "local/share/kylin-user-guide/data/guide",  /* .md, .png files */
+
         // 下面/usr和/usr/local路径是为sysapp做的兼容
         "usr/share/applications",                 /* Copy desktop files */
         "usr/share/mime/packages",                /* Copy MIME Type files */
@@ -243,7 +253,7 @@ void KMBuildFinish::collectExports()
             KMDebug("Exporting from " + path);
 
             std::string dest;
-            if (path == "share/appdata" || path == "usr/share/appdata" || path == "usr/local/share/appdata")
+            if (path == "share/appdata" || path == "local/share/appdata" || path == "usr/share/appdata" || path == "usr/local/share/appdata")
             {
                 dest = KMStringUtils::buildFilename(d->m_exportDir, "share/metainfo");
             }
@@ -254,6 +264,8 @@ void KMBuildFinish::collectExports()
                 KMStringUtils::replace(dest, "/usr/share/", "/share/");
                 KMStringUtils::replace(dest, "/usr/local/lib/", "/lib/");
                 KMStringUtils::replace(dest, "/usr/lib/", "/lib/");
+                KMStringUtils::replace(dest, "/local/share/", "/share/");
+                KMStringUtils::replace(dest, "/local/lib/", "/lib/");
             }
 
             std::string parentDest = fs::path(dest).parent_path().string();
@@ -380,14 +392,16 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
 {
     requireExactMatch = false;
 
-    if (path == "share/applications" || 
-        path == "usr/share/applications" || 
+    if (path == "share/applications" ||
+        path == "local/share/applications" ||
+        path == "usr/share/applications" ||
         path == "usr/local/share/applications")
     {
         allowedExtensions.emplace(".desktop");
     }
-    else if (KMStringUtils::startsWith(path, "share/icons") || 
-             KMStringUtils::startsWith(path, "usr/share/icons") || 
+    else if (KMStringUtils::startsWith(path, "share/icons") ||
+             KMStringUtils::startsWith(path, "local/share/icons") ||
+             KMStringUtils::startsWith(path, "usr/share/icons") ||
              KMStringUtils::startsWith(path, "usr/local/share/icons"))
     {
         allowedExtensions.emplace(".svgz");
@@ -395,8 +409,9 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         allowedExtensions.emplace(".svg");
         allowedExtensions.emplace(".ico");
     }
-    else if (path == "share/dbus-1/services" || 
-             path == "usr/share/dbus-1/services" || 
+    else if (path == "share/dbus-1/services" ||
+             path == "local/share/dbus-1/services" ||
+             path == "usr/share/dbus-1/services" ||
              path == "usr/local/share/dbus-1/services")
     {
         allowedExtensions.emplace(".service");
@@ -404,26 +419,30 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         /* We need an exact match with no extra garbage, because the filename refers to busnames and we can *only* match exactly these */
         requireExactMatch = true;
     }
-    else if (path == "share/gnome-shell/search-providers" || 
-             path == "usr/share/gnome-shell/search-providers" || 
+    else if (path == "share/gnome-shell/search-providers" ||
+             path == "local/share/gnome-shell/search-providers" ||
+             path == "usr/share/gnome-shell/search-providers" ||
              path == "usr/local/share/gnome-shell/search-providers")
     {
         allowedExtensions.emplace(".ini");
     }
-    else if (path == "share/mime/packages" || 
-             path == "usr/share/mime/packages" || 
+    else if (path == "share/mime/packages" ||
+             path == "local/share/mime/packages" ||
+             path == "usr/share/mime/packages" ||
              path == "usr/local/share/mime/packages")
     {
         allowedExtensions.emplace(".xml");
     }
-    else if (path == "share/metainfo" || path == "share/appdata" || 
-             path == "usr/share/metainfo" || path == "usr/share/appdata" || 
+    else if (path == "share/metainfo" || path == "share/appdata" ||
+             path == "local/share/metainfo" || path == "local/share/appdata" ||
+             path == "usr/share/metainfo" || path == "usr/share/appdata" ||
              path == "usr/local/share/metainfo" || path == "usr/local/share/appdata")
     {
         allowedExtensions.emplace(".xml");
     }
     else if (path == "lib/systemd" || path == "etc/systemd" ||
-             path == "usr/lib/systemd" || 
+             path == "local/lib/systemd" ||
+             path == "usr/lib/systemd" ||
              path == "usr/local/lib/systemd")
     {
         allowedExtensions.emplace(".service");
@@ -432,8 +451,9 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         allowedExtensions.emplace(".socket");
         allowedExtensions.emplace(".conf");
     }
-    else if (KMStringUtils::startsWith(path, "share/kylin-user-guide/data/guide") || 
-             KMStringUtils::startsWith(path, "usr/share/kylin-user-guide/data/guide") || 
+    else if (KMStringUtils::startsWith(path, "share/kylin-user-guide/data/guide") ||
+             KMStringUtils::startsWith(path, "local/share/kylin-user-guide/data/guide") ||
+             KMStringUtils::startsWith(path, "usr/share/kylin-user-guide/data/guide") ||
              KMStringUtils::startsWith(path, "usr/local/share/kylin-user-guide/data/guide"))
     {
         // 麒麟系统应用的用户手册
@@ -463,6 +483,11 @@ int KMBuildFinish::run()
     KMDebug("Updating info.json");
     updateMetadata();
     KMInfo(_("Please review the exported files and the info.json"));
+
+    if (KMFileUtils::isEmptyDir(d->m_filesDir))
+    {
+        throw KMException(d->m_filesDir + _(" is empty. Please check if the installation path is correct. Recommend to use the installation path:") + "/opt/apps/"+ d->m_id + "/files");
+    }
 
     KMTrace("KMBuildFinish::run invoke end");
     return EXIT_SUCCESS;

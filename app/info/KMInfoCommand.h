@@ -88,6 +88,13 @@ private:
     void listFilesDirectory(const std::string &name);
     void getAllFiles(const std::string &directoryPath, std::set<std::string> &files, const std::string &targetFilename, bool isFoundFile);
 
+    /**
+     * @brief: 从指定的list文件中读取内容并输出
+     * @param {path} &listFilePath list文件路径
+     * @return {*}
+     */
+    void fileInListFile(const fs::path &listFilePath);
+
 private:
     class Options;
     class Private;

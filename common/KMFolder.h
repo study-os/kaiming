@@ -61,6 +61,8 @@ public:
 
     fs::path getOKMountPointPath() { return m_basePath / "ok"; }
 
+    fs::path getInfoPath() { return m_basePath / "info"; }
+
     fs::path getDeployBasePath(const KMRef &ref);
     fs::path getDeployPath(const KMRef &ref, const std::string &commit);
     fs::path getActivePath(const KMRef &ref);
@@ -79,9 +81,6 @@ public:
     bool isInstalled(const KMRef &ref);
     bool isInstalled(const KMPMRef &pmRef);
     bool isInstalledLike(const KMRef &ref, std::string &id);
-
-    bool isApp(const std::string &name);
-    bool isRuntime(const std::string &name);
     bool isBase(const std::string &name);
     bool isDepend(const std::string &name);
     bool isRuntimeExtension(const KMRef &ref);
@@ -92,6 +91,7 @@ public:
     static bool ensurePath(const fs::path &path);
 
     static bool findIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth = 0);
+    static bool findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth = 0);
     static bool findDeployFiles(const fs::path &idPath, std::vector<fs::path> &deployFiles, int depth = 0);
     static std::vector<std::string> readDeployFiles(const fs::path &deployFilePath);
 
@@ -108,19 +108,8 @@ public:
     static fs::path getAppDataPath(const std::string &appId);
     static std::list<fs::path> getPathFileList(const fs::path &path);
     fs::path getSummariesPath();
-    fs::path getSummariesIdxPath(std::string remoteRepoName);
-    fs::path getSummariesJsonPath(std::string remoteRepoName);
-    fs::path getSummariesIndexGzPath(std::string remoteRepoName, std::string arch, std::string index);
-    fs::path getSummariesIndexGzSubPath(std::string remoteRepoName, std::string arch, std::string index);
     fs::path getRepoPath();
-    fs::path getAppPath();
-    fs::path getRuntimePath();
-    fs::path getBasePath();
-    fs::path getDependPath();
 
-    
-    //新添加的卸载路径
-    fs::path getUninstallPath(){ return m_appUninstallPath;}
     //获取home/登录账户路径
     static fs::path getHomeDirectory();
 
@@ -133,23 +122,13 @@ private:
     fs::path m_basePath;
     fs::path m_entriesPath; // 应用导出数据最上层目录，如 "/opt/kaiming/entries"
     fs::path m_layersPath; // 应用数据最上层目录，如 "/opt/kaiming/layers"
-    fs::path m_appPath;     // 应用数据保存目录
-    fs::path m_runtimePath; // 运行时数据保存目录
     fs::path m_repoPath;
-    fs::path m_cachePath;
-    fs::path m_exportPath;
     fs::path m_varExportPath; // kare immutable system     
     fs::path m_summaryPath;
-    fs::path m_okPath; // opt/kaiming/ok 离线包挂载目录
-
-    fs::path m_appUninstallPath;
-    fs::path m_runtimeUninstallPath;
-    fs::path m_baseUninstallPath;
-    fs::path m_dependUninstallPath;
 
     bool m_user;
     bool m_useSystemHelper = false;
-    OstreeRepo *m_repo;
+    OstreeRepo *m_repo = nullptr;
 
     std::list<std::string> m_appInstallList;
     std::list<std::string> m_runtimeInstallList;

@@ -74,7 +74,13 @@ std::string KMStorageDir::getUserDataDirLocation()
     const char *home = std::getenv("HOME");
     if (nullptr == home || *home == '0')
     {
-        return std::string("~/.local/share");
+        return "/home/" + getLoginUser() + "/.local/share";
+    }
+
+    std::string userHome(home);
+    if (userHome == "/root")
+    {
+        return "/home/" + getLoginUser() + "/.local/share";
     }
 
     return std::string(home) + "/.local/share";

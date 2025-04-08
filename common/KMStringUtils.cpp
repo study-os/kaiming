@@ -528,7 +528,7 @@ bool KMStringUtils::isValidSemver(const std::string &version)
         return false;
     }
     // 使用正则表达式验证 Semver 格式
-    const std::regex semverRegex("^\\d+\\.\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+(\\.[a-zA-Z0-9]+)*)?$");
+    const std::regex semverRegex(R"(^\d+\.\d+\.\d+(\.\d+)?(-[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*)?$)");
     return std::regex_match(version, semverRegex);
 }
 

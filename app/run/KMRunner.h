@@ -222,6 +222,12 @@ private:
     bool assembleProcEnv();
 
     /**
+     * @brief 设置进程运行命令
+     * @return true 成功 false 失败
+     */
+    bool setProcessCmdArgs();
+
+    /**
      * @brief 追加lowerdir
      * @param lowerdir lowerdir
      * @param dir 追加的目录
@@ -275,7 +281,16 @@ private:
      * @brief 挂载指定目
      */
     void mountDir(const std::string &hostDir, const std::string &containDir, const std::string &type, std::vector<std::string> options);
+    
+    /**
+     * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
+     */
+    bool isOverlayFsIndexOff();
 
+    /**
+     * @brief 判断是否有蓝牙权限
+     */
+    bool bluetoothRestricted();
 private:
     class Private;
     std::shared_ptr<Private> d_ptr;

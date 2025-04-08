@@ -94,6 +94,10 @@ class KMUtil
 public:
     KMUtil();
 
+    /**
+     * @brief : 获取当前主机对应的开明包arch信息
+     * @note  : 注意此方法仅用于开明包arch使用，不是真正的主机架构值；如主机架构aarch64会转换为arm64
+     */ 
     static const std::string kmGetArch();
     static const std::string kmGetDefaultModule();
     static const std::string kmGetDefaultChannel();
@@ -106,7 +110,6 @@ public:
     static int kmRandom(int rangeStart, int rangeEnd);
     static std::list<std::string> split(std::string str, char c);
     static std::string getKernelArch();
-    static bool isLinux32Arch(const std::string &arch);
 
     /**
      * @brief 判断文件是否是 json 文件

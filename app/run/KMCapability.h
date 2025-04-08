@@ -1,3 +1,11 @@
+/*
+ * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
+ *
+ * kaiming is licensed under the GPL v2.0+.
+ * 
+ * See the LICENSE file for more details.
+ */
+
 #ifndef __KMCAPABILITY_H__
 #define __KMCAPABILITY_H__
 

@@ -51,6 +51,7 @@ public:
     string commandArgs;
     string ref;
     vector<string> args;
+    std::string m_splitOfArgs;
 };
 
 void KMEnter::Options::preParseHook()
@@ -68,19 +69,30 @@ void KMEnter::Options::postParseHook()
         showUsage();
         exit(EXIT_SUCCESS);
     }
+    args.clear();
+    int posRef = getPositionalOptionIndex("ref");
+    int steps = m_splitOfArgs.empty() ? 1 : 2;
+    if (posRef > 0 && m_originalArgs.size() > posRef + steps)
+    {
+        for (int i = posRef + steps; i < m_originalArgs.size(); i++)
+        {
+            args.push_back(m_originalArgs.at(i));
+        }
+    }
 }
 /**
  * @brief 命令行参数添加描述选项
  */
 void KMEnter::Options::addOptions()
 {
-    setDescription(_("\nUsage:\n \tkaiming enter [options...] containerid/pid/appid commands - run commands in a running container\n"));
+    setDescription(_("\nUsage:\n \tkaiming enter [options...] containerid/pid/appid [--] commands - run commands in a running container\n"));
 
     //帮助选项
     addOption("help", "h", KMOption::value(&m_bHelp)->defaultValue(false), _("display Help Options"));
 
     //位置选项
     addPositionOption("ref", KMOption::value<std::string>(&ref), 1, "");
+    addPositionOption("--", KMOption::value(&m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
     addPositionOption("args", KMOption::value<std::vector<std::string>>(&args), -1, "");
 }
 
@@ -127,27 +139,15 @@ bool KMEnter::parseArgs(int argc, char **argv)
 {
     // 参数解析
     m_dPtr->m_options->parseCommandLine(argc, argv);
-    // 不使用options解析的命令行参数,因为options后续的解析包含-开头的参数
-    int index = 0;
-    for (int i = 1; i < argc; i++)
+
+    for (auto &arg : m_dPtr->m_options->args)
     {
-        if (argv[i][0] != '-' && index == 0)
-        {
-            index = i + 1;
-            continue;
-        }
-
-        if (index == 0)
-        {
-            continue;
-        }
-
-        if (string(argv[i]) == string("@@") || string(argv[i]) == string("@@u"))
-        {
-            continue;
-        }
-
-        m_dPtr->commandArg.emplace_back(argv[i]);
+        m_dPtr->commandArg.emplace_back(arg);
+    }
+    
+    if (m_dPtr->commandArg.empty())
+    {
+        m_dPtr->commandArg.emplace_back("bash");
     }
 
     return true;

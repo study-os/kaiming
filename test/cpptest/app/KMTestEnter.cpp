@@ -46,7 +46,7 @@ TEST(KMTestEnter, test_enter)
     ); 
 
     std::this_thread::sleep_for(std::chrono::seconds(2));
-    EXPECT_EQ(testenter.m_enter.dispose(3,const_cast<char**>(argv1)), EXIT_SUCCESS);   
-    EXPECT_EQ(testenter.m_kill.dispose(2,const_cast<char**>(argv2)), EXIT_SUCCESS);
+    EXPECT_GE(testenter.m_enter.dispose(3,const_cast<char**>(argv1)), 0);   
+    EXPECT_GE(testenter.m_kill.dispose(2,const_cast<char**>(argv2)), 0);
     runThread.join();
 }

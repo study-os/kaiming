@@ -48,6 +48,7 @@ public:
 
     std::string m_buildDir;
     std::string m_appid;
+    std::string m_cacheDir;
 
     bool m_kylin_privilege = false;
     bool m_kylin_sysapp = false;
@@ -69,9 +70,13 @@ void KMBuildInit::Options::postParseHook()
         exit(EXIT_SUCCESS);
     }
 
-    //检查app的version
-    KMVersion ver = KMVersion::parse(m_version);
 
+    //检查app的version
+    if (!m_version.empty())
+    {
+        KMVersion ver = KMVersion::parse(m_version);
+    }
+    
     if (m_buildDir.empty() || m_appid.empty())
     {
         KMError(_("DIRECTORY APPID must be specified"));
@@ -98,21 +103,22 @@ void KMBuildInit::Options::postParseHook()
 void KMBuildInit::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming build-init [OPTIONS] DIRECTORY APPID"
-                     "\nExample:\n \tkaiming build-init --base=top.openkylin.base/stable/2.0.0 --runtime=top.openkylin.runtime/stable/2.0.0 build top.openkylin.demo\n"));
+                     "\nExample:\n \tkaiming build-init --base=stable:top.openkylin.base/1.0.0 --runtime=stable:top.openkylin.ukui/1.0.0 build top.openkylin.demo\n"));
 
     //帮助选项
     addOption("help","h", KMOption::value<bool>(&m_help), _("Show help options"));
 
     //应用选项
     addOption("arch", "", KMOption::value<std::string>(&m_arch)->defaultValue(KMUtil::kmGetArch()), _("Arch to use"));
-    addOption("runtime", "", KMOption::value<std::string>(&m_runtime), _("Runtime info, format : ${runtime-id}/${runtime-channel}/${runtime-version}, such as : top.openkylin.runtime/stable/2.0.0"));
-    addOption("base", "", KMOption::value<std::string>(&m_base), _("Base info, format : ${base-id}/${base-channel}/${base-version}, such as : top.openkylin.base/stable/2.0.0"));
+    addOption("runtime", "", KMOption::value<std::string>(&m_runtime), _("Runtime info, format : ${runtime-channel}:${runtime-id}/${runtime-version}, such as : stable:top.openkylin.ukui/1.0.0"));
+    addOption("base", "", KMOption::value<std::string>(&m_base), _("Base info, format : ${base-channel}:${base-id}/${base-version}, such as : stable:top.openkylin.base/1.0.0"));
     addOption("kind", "", KMOption::value<std::string>(&m_type)->defaultValue("app"), _("Specify the build type (app, runtime, extension, base, depend)"));
     addOption("channel", "", KMOption::value<std::string>(&m_channel)->defaultValue("stable"), _("Release channel, such as (main, stable, etc.)"));
     addOption("depend", "", KMOption::value<std::vector<std::string>>(&m_depends), _("Format as: {id}/{version}. There can be multiple."));
     addOption("version", "", KMOption::value<std::string>(&m_version), _("app version"));
     addOption("kylin-privilege", "", KMOption::value(&m_kylin_privilege), _("annotations->kylin.privilege"), true);
     addOption("kylin-sysapp", "", KMOption::value(&m_kylin_sysapp), _("annotations->kylin.sysapp"), true);
+    addOption("cacheDir", "", KMOption::value(&m_cacheDir), _("The directory of cache"));
 
     //位置选项
     addPositionOption("DIRECTORY", KMOption::value<std::string>(&m_buildDir), 1, _("The directory for building"));
@@ -307,7 +313,15 @@ int KMBuildInit::run()
     //depends是否为空
     if (!d->m_kmOptions->m_depends.empty())
     {
-        addDepends();
+        if (d->m_kmOptions->m_type == BASE_TYPE_APP)
+        {
+            std::vector<std::string> all_depends;
+            addDependsForApp(d->m_kmOptions->m_depends, all_depends);
+        }
+        else if (d->m_kmOptions->m_type == BASE_TYPE_DEPEND)
+        {
+            addDependsForDepend(d->m_kmOptions->m_depends);
+        }
     }
 
     // 生成info.json文件
@@ -318,57 +332,122 @@ int KMBuildInit::run()
 }
 
 /**
- * @brief: 支持depend依赖
+ * @brief : 校验depend并获取其所在路径
+ * @param : depend.id
+ * @return : depend所在路径
  */
-void KMBuildInit::addDepends()
+std::string KMBuildInit::getDependPath(const std::string &depend)
 {
-    for (auto const &depend : d->m_kmOptions->m_depends)
+    std::vector<std::string> splits = KMStringUtils::splitString(depend, "/");
+    if (splits.size() == 1)
     {
-        std::vector<std::string> splits = KMStringUtils::splitString(depend, "/");
-        if (splits.size() == 1)
-        {
-            splits.emplace_back("");
-        }
-        KMInstalledAppQuery query;
-        std::vector<KMRef> depends = query.channel(d->m_originalBaseRef->channel)
-                                        .arch(d->m_kmOptions->m_arch)
-                                        .kind(BASE_TYPE_DEPEND)
-                                        .id(splits.at(0))
-                                        .module(MODULE_NAME_DEV)
-                                        .version(splits.at(1))
-                                        .query(KMInstalledAppQuery::All);
-        if (depends.empty())
-        {
-            KMInfo("Preparing to install development depend:  "
-                 + KMStringUtils::buildFilename(splits.at(0), splits.at(1), MODULE_NAME_DEV, d->m_originalBaseRef->channel)
-                 + "..."); 
-            
-            KMDbusClient client;
-            std::string name = KMStringUtils::buildFilename(splits.at(0), splits.at(1), MODULE_NAME_DEV);
-            if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
-            {
-                throw KMException("Please install it manually: sudo kaiming install " 
-                                 + splits.at(0));
-            }
-        }
-    
-        KMRef dependRef = depends.at(0);
-        std::string dependDeployPath = KMStorageDir::getDeployedDir(dependRef);
-        std::string dependInfo = KMStringUtils::buildFilename(dependDeployPath, "info.json");
-
-        //先校验runtime，runtime匹配可不校验base
-        if (d->m_runtimeRef.id.empty() || !checkBaseOrRuntime(dependInfo,true))
-        {
-            if (!checkBaseOrRuntime(dependInfo))
-            {
-                throw KMException("The appBase and the dependBase is not matched");
-            }
-        }
-        std::string dependFiles = KMStringUtils::buildFilename(dependDeployPath, "files");
-
-        size_t last_slash = d->m_filesDir.rfind('/');
-        KMFileUtils::cpRfAll(dependFiles,d->m_filesDir.substr(0,last_slash));
+        splits.emplace_back("");
     }
+    KMInstalledAppQuery query;
+    std::vector<KMRef> depends = query.arch(d->m_kmOptions->m_arch)
+                                    .kind(BASE_TYPE_DEPEND)
+                                    .id(splits.at(0))
+                                    .module(MODULE_NAME_DEV)
+                                    .version(splits.at(1))
+                                    .query(KMInstalledAppQuery::All);
+    if (depends.empty())
+    {
+        std::string name = splits.at(0) + "/" + splits.at(1) + "/" + MODULE_NAME_DEV; // KMStringUtils::buildFilename(splits.at(0), splits.at(1), MODULE_NAME_DEV);
+
+        KMInfo("Preparing to install development depend:  "
+                + name
+                + "..."); 
+        
+        KMDbusClient client;
+        if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+        {
+            throw KMException("Please install it manually: sudo kaiming install " 
+                                + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+        }
+    }
+
+    KMRef dependRef = depends.at(0);
+    std::string dependDeployPath = KMStorageDir::getDeployedDir(dependRef);
+    std::string dependInfo = KMStringUtils::buildFilename(dependDeployPath, "info.json");
+
+    //先校验runtime，runtime匹配可不校验base
+    if (d->m_runtimeRef.id.empty() || !checkBaseOrRuntime(dependInfo,true))
+    {
+        if (!checkBaseOrRuntime(dependInfo))
+        {
+            throw KMException("The appBase and the dependBase is not matched");
+        }
+    }
+    return dependDeployPath;
+}
+
+/**
+ * @brief: 处理depend依赖
+ */
+
+void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std::vector<std::string> &all_depends)
+{
+    std::string depend_file_target = "files";
+    for (auto const &depend : depends)
+    {
+        if (std::find(all_depends.begin(), all_depends.end(), depend) != all_depends.end())
+        {
+            continue;
+        }
+        std::string dependDeployPath = getDependPath(depend);
+        std::string dependInfo = KMStringUtils::buildFilename(dependDeployPath, "info.json");
+        //决定拷贝到哪个文件中
+        KMInfoJson dependJson;
+        dependJson.loadFile(dependInfo);
+        if (d->m_kmOptions->m_kylin_sysapp)
+        {
+            depend_file_target = "files";
+        }
+        else if (dependJson.annotations.sysapp)
+        {
+            depend_file_target = "depends";
+        }
+        else
+        {
+            depend_file_target = "files";
+        }
+
+        std::string dependFiles = KMStringUtils::buildFilename(dependDeployPath, "files");
+        std::string parent_dir = fs::path(d->m_filesDir).parent_path().string();
+        std::string dest_file = KMStringUtils::buildFilename(parent_dir,depend_file_target);
+
+        //创建depends文件夹
+        if (!fs::exists(dest_file))
+        {
+            fs::create_directories(dest_file);
+        }
+        KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"), dest_file);    
+        all_depends.push_back(depend);
+        //递归
+        std::vector<std::string> depends_tmp = dependJson.annotations.depends;
+        if (!depends_tmp.empty())
+        {
+            addDependsForApp(depends_tmp,all_depends);
+        }
+    }
+}
+
+void KMBuildInit::addDependsForDepend(const std::vector<std::string> &depends)
+{
+    std::string cacheFile = KMStringUtils::buildFilename(d->m_kmOptions->m_cacheDir, "stage-cache.json");
+    nlohmann::json cache_root = KMJsonHelper::loadFile(cacheFile);
+    KMJsonHelper helper(cache_root);
+    for (auto const &depend : depends)
+    {
+        std::string dependDeployPath = getDependPath(depend);
+        std::string dependFiles = KMStringUtils::buildFilename(dependDeployPath, "files");
+        KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"),d->m_filesDir);
+
+        std::vector<std::string> dependFilesList = KMFileUtils::getDirFiles(dependFiles);
+        KMStringUtils::replace(dependFilesList, dependFiles, d->m_filesDir);
+        helper.setStringListValue(depend, dependFilesList);
+    }
+    helper.toJson(cacheFile);
 }
 
 /**
@@ -430,6 +509,10 @@ void KMBuildInit::generateMetadata()
     }
     doc.annotations.privilege = d->m_kmOptions->m_kylin_privilege;
     doc.annotations.sysapp = d->m_kmOptions->m_kylin_sysapp;
+    if (d->m_kmOptions->m_type == BASE_TYPE_DEPEND)
+    {
+        doc.annotations.depends = d->m_kmOptions->m_depends;
+    }
 
     doc.saveFile(KMStringUtils::buildFilename(d->m_kmOptions->m_buildDir, "info.json"));
 

@@ -59,12 +59,8 @@ public:
     std::string m_remote;
     std::string m_arch;
 
-    bool m_onlyShowCommit = false;
-    bool m_onlyShowMatadata = false;
-    bool m_onlyShowLocation = false;
     bool m_isListFiles = false;
     std::string m_name;
-    std::string m_branch;
 };
 
 void KMInfoCommand::Options::preParseHook()
@@ -102,24 +98,14 @@ void KMInfoCommand::Options::addOptions()
 class KMInfoCommand::Private
 {
 public:
-    std::shared_ptr<Options> m_options;
-    std::shared_ptr<KMFolder> m_folder;
-    std::shared_ptr<KMUtil> m_util;
-    std::shared_ptr<KMEnv> m_env;
-    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
-    std::shared_ptr<KMSearch> m_remotepath;
+    std::unique_ptr<Options> m_options;
+    std::unique_ptr<KMFolder> m_folder;
 
     KMLocalInfo m_localInfo;
 
     bool isRemoteApi = false; // 获取远程信息，供 dbus api调用
     bool isSearchId = false;
-    KMLocalInfo m_remoteInfo;
-    map<string, KMRef> m_remoteRefs; // 远程的软件包列表
     std::string m_arch;
-    string m_remoteRepoName;
-    std::string m_repoIndexUrl;
-    std::string m_repoIndexLocalGzPath;
-    std::string m_repoIndexLocalSubPath;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(info, KMInfoCommand)
@@ -146,8 +132,6 @@ KMInfoCommand::~KMInfoCommand() = default;
  */
 int KMInfoCommand::dispose(int argc, char **argv)
 {
-    init();
-
     // 参数解析
     d->m_options->parseCommandLine(argc, argv);
 
@@ -188,6 +172,13 @@ int KMInfoCommand::start(const std::string &name)
         return KM_ERROR_REMOTE_NOT_FOUND;
     }
 
+    if (d->m_options->m_isListFiles)
+    {
+        fs::path infoListFile = d->m_folder->getInfoPath() / (name + ".list");
+        fileInListFile(infoListFile);
+        return KM_ERROR_NO;
+    }
+
     if (auto layersPath = d->m_folder->getLayersPath(); fs::exists(layersPath))
     {
         findInfoJsonFiles(layersPath, "info.json", layersPath, refId, isFound);
@@ -209,14 +200,8 @@ int KMInfoCommand::start(const std::string &name)
 
 void KMInfoCommand::init()
 {
-    d->m_options = std::make_shared<Options>();
-    d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
-    d->m_util = std::make_shared<KMUtil>();
-    d->m_env = std::make_shared<KMEnv>();
-
-    std::string ostreeRepoPath = d->m_folder->getRepoPath().string();
-    d->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(ostreeRepoPath);
-    d->m_remoteRefs = d->m_ostreeHandler->getRemoteRefs(REPO_NAME);
+    d->m_options = std::make_unique<Options>();
+    d->m_folder = std::make_unique<KMFolder>("/opt/kaiming", false);
 }
 
 /**
@@ -343,7 +328,7 @@ void KMInfoCommand::printBoldColorHead(int color, const char *head, const char *
  */
 string KMInfoCommand::formatFileSize(double size) const
 {
-    vector<string> units = { "B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
+    vector<string> units = {"B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"};
     int index = 0;
 
     while (size >= 1024.0 && index < units.size())
@@ -440,14 +425,8 @@ void KMInfoCommand::findInfoJsonFiles(const fs::path &dirPath, const std::string
             {
                 localInfo.description = infoJson.description;
             }
-            if (d->m_options->m_isListFiles == true)
-            {
-                listFilesDirectory(localInfo.id);
-            }
-            else
-            {
-                printRefInfo(localInfo);
-            }
+
+            printRefInfo(localInfo);
             isFound = true;
         }
     }
@@ -544,5 +523,27 @@ void KMInfoCommand::listFilesDirectory(const std::string &targetFilename)
     {
         // 输出获取到的文件列表
         std::cout << file << std::endl;
+    }
+}
+
+void KMInfoCommand::fileInListFile(const fs::path &listFilePath)
+{
+    if (listFilePath.empty())
+    {
+        KMError("Error: Provided file path is empty.");
+        return;
+    }
+
+    std::ifstream file(listFilePath);
+    if (!file)
+    {
+        KMError("Error opening file:  " + listFilePath.string());
+        return;
+    }
+
+    std::string line;
+    while (std::getline(file, line))
+    {
+        std::cout << line << "\n";
     }
 }

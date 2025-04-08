@@ -42,5 +42,5 @@ TEST(KMTestSearch, test_search_getRemoteInfo)
     KMTestSearch testSearch;
     vector<string> vecSearch;  
     int errorCode = 0;
-    EXPECT_EQ(testSearch.m_search.getRemoteInfo("com.tencent.WeChat",errorCode), "{\"branch\":\"stable\",\"id\":\"com.tencent.WeChat\",\"size\":\"837511659\"}");
+    EXPECT_EQ(testSearch.m_search.getRemoteInfo("com.daidouji.oneko",errorCode), "{\"branch\":\"stable\",\"id\":\"com.daidouji.oneko\",\"size\":\"170340\"}");
 }

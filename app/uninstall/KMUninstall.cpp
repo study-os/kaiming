@@ -19,7 +19,7 @@ REGISTER_SUBCOMMAND_DYNCREATE(uninstall, KMUninstall)
 
 class KMUninstall::Options : public KMOption::Options
 {
-    public:
+public:
     Options() = default;
     ~Options() override = default;
 
@@ -78,15 +78,15 @@ void KMUninstall::Options::addOptions()
     setDescription(_("\nUsage:\n \tkaiming uninstall [Options…] [quote…] - uninstalling package description\n"));
 
     //帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display help options"));
-    addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), "automatic answer to all questions is yes");
+    addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display help options"));
+    addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     //应用选项
-    addOption("delete-data", "", KMOption::value<bool>(&m_deleteDataYes)->defaultValue(false), "delete user data");
-    addOption("unused", "", KMOption::value<bool>(&m_unusedYes)->defaultValue(false), "delete unused dependices");
-    addOption("arch","",KMOption::value<std::string>(&m_arch),_("specify architecture"));
-    
+    addOption("delete-data", "", KMOption::value<bool>(&m_deleteDataYes)->defaultValue(false), _("delete user data"));
+    addOption("unused", "", KMOption::value<bool>(&m_unusedYes)->defaultValue(false), _("delete unused dependices"));
+    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
+
     //位置选项
-    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs),-1, _("specify the application REF"));
+    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
 }
 
 class KMUninstall::Private
@@ -116,8 +116,8 @@ int KMUninstall::dispose(int argc, char **argv)
 
     init();
     m_dPtr->m_options->parseCommandLine(argc, argv);
-    
-     if (m_dPtr->m_options->m_vecRefs.size() < 1)
+
+    if (m_dPtr->m_options->m_vecRefs.size() < 1)
     {
         kmlogger.error("Args error");
         return KM_ERROR_INVALID_ARGS;
@@ -152,5 +152,4 @@ void KMUninstall::init()
     m_dPtr->m_options = std::make_shared<Options>();
     m_dPtr->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
     m_dPtr->m_packageManager = std::make_shared<KMPackageManager>();
-
 }

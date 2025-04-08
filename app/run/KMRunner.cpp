@@ -19,6 +19,7 @@
 #include "KMReference.h"
 #include "KMRunnerOptions.h"
 #include "KMCapability.h"
+#include "KMRunnerOnce.h"
 #include "common/KMConfigData.h"
 #include "common/KMContainer.h"
 #include "common/KMLogger.h"
@@ -35,6 +36,7 @@ public:
     std::string runtimeDir;
     std::string appDataPath;
     std::string optionCommand;
+    std::string runCommands;
     std::vector<std::string> commandArgs;
     std::vector<std::string> infoCommands;
     std::map<std::string, std::string> infoEnvs;
@@ -186,8 +188,20 @@ bool KMRunner::start()
 
     if (!ensureAppDataDir())
     {
-        KMError("create app data directory failed ");
+        KMError("create app data directory failed");
         return false;
+    }
+
+    if (!assembleCommand())
+    {
+        KMError("assemble command failed");
+        return false;
+    }
+
+    // 判断是否已经运行,若已经运行则进入已运行的容器环境内运行
+    if (std::string containerID; KMRunnerOnce::isAlreadyRun(d_ptr->appId, containerID) && KMRunnerOnce::runOnce(containerID, d_ptr->runCommands))
+    {
+        return true;
     }
 
     if (!mountLayers())
@@ -226,7 +240,7 @@ bool KMRunner::start()
         return false;
     }
 
-    if (!d_ptr->container->run())
+    if (!d_ptr->container->run(false))
     {
         KMError("run container failed");
         return false;
@@ -353,7 +367,7 @@ bool KMRunner::mountLayers()
 
     // mount overlayfs
     // proc sys dev 属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
-    std::vector<std::string> ignoreDir = { "/proc", "/sys", "/run", "/dev", "/home", "/root" };
+    std::vector<std::string> ignoreDir = { "/proc", "/sys", "/tmp", "/run", "/dev", "/home", "/root" };
     for (auto &entry : fs::directory_iterator(d_ptr->baseDir + "/files"))
     {
         // 非目录不叠加
@@ -420,15 +434,15 @@ bool KMRunner::mountLayers()
  */
 bool KMRunner::setProcessCmd()
 {
-    if (!assembleCommand())
-    {
-        KMError("assemble command failed");
-        return false;
-    }
-
     if (!assembleProcEnv())
     {
         KMError("assemble process env failed");
+        return false;
+    }
+
+    if (!setProcessCmdArgs())
+    {
+        KMError("set process command failed");
         return false;
     }
 
@@ -443,6 +457,31 @@ bool KMRunner::setProcessCmd()
         KMError("privilege failed");
     }
 
+    return true;
+}
+
+/**
+ * @brief 设置进程运行命令
+ * @return true 成功 false 失败
+ */
+bool KMRunner::setProcessCmdArgs()
+{
+    if (d_ptr->runCommands.empty())
+    {
+        KMError("run command is empty");
+        return false;
+    }
+    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
+    std::string additionalCommand = "while true; do num=$(ps aux | grep -v sleep | wc -l); if [ $num -gt 3 ]; then sleep 1; else exit 0;  fi; done";
+    std::string fullCommand = d_ptr->runCommands + "; " + additionalCommand;
+    args.emplace_back(fullCommand);
+    d_ptr->container->setProcessArgs(args);
+
+    auto home = getenv("HOME");
+    if (home != nullptr)
+    {
+        d_ptr->container->setProcessCwd(home);
+    }
     return true;
 }
 
@@ -463,7 +502,7 @@ bool KMRunner::privileged()
         return true;
     }
 
-    //去除user命名空间才能插入ko,firewall,fanotify等功能
+    //去除user命名空间才能插入ko,fanotify等功能
     d_ptr->container->rmNameSpace("user");
 
     if (!setProcessCap(allCap))
@@ -521,17 +560,8 @@ bool KMRunner::assembleCommand()
         return false;
     }
 
-    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
-    std::string additionalCommand = "bash_pid=$(lsns | grep /bin/bash | grep cgroup | awk -F ' ' 'NR==1 { print $4 }');for pid in $(pgrep -P $bash_pid); do while [ -d /proc/$pid ]; do sleep 1; done; done";
-    std::string fullCommand = command + "; " + additionalCommand;
-    args.emplace_back(fullCommand);
-    d_ptr->container->setProcessArgs(args);
-
-    auto home = getenv("HOME");
-    if (home != nullptr)
-    {
-        d_ptr->container->setProcessCwd(home);
-    }
+    d_ptr->runCommands = command;
+    return true;
 
     return true;
 }
@@ -670,20 +700,20 @@ bool KMRunner::assembleProcEnv()
 
     if (!valueOfpath.empty())
     {
-        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + valueOfpath + ":" + string(path);
+        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + valueOfpath + ":" + string(path);
     }
     else
     {
-        newEnvs["PATH"] = string(path);
+        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + string(path);
     }
 
     if (!valueOfldlibrarypath.empty())
     {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/lib") + ":" + valueOfldlibrarypath;
+        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + ":" + valueOfldlibrarypath;
     }
     else
     {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/lib");
+        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/lib");
     }
 
     for (const auto &[k, v] : newEnvs)
@@ -811,9 +841,9 @@ bool KMRunner::mountBase()
 
     // tmp目录下的临时文件可能会需要执行，所以去掉noexec选项
     dst = string("/tmp");
-    src = string("tmpfs");
-    type = string("tmpfs");
-    options = { "nodev", "nosuid" };
+    src = string("/tmp");
+    type = string("bind");
+    options = { "rbind", "rprivate" };
     d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 
     dst = string("/sys");
@@ -1020,8 +1050,10 @@ bool KMRunner::mountShare()
 {
     // 创建挂载目录
     std::error_code ec;
-    std::string appDir = d_ptr->appDataPath + std::string("/upperdir/usr/local/share");
-    std::filesystem::create_directories(appDir, ec);
+    std::string appLocalShareDir = d_ptr->appDataPath + std::string("/upperdir/usr/local/share");
+    std::string appShareDir = d_ptr->appDataPath + std::string("/upperdir/usr/share");
+    std::filesystem::create_directories(appLocalShareDir, ec);
+    std::filesystem::create_directories(appShareDir, ec);
 
     std::vector<std::string> options = { "rbind", "rprivate" };
     std::string type = "bind";
@@ -1064,6 +1096,38 @@ bool KMRunner::mountShare()
 }
 
 /**
+ * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
+ */
+bool KMRunner::isOverlayFsIndexOff()
+{
+    struct utsname unameInfo;
+    if (uname(&unameInfo) != 0)
+    {
+        KMError("Failed to get uname information");
+        return false;
+    }
+
+    std::string configFilePath = "/boot/config-" + std::string(unameInfo.release);
+    std::ifstream configFile(configFilePath);
+    std::string line;
+
+    if (!configFile.is_open())
+    {
+        KMError("Failed to open config file: " + configFilePath);
+        return false;
+    }
+
+    while (std::getline(configFile, line))
+    {
+        if (line.find("CONFIG_OVERLAY_FS_INDEX=y") != std::string::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * @brief 叠加目录
  * @param dir overlay目录路径
  * @param isHost 是否叠加宿主机目录
@@ -1074,6 +1138,7 @@ void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
     std::string baseDir = d_ptr->baseDir + string("/files") + dir;
     std::string runtimeDir = d_ptr->runtimeDir + string("/files") + dir;
     std::string appDir = d_ptr->appDir + string("/files") + dir;
+    std::string dependsDir = d_ptr->appDir + string("/depends") + dir;
 
     std::string workdir, upperdir;
 
@@ -1109,10 +1174,15 @@ void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
     {
         appendLowerDir(lowerDir, appDir);
     }
+    appendLowerDir(lowerDir, dependsDir);
     appendLowerDir(lowerDir, runtimeDir);
     appendLowerDir(lowerDir, baseDir);
 
     std::vector<std::string> options = { lowerDir, upperDir, workDir };
+    if (isOverlayFsIndexOff())
+    {
+        options.emplace_back("index=off");
+    }
 
     // 判断内核版本，如果支持userxattr，则添加到options中
     if (supportsUserXAttr())
@@ -1483,12 +1553,20 @@ bool KMRunner::mountXauthority()
 {
     // 此配置不应该影响应用的正常启动
     auto pXauthFile = getenv("XAUTHORITY");
+    std::string xauthFile;
     if (pXauthFile == nullptr)
     {
-        return true;
+        auto home = getenv("HOME");
+        if (home != nullptr)
+        {
+            xauthFile = string(home) + string("/.Xauthority");
+        }
+    }
+    else
+    {
+        xauthFile = string(pXauthFile);
     }
 
-    std::string xauthFile = string(pXauthFile);
     if (!fs::exists(xauthFile))
     {
         return true;
@@ -1533,6 +1611,36 @@ bool KMRunner::permissionControl()
         return false;
     }
 
+    if (!bluetoothRestricted())
+    {
+        KMError("bluetooth control failed");
+        return false;
+    }
+    return true;
+}
+
+bool KMRunner::bluetoothRestricted()
+{
+    if (d_ptr->perms.bluetooth)
+    {
+        Seccomp seccomp;
+        seccomp.defaultAction = "SCMP_ACT_ALLOW";
+        seccomp.architectures = { "SCMP_ARCH_X86_64", "SCMP_ARCH_ARM", "SCMP_ARCH_AARCH64" };
+
+        Syscall syscall;
+        syscall.names = { "socket" };
+        syscall.action = "SCMP_ACT_ERRNO";
+        syscall.errnoRet = 1;
+
+        SyscallArg arg;
+        arg.index = 0;
+        arg.op = "SCMP_CMP_EQ";
+        arg.value = 31;
+
+        syscall.args.push_back(arg);
+        seccomp.syscalls.push_back(syscall);
+        d_ptr->container->setSeccomp(seccomp);
+    }
     return true;
 }
 

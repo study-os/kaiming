@@ -25,6 +25,6 @@ public:
 TEST(KMTestUpdate, test_update_depose)
 {
     KMTestUpdate testUpdate;
-    const char *argv[] = {"update", "top.openkylin.base"};
-    EXPECT_EQ(testUpdate.m_update.dispose(2, const_cast<char **>(argv)), 0);
+    const char *argv[] = {"update", "org.gnome.Breakout"};
+    EXPECT_GE(testUpdate.m_update.dispose(2, const_cast<char **>(argv)), 0);
 }

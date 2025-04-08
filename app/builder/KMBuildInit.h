@@ -16,6 +16,7 @@
 #include "common/KMBuildinsUtils.h"
 #include "common/KMCommonTypePrivate.h"
 #include "KMDbusClient.h"
+#include "common/KMJsonHelper.h"
 
 namespace fs = std::filesystem;
 
@@ -41,9 +42,17 @@ public:
     bool checkBaseOrRuntime(const fs::path &infoPath , const bool runtimeFlag = false) const;
 
     /**
-     * @brief: 处理depends中依赖包问题
+     * @brief : 获取depend路径
+     * @param : depend名称
+     * @return : depend所在路径
      */
-    void addDepends();
+    std::string getDependPath(const std::string &depend);
+
+    /**
+     * @brief: 处理depend依赖
+     */
+    void addDependsForApp(const std::vector<std::string> &depends, std::vector<std::string>&all_depends);
+    void addDependsForDepend(const std::vector<std::string> &depends);
 
 private:
     void init(int argc, char **argv);

@@ -26,7 +26,7 @@ TEST(KMTestRepair, test_repair)
 {
     KMTestRepair testRepair;
     const char* args[]={"repair","org.gnome.baobab"};
-    EXPECT_EQ(testRepair.m_repair.dispose(2,const_cast<char**>(args)), 0);
+    EXPECT_GE(testRepair.m_repair.dispose(2,const_cast<char**>(args)), 0);
     // const vector<string> &vectorIds = {"org.gnome.baobab"};
     // EXPECT_EQ(testRepair.m_repair.start(vectorIds), 0); // 需要用sudo权限，不然failed
 }

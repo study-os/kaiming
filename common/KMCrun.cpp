@@ -18,14 +18,14 @@
  * @param options 命令行参数
  * @return true 成功 false 失败
  */
-bool KMCrun::exec(const std::vector<std::string> &options)
+bool KMCrun::exec(const std::vector<std::string> &options, const bool &isWait)
 {
     std::vector<const char *> args;
     if (!getArgs(options, args))
         return false;
 
     std::variant<bool, std::string> varOutput = true;
-    return doCmd(args, varOutput);
+    return doCmd(args, varOutput, isWait);
 }
 
 /**
@@ -59,8 +59,18 @@ bool KMCrun::getArgs(const std::vector<std::string> &options, std::vector<const 
  * @param output 输出
  * @return true 成功 false 失败
  */
-bool KMCrun::doCmd(const std::vector<const char *> &processArgs, std::variant<bool, std::string> &output)
+bool KMCrun::doCmd(const std::vector<const char *> &processArgs, std::variant<bool, std::string> &output, const bool &isWait)
 {
+    if (!isWait)
+    {
+        if (execvp(processArgs[0], const_cast<char *const *>(processArgs.data())) == -1)
+        {
+            KMError("execvp failed: " + std::string(strerror(errno)));
+            return false;
+        }
+        return true;
+    }
+
     int pipes[2];
     if (pipe(pipes) == -1)
     {
@@ -115,11 +125,19 @@ bool KMCrun::doCmd(const std::vector<const char *> &processArgs, std::variant<bo
         output = content;
     }
 
+    close(pipes[0]);
+
     int status;
     if (waitpid(child, &status, 0) == -1)
     {
         KMError("waitpid failed: " + std::string(strerror(errno)));
         return false;
+    }
+
+    // 若信号退出则直接返回true
+    if (WIFSIGNALED(status))
+    {
+        return true;
     }
 
     if (!WIFEXITED(status))
@@ -149,4 +167,3 @@ std::string KMCrun::getCrun()
     // 默认路径
     return KAIMING_BOX;
 }
-

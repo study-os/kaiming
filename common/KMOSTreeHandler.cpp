@@ -114,6 +114,8 @@ string KMOSTreeHandler::readLatestCommit(const string &refCompletedId)
     char *res = NULL;
     // string refSpec = d->m_repoPath.append(":").append(refCompletedId);
     string refSpec = refCompletedId;
+    replaceRef(refSpec);
+
     if (!ostree_repo_resolve_rev(d->m_ostreeRepo, refSpec.c_str(), false, &res, &d->m_error))
     {
         kmlogger.error("Failed to get latest commit for branch %s", refSpec.c_str() );
@@ -551,6 +553,14 @@ bool KMOSTreeHandler::fixPermissions(const std::string &path)
     return true;
 }
 
+void KMOSTreeHandler::replaceRef(std::string& ref) {
+    size_t pos = 0;
+    while ((pos = ref.find('+', pos)) != std::string::npos) {
+        ref.replace(pos, 1, "--");
+        pos += 2;
+    }
+}
+
 bool KMOSTreeHandler::pull(const string &remoteName, vector<string> vecRefs, CallBack cb)
 {
     initProgress();
@@ -561,6 +571,8 @@ bool KMOSTreeHandler::pull(const string &remoteName, vector<string> vecRefs, Cal
 
     for (auto ref : vecRefs)
     {
+        replaceRef(ref);
+
         globalQueuePull.push_back(ref);
         char *refs[2] = { (char *)ref.c_str(), nullptr };
         g_clear_error(&d->m_error);
@@ -579,7 +591,11 @@ bool KMOSTreeHandler::pull(const string &remoteName, vector<string> vecRefs, Cal
 bool KMOSTreeHandler::deleteRefTag(const string &remoteName, const string &ref, const string &commit)
 {
     GError *err = nullptr;
-    if (!ostree_repo_set_ref_immediate(d->m_ostreeRepo, remoteName != "" ? remoteName.c_str() : nullptr, ref.c_str(), NULL, NULL, &err))
+    string strRef = ref;
+
+    replaceRef(strRef);
+
+    if (!ostree_repo_set_ref_immediate(d->m_ostreeRepo, remoteName != "" ? remoteName.c_str() : nullptr, strRef.c_str(), NULL, NULL, &err))
     {
         kmlogger.error("delete repo ref %s error (%s)", ref.c_str(), err->message);
         return false;
@@ -650,6 +666,7 @@ bool KMOSTreeHandler::checkout(const string &commit, const string &tmpTargetPath
 bool KMOSTreeHandler::updateDeployRef(const string &completedRef, const string &commit)
 {
     string deployRef = string("deploy/").append(completedRef);
+    replaceRef(deployRef);
 
     if (!ostree_repo_set_ref_immediate(d->m_ostreeRepo, nullptr, deployRef.c_str(), commit.c_str(), nullptr, nullptr))
     {

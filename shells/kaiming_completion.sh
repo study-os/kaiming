@@ -16,7 +16,7 @@ _kaiming() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 	case $COMP_CWORD in 
 	1)
-    opts="install repair uninstall update list info enter export run ps kill search build build-init build-finish build-export --help --version -h -v "
+    opts="install repair uninstall update list info enter export run ps kill search which build build-init build-finish build-export --help --version -h -v "
     ;;	
 	2)
 		if [[ ${COMP_WORDS[1]} == "run" ]];then
@@ -92,19 +92,19 @@ _kaiming() {
                   -path '*/extension/*' -o \
                   -path '*/depend/*' 2>/dev/null | \
                   xargs -I {} basename {} | sort | uniq ) \
-                  --help --verbose --assumeyes --arch= --unused --delete-data -h -y -v"
+                  --help --verbose --assumeyes --arch --unused --delete-data -h -y -v"
   fi
   if [[ ${COMP_WORDS[1]} == "list" ]];then
-      opts="--help --verbose --arch= --kind=  -h -v"
+      opts="--help --verbose --arch --kind --module -h -v"
   fi
   if [[ ${COMP_WORDS[1]} == "enter" ]];then
-        opts="--help -h"
+        opts="$(kaiming ps | awk 'NR>1 {print $1}') --help -h"
   fi
   if [[ ${COMP_WORDS[1]} == "ps" ]];then
         opts="--help -h"
   fi
   if [[ ${COMP_WORDS[1]} == "kill" ]];then
-        opts="--help -h"
+        opts="$(kaiming ps | awk 'NR>1 {print $1}') --help -h"
   fi
   if [[ ${COMP_WORDS[1]} == "export" ]];then
         opts="$(find /opt/kaiming/layers -mindepth 4 -maxdepth 4 -type d \
@@ -130,39 +130,42 @@ _kaiming() {
   fi
   if [[ ${COMP_WORDS[1]} == "install" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch= -h -y -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v"
       else
-        opts="--help --verbose --assumeyes --arch= -h -y -v"
+        opts="--help --verbose --assumeyes --arch -h -y -v"
       fi
   fi
   if [[ ${COMP_WORDS[1]} == "repair" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch= -h -y -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v"
       else
-        opts="--help --verbose --assumeyes --arch= -h -y -v"
+        opts="--help --verbose --assumeyes --arch -h -y -v"
       fi
   fi
   if [[ ${COMP_WORDS[1]} == "update" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch= -h -y -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v"
       else
         opts="--help --verbose --assumeyes --arch= -h -y -v"
       fi
   fi
   if [[ ${COMP_WORDS[1]} == "search" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch= -h -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch --module --kind -h -v"
       else
-        opts="--help --verbose --arch= -h -v"
+        opts="--help --verbose --arch --module --kind -h -v"
       fi
   fi
-  if [[ ${COMP_WORDS[1]} == "install" ]]; then
-      COMPREPLY=( $(compgen -f -W "${opts}" -- ${cur}) )
-  else
-      COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
+  if [[ ${COMP_WORDS[1]} == "which" ]];then
+        opts="--help -h -v"
   fi
+  if [[ ${COMP_WORDS[1]} == "install" || ${COMP_WORDS[1]} == "which" ]]; then
+    COMPREPLY=( $(compgen -f -W "${opts}" -- ${cur}) )
+    compopt -o nospace
+  else
+    COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
+  fi
+
 }
 
 complete -F _kaiming kaiming
-
-

@@ -20,7 +20,6 @@ struct AppPermissionConfig
     bool filesystemDirs = false;
     bool network = false;
     bool scanning = false;
-    bool firewall = false;
     bool bluetooth = false;
     bool microphone = false;
     bool camera = false;
@@ -30,9 +29,15 @@ struct AppPermissionConfig
     bool systemNotice = false;
     bool systemTime = false;
     bool systemServer = false;
-    bool modifySystemSettings = false;
     bool windowTop = false;
     bool preventsleep = false;
+    bool systemDisplayResolution = false;
+    bool systemDisplayBrightness = false;
+    bool systemAudioSettings = false;
+    bool systemAudioSize = false;
+    bool systemCrontab = false;
+    bool systemPowerMode = false;
+    bool systemPowerPolicy = false;
 };
 
 /**

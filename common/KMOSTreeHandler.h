@@ -261,6 +261,7 @@ public:
 private:
     void initProgress();
     bool checkCommit(const string &commit);
+    void replaceRef(std::string& ref);
 
 private:
     class Private;

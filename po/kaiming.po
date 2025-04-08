@@ -115,8 +115,16 @@ msgid "specify the type, such as app, runtime, base, extension, depend"
 msgstr "指定类型,如 app, runtime, base, extension, depend"
 
 #: app/install/KMInstall.cpp:91
-msgid "specify the application REF"
-msgstr "指定应用REF"
+msgid "specify the application REF, the supported formats are as follows:\n"
+    " id\n"
+    " id/version\n"
+    " id/version/module\n"
+    " id/version/module/channel"
+msgstr "指定应用REF,REF支持如下格式:\n"
+    " id\n"
+    " id/version\n"
+    " id/version/module\n"
+    " id/version/module/channel"
 
 #: app/kill/KMKill.cpp:72
 msgid ""
@@ -200,9 +208,14 @@ msgstr "%-30s %-40s %-10s %-80s\n"
 msgid ""
 "\n"
 "Usage:\n"
-" \tkaiming enter [options...] containerid/pid/appid commands - run commands "
+" \tkaiming enter [options...] containerid/pid/appid [--] commands - run commands "
 "in a running container\n"
-msgstr "\n用法:\n \tkaiming enter [选项...] containerid/pid/appid commands - 在正在运行的容器中运行命令\n"
+msgstr "\n用法:\n \tkaiming enter [选项...] containerid/pid/appid [--] commands - 在正在运行的容器中运行命令\n"
+
+#: app/enter/KMEnter.cpp:95
+msgid "The start flag of command's arguments(not kaiming's options)"
+msgstr "命令参数的开始标志（不是 kaiming 的选项）"
+
 
 #: app/repair/KMRepair.cpp:80
 msgid ""
@@ -420,3 +433,56 @@ msgstr "模块"
 #: common/KMFormatter.cpp
 msgid "description"
 msgstr "描述"
+
+#: common/KMFormatter.cpp
+msgid "base"
+msgstr "基础环境"
+
+#: common/KMFormatter.cpp
+msgid "runtime"
+msgstr "运行时"
+
+msgid "force installation of already installed applications"
+msgstr "强制安装已安装的应用程序"
+
+msgid "Update an application or runtime"
+msgstr "更新应用程序或运行时"
+
+msgid "Repair an application or runtime"
+msgstr "修复应用程序或运行时"
+
+msgid "Display installed applications or runtime environments"
+msgstr "显示已安装的应用程序或运行时环境"
+
+msgid "Search for remote package descriptions"
+msgstr "搜索远程包描述"
+
+msgid "Search for which package the specified file belongs to"
+msgstr "搜索指定文件属于哪个软件包"
+
+msgid "delete user data"
+msgstr "删除用户数据"
+
+msgid "delete unused dependices"
+msgstr "删除无用依赖"
+
+msgid "Run a command in a running container"
+msgstr "在正在运行的容器中运行命令"
+
+msgid "Signature verification failed, installation stopped"
+msgstr "签名验证失败，停止安装"
+
+msgid "skip signature verification during installation"
+msgstr "安装时跳过签名验证"
+
+msgid "specify the module, such as binary, devel"
+msgstr "指定模块，如 binary, devel"
+
+msgid "The apps, which depends on those packages, will be uninstalled, do you want to continue (Y or N)?"
+msgstr "依赖于这些包的软件将会被卸载，您希望继续吗？(Y或N):"
+
+msgid "Enter number to delete (separated by spaces) or 'y' to delete all, enter 'n' to cancel: "
+msgstr "输入需卸载的序号（使用空格隔开）或者输 入y全部删除，输入n取消："
+
+msgid "Not support this arch"
+msgstr "不支持此架构"

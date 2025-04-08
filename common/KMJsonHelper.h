@@ -70,6 +70,8 @@ public:
 
     std::map<std::string, std::string> fromPrefix(const std::string& prefix);
 
+    void toJson(const std::string &jsonFile);
+
 private:
     nlohmann::json& m_node;
 };

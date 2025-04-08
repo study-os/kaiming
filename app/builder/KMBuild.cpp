@@ -25,6 +25,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 #include <optional>
+#include <algorithm>
 
 #include "common/KMBuildinsUtils.h"
 #include "common/KMCommonTypePrivate.h"
@@ -137,7 +138,7 @@ void KMBuild::Options::addOptions()
     //位置选项
     addPositionOption("DIRECTORY", KMOption::value<std::string>(&m_directory), 1, _("The app dir"));
     addPositionOption("COMMAND", KMOption::value<std::string>(&m_command), 1, _("COMMAND"));
-    addPositionOption("--", KMOption::value(&m_splitOfArgs), 1, "The start flag of command's arguments(not kaiming's options)");
+    addPositionOption("--", KMOption::value(&m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
     addPositionOption("ARGUMENT", KMOption::value<std::vector<std::string>>(&m_args), -1, _("ARGUMENT"));
 }
 
@@ -287,11 +288,47 @@ void KMBuild::init(int argc, char **argv)
     else
     {
         d->m_upperdir = KMStringUtils::buildFilename(overlaydir, "upperdir");
+        std::string linkUsr = KMStringUtils::buildFilename(d->m_upperdir, "usr");
+        if (fs::exists(linkUsr) && fs::is_symlink(linkUsr))
+        {
+            std::vector<std::string> args;
+            args.push_back(linkUsr);
+            KMProcessUtils::spawn("unlink", args, true);
+        }
+        std::string linkEtc = KMStringUtils::buildFilename(d->m_upperdir, "etc");
+        if (fs::exists(linkEtc) && fs::is_symlink(linkEtc))
+        {
+            std::vector<std::string> args;
+            args.push_back(linkEtc);
+            KMProcessUtils::spawn("unlink", args, true);
+        }
+
         // 现在的upperdir不再是app的files目录，里面的内容都是临时用的，每次都清空，以防残留，方便暴露未将构建结果生成到/opt/apps/${appid}/files中去的场景
         KMFileUtils::rmRfAll(d->m_upperdir);
         if (!KMFileUtils::mkpath(d->m_upperdir, ec))
         {
             throw KMException(d->m_upperdir + _(" create failed, error: ") + ec.message());
+        }
+
+        // 创建软连接：upperdir/usr/bin --> build/files，以简化构建清单编写
+        std::vector<std::string> args;
+        args.push_back("-s");
+        args.push_back(d->m_resFiles);
+        args.push_back(linkUsr);
+        if (!KMProcessUtils::spawn("ln", args))
+        {
+            throw KMException("Failed to ln -s " + d->m_resFiles + " " + linkUsr);
+        }
+
+        std::string dirEtc = KMStringUtils::buildFilename(d->m_resFiles, "etc");
+        KMFileUtils::mkpath(dirEtc);
+        args.clear();
+        args.push_back("-s");
+        args.push_back(dirEtc);
+        args.push_back(linkEtc);
+        if (!KMProcessUtils::spawn("ln", args))
+        {
+            throw KMException("Failed to ln -s " + dirEtc + " " + linkEtc);
         }
     }
 
@@ -386,15 +423,17 @@ void KMBuild::setupAppInfo()
         d->m_container->addEnv("APP_INSTALL_PREFIX", appDest);
         d->m_container->addEnv("APP_ID", d->m_id);
         d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
-        d->m_container->addEnv("PATH", appDest + "/bin:");
-        d->m_container->addEnv("LD_LIBRARY_PATH", appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
+        d->m_container->addEnv("PATH", appDest + "/local/bin:" + appDest + "/bin:");
+        d->m_container->addEnv("LIBRARY_PATH", appDest + "/local/lib:" + appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
+        d->m_container->addEnv("LD_LIBRARY_PATH", appDest + "/local/lib:" + appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
         d->m_container->addEnv("XDG_CONFIG_DIRS", appDest + "/etc/xdg:");
-        d->m_container->addEnv("XDG_DATA_DIRS", appDest + "/share:");
-        d->m_container->addEnv("ACLOCAL_PATH", appDest + "/share/aclocal:");
-        d->m_container->addEnv("C_INCLUDE_PATH", appDest + "/include:");
-        d->m_container->addEnv("CPLUS_INCLUDE_PATH", appDest + "/include:");
-        d->m_container->addEnv("LDFLAGS", "-L" + appDest + "/lib " + "-L" + appDest + "/lib64 " + "-L" + appDest + "/lib32 ");
-        d->m_container->addEnv("PKG_CONFIG_PATH", appDest + "/lib/pkgconfig:" + appDest + "/share/pkgconfig:" + appDest + "/lib" + KMUtil::getLibraryDir() + "/pkgconfig:");
+        d->m_container->addEnv("XDG_DATA_DIRS", appDest + "/local/share:" + appDest + "/share:");
+        d->m_container->addEnv("ACLOCAL_PATH", appDest + "/local/share/aclocal:" + appDest + "/share/aclocal:");
+        d->m_container->addEnv("C_INCLUDE_PATH", appDest + "/local/include:" + appDest + "/include:");
+        d->m_container->addEnv("CPLUS_INCLUDE_PATH", appDest + "/local/include:" + appDest + "/include:");
+        d->m_container->addEnv("LDFLAGS", "-L" + appDest + "/local/lib " + "-L" + appDest + "/lib " + "-L" + appDest + "/lib64 " + "-L" + appDest + "/lib32 ");
+        d->m_container->addEnv("PKG_CONFIG_PATH", appDest + "/local/lib/pkgconfig:" + appDest + "/local/share/pkgconfig:" + appDest + "/local/lib" + KMUtil::getLibraryDir() + "/pkgconfig:"
+                                                + appDest + "/lib/pkgconfig:" + appDest + "/share/pkgconfig:" + appDest + "/lib" + KMUtil::getLibraryDir() + "/pkgconfig:");
     }
 
     d->m_container->setupAppContext(d->m_appContext);
@@ -425,7 +464,14 @@ int KMBuild::run()
     d->m_container = std::make_unique<KMContainerWrap>();
     d->m_container->setAppID(d->m_id);
     d->m_container->initMinimalEnvs(true, false);
-    d->m_container->setupOverlayfs(d->m_baseFiles, d->m_runtimeFiles, d->m_upperdir, d->m_workdir);
+    
+    std::vector<std::string> depends_paths;
+    if (d->m_infoJson->kind == BASE_TYPE_APP)
+    {
+        depends_paths.push_back(KMStringUtils::buildFilename(d->m_kmOptions->m_directory, "depends"));
+    }
+
+    d->m_container->setupOverlayfs(d->m_baseFiles, d->m_runtimeFiles, d->m_upperdir, d->m_workdir, depends_paths);
     d->m_container->setupBase(d->m_baseDeploy);
     d->m_container->setupRuntime(d->m_runtimeDeploy);
     setupAppInfo();

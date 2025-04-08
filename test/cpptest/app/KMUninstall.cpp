@@ -25,7 +25,7 @@ public:
 TEST(KMTestUninstall, test_uninstall_depose)
 {
     KMTestUninstall testUninstall;
-    const char *argv[] = {"uninstall", "-y","com.tencent.WeChat"};
+    const char *argv[] = {"uninstall", "-y","com.daidouji.oneko"};
     EXPECT_EQ(testUninstall.m_uninstall.dispose(3, const_cast<char **>(argv)), 0);
 }
 

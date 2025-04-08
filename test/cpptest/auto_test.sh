@@ -59,14 +59,16 @@ gen_local_lcov() {
 
   # 删除不需要的文件或路径
   lcov -r ${export_report}/r.info "$(pwd)/test/cpptest/*" "/usr/include/*" -o ${export_report}/coverage.info
+  # 需要根据跑单元测试的项目目录修改
+  sed -i "s|/home/test/kaiming/||g" ${export_report}/coverage.info
 
   # 生成html覆盖率报告
   genhtml "${export_report}/coverage.info" -o ${export_report}/result
 
   # 生成xml文件
   cp -r $(pwd)/test/cpptest/result.py ${export_report}/result.py
-  python3 ${export_report}/result.py
-  mv $(pwd)/sonarqube-coverage.xml ${export_report}/
+  python3 ${export_report}/result.py --lcov ${export_report}/coverage.info --output ${export_report}/../../debian/kaiming-coverage.xml
+ 
 
   # 打开html报告
   xdg-open ${export_report}/result/index.html
@@ -80,7 +82,7 @@ echo "Running unit tests..."
 echo "Generating local coverage report..."
 gen_local_lcov
 
-# 上传到平台
+# 上传到平台,新版本已不需要手动上传
 #upload_result
 
 echo "All tests have been run successfully, and coverage data has been collected."

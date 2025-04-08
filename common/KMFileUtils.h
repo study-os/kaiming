@@ -131,6 +131,13 @@ public:
     static bool isEmptyDirectory(const std::string &path);
 
     /**
+     * @brief: 递归查询目录是否为空
+     * @param: [in] path, 路径
+     * @return: true-空目录或不存在; false-不是空目录或不是目录
+     */
+    static bool isEmptyDir(const std::string &path);
+
+    /**
      * removeEmptyDirectory:
      * @brief : 递归删除空子目录
      * @param : [in] path，路径
@@ -332,6 +339,7 @@ public:
      * @return : true-成功；false-失败
      */
     static bool cpRfAll(const std::string &src,const std::string &dest);
+    static bool cpRfAllStar(const std::string &src,const std::string &dest);
 };
 
 #endif //!__KMFILEUTILS_H__

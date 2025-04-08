@@ -33,7 +33,7 @@ TEST(KMTestRunner, test_run)
     const char *argv1[] = {"kill", "top.openkylin.Recorder"};
     std::thread runThread([&]() 
         {
-            EXPECT_EQ(testRunner.m_runner.dispose(2,const_cast<char**>(argv)), false);
+            EXPECT_EQ(testRunner.m_runner.dispose(2,const_cast<char**>(argv)), -1);
         }
     ); 
     std::this_thread::sleep_for(std::chrono::seconds(2));

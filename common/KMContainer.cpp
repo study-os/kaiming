@@ -56,9 +56,10 @@ void KMContainer::initTemplate()
     d_ptr->cfg.domainname = "kaiming";
     d_ptr->cfg.root = Root{ "rootfs", false };
     d_ptr->cfg.linuxConfig = Linux{};
-    IDMap idMap = (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getuid(), getuid(), 1 };
-    d_ptr->cfg.linuxConfig->uidMappings = std::vector<IDMap>{ idMap };
-    d_ptr->cfg.linuxConfig->gidMappings = std::vector<IDMap>{ idMap };
+    IDMap uidMap = (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getuid(), getuid(), 1 };
+    IDMap gidMap = (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getgid(), getgid(), 1 };
+    d_ptr->cfg.linuxConfig->uidMappings = std::vector<IDMap>{ uidMap };
+    d_ptr->cfg.linuxConfig->gidMappings = std::vector<IDMap>{ uidMap };
     d_ptr->cfg.linuxConfig->namespaces = { { "pid" }, { "mount" }, { "uts" }, { "user" } };
 }
 
@@ -723,7 +724,7 @@ Linux KMContainer::getLinux()
  * @param containerID 容器ID
  * @return 运行成功返回true，否则返回false
  */
-bool KMContainer::run()
+bool KMContainer::run(const bool &wait)
 {
     string progress = KMCrun::getCrun();
     if (!fs::exists(progress))
@@ -746,7 +747,7 @@ bool KMContainer::run()
     }
 
     vector<string> args = { "--cgroup-manager=disabled", "run", "-b", runDir, containerID };
-    if (!KMCrun::exec(args))
+    if (!KMCrun::exec(args, wait))
     {
         clearRunDir(runDir);
         return false;
@@ -754,123 +755,8 @@ bool KMContainer::run()
 
     if (!clearRunDir(runDir))
     {
-        KMInfo("clear run directory failed");
+        KMError("clear run dir failed");
     }
-
-    return true;
-}
-
-/**
- * @brief 修正挂载信息
- * @return true 成功 false 失败
- */
-bool KMContainer::amendMountInfo()
-{
-    if (!d_ptr->cfg.mounts.has_value())
-    {
-        KMError("config mounts is empty");
-        return false;
-    }
-
-    // 生成tmpfs目录,解决只读挂载时，文件写入失败的问题
-    std::vector<Mount> &mounts = d_ptr->cfg.mounts.value();
-    string oriRoot = d_ptr->baseDir + "/files";
-    std::unordered_set<std::string> tmpfs;
-    for (auto pos = mounts.begin(); pos != mounts.end(); ++pos)
-    {
-        std::string destination = pos->destination;
-        if (destination.empty() || destination[0] != '/')
-        {
-            continue;
-        }
-        if (pos->type == "tmpfs")
-        {
-            continue;
-        }
-
-        string hostDestination = oriRoot + destination;
-        std::string tmpfsDir;
-        if (!getTmpfsDir(hostDestination, tmpfsDir))
-        {
-            continue;
-        }
-
-        if (tmpfs.find(tmpfsDir) != tmpfs.end())
-        {
-            continue;
-        }
-        else
-        {
-            tmpfs.insert(tmpfsDir);
-        }
-
-        string dst = tmpfsDir.substr(oriRoot.size());
-        pos = mounts.insert(pos, Mount{ .source = "tmpfs", .destination = dst, .type = "tmpfs", .options = { { "nodev", "nosuid", "mode=755" } } });
-        ++pos;
-
-        if (!fs::exists(tmpfsDir))
-            continue;
-
-        for (auto &entry : fs::directory_iterator(tmpfsDir))
-        {
-            string dst = entry.path().string().substr(oriRoot.size());
-            string src = entry.path().string();
-            string type = "bind";
-            std::vector<std::string> options = { "rbind", "ro" };
-            if (entry.is_symlink())
-            {
-                options.emplace_back("copy-symlink");
-            }
-
-            pos = mounts.insert(pos, Mount{ .source = src, .destination = dst, .type = type, .options = options });
-            ++pos;
-        }
-    }
-
-    // 去除重复挂载
-    std::unordered_set<std::string> unordset;
-    for (auto it = mounts.crbegin(); it != mounts.crend(); ++it)
-    {
-        if (unordset.find(it->destination) != unordset.end())
-        {
-            mounts.erase(std::next(it).base());
-            continue;
-        }
-        unordset.insert(it->destination);
-    }
-
-    setMounts(mounts);
-
-    return true;
-}
-
-/**
- * @brief 获取需要生成的tmpfs目录
- * @param dir 目录
- * @return true 成功 false 失败
- */
-bool KMContainer::getTmpfsDir(const std::string dir, std::string &tmpfsDir)
-{
-    if (fs::exists(dir))
-    {
-        return false;
-    }
-
-    fs::path dirpath(dir);
-    std::string lastDir = dirpath.parent_path().string();
-    while (!fs::exists(dirpath.parent_path()))
-    {
-        dirpath = dirpath.parent_path();
-    }
-
-    string existDir = dirpath.parent_path().string();
-    string baseroot = d_ptr->baseDir + string("/files");
-    if (existDir <= baseroot)
-    {
-        return false;
-    }
-
-    tmpfsDir = existDir;
 
     return true;
 }
@@ -1154,8 +1040,22 @@ KMConfigDbata KMContainer::getConfig()
 /**
  * @brief 修改KMConfigDbata对象cfg
  * @param config, KMConfigDbata对象
- */ 
-void KMContainer::setCfg (const KMConfigDbata &config)
+ */
+void KMContainer::setCfg(const KMConfigDbata &config)
 {
     d_ptr->cfg = config;
+}
+
+bool KMContainer::setSeccomp(const Seccomp &seccomp)
+{
+    if (!d_ptr->cfg.linuxConfig)
+    {
+        d_ptr->cfg.linuxConfig = Linux();
+    }
+    if (!d_ptr->cfg.linuxConfig->seccomp)
+    {
+        d_ptr->cfg.linuxConfig->seccomp = Seccomp();
+    }
+    d_ptr->cfg.linuxConfig->seccomp = seccomp;
+    return true;
 }

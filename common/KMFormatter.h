@@ -27,6 +27,8 @@ typedef struct KMEntry
     std::string module;
     std::string description;
     std::string size;
+    std::string base;
+    std::string runtime;
 } KMEntry;
 
 class KMFormatter
@@ -65,7 +67,7 @@ public:
      * @param moduleW module 列宽度
      * @param descriptionW description 列宽度
      */
-    void setColumnWidth(size_t idW, size_t nameW, size_t versionW, size_t archW, size_t channelW, size_t moduleW, size_t descriptionW, size_t sizeW);
+    void setColumnWidth(size_t idW, size_t nameW, size_t versionW, size_t archW, size_t channelW, size_t moduleW, size_t descriptionW, size_t sizeW, size_t baseW, size_t runtimeW);
 
     /**
      * @brief 获取列头
@@ -116,6 +118,20 @@ public:
     void setShowSize(bool show);
 
     /**
+     * @brief 设置是否显示 base 列
+     * 
+     * @param show 是否显示
+     */
+    void setShowBase(bool show);
+
+    /**
+     * @brief 设置是否显示 runtime 列
+     * 
+     * @param show 是否显示
+     */
+    void setShowRuntime(bool show);
+
+    /**
      * @brief 打印表尾
      * 
      */
@@ -130,10 +146,14 @@ private:
     size_t moduleWidth = 12;      // module 列宽度
     size_t descriptionWidth = 30; // description 列宽度
     size_t sizeWidth = 10;        // size 列宽度
+    size_t baseWidth = 30;      // base 列宽度
+    size_t runtimeWidth = 30;      // runtime 列宽度
 
     bool showChannel = true; // 是否显示 channel 列
     bool showArch = true;    // 是否显示 arch 列
     bool showSize = true;    // 是否显示 size 列
+    bool showBase = false;    // 是否显示 base 列
+    bool showRuntime = false;    // 是否显示 runtime 列
 };
 
 #endif
