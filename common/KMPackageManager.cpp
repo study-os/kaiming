@@ -378,6 +378,11 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
     {
         d->m_pmFuzzyMatchRefs.clear();
         int getSummaryState = getRemoteSummary(summaryUrl, false);
+        if (getSummaryState != KM_ERROR_NO)
+        {
+            kmlogger.error("Get and parse summary.json file error!");
+            return getSummaryState;
+        }
         int getFuzzyMatchState = getAllFuzzyMatchRefVector(onlinePackageIds, pmOptions, TASK_TYPE_INSTALL);
         if (getFuzzyMatchState != KM_ERROR_NO)
         {
@@ -697,7 +702,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                     pmRuntimeRef.ref.module = layer.module;
                     std::string runtimeStr = pmRuntimeRef.ref.id + "/" + pmRuntimeRef.ref.version + "/" + layer.module + "/" + layer.channel + "/" + pmRef.ref.arch;
 
-                    if (!currentFuzzyRefIsInstalled(pmRuntimeRef))
+                    if (!d->m_parseSummaryJson->currentFuzzyRefIsInstalled(pmRuntimeRef))
                     {
                         onlinePackageIds.push_back(runtimeStr);
                     }
@@ -708,7 +713,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                     KMPMRef pmBaseRef = KMUtil::parseSummaryKMPMRef(base);
                     pmBaseRef.ref.module = layer.module;
                     std::string baseStr = pmBaseRef.ref.id + "/" + pmBaseRef.ref.version + "/" + layer.module + "/" + layer.channel + "/" + pmRef.ref.arch;
-                    if (!currentFuzzyRefIsInstalled(pmBaseRef))
+                    if (!d->m_parseSummaryJson->currentFuzzyRefIsInstalled(pmBaseRef))
                     {
                         onlinePackageIds.push_back(baseStr);
                     }
@@ -1796,6 +1801,11 @@ int KMPackageManager::search(const string &vectorIds, PackageManagerOptions pmOp
     fs::path summaryJsonPath = basePath / "summary.json";
     bool isSummaryJsonExpired = KMFileUtils::isFileExpired(summaryJsonPath, 3600);
     int getSummaryState = getRemoteSummary(summaryUrl, isSummaryJsonExpired);
+    if (getSummaryState != KM_ERROR_NO)
+    {
+        kmlogger.error("Get and parse summary.json file error!");
+        return getSummaryState;
+    }
     d->m_parseSummaryJson->loadFile(summaryUrl);
     string completePath = d->m_parseSummaryJson->printSearchJson(vectorIds, pmOptions.arch, pmOptions.kind, pmOptions.module, pmOptions.isPrint);
 
@@ -1818,6 +1828,11 @@ string KMPackageManager::searchInfo(const string &vectorIds, PackageManagerOptio
     fs::path summaryJsonPath = basePath / "summary.json";
     bool isSummaryJsonExpired = KMFileUtils::isFileExpired(summaryJsonPath, 3600);
     int getSummaryState = getRemoteSummary(summaryUrl, isSummaryJsonExpired);
+    if (getSummaryState != KM_ERROR_NO)
+    {
+        kmlogger.error("Get and parse summary.json file error!");
+        return "";
+    }
     d->m_parseSummaryJson->loadFile(summaryUrl);
     pmOptions.arch = KMUtil::kmGetArch();
     string completePath = d->m_parseSummaryJson->printSearchJson(vectorIds, pmOptions.arch, pmOptions.kind, pmOptions.module, pmOptions.isPrint);
@@ -3325,7 +3340,17 @@ int KMPackageManager::deploy(KMOSTreeHandler &ostreeManager)
 
         // 生成所有文件列表文件
         std::cout << "\nWaiting for generate " << downloadRef.name << "'s deploy file ..." << "\n";
-        bool isFound = getAllFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        bool isFound;
+        
+        if (downloadRef.ref.kind == "app")
+        {
+            isFound = getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        }
+        else
+        {
+            isFound = getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        }
+
         if (!isFound)
         {
             std::cout << "Get installed file failed!" << std::endl;
@@ -3622,7 +3647,17 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
         // 生成所有文件列表文件
         std::cout << "\nWaiting for generate " << downloadRef.name << "'s deploy file ..." << "\n";
-        bool isFound = getAllFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        bool isFound;
+
+        if (downloadRef.ref.kind == "app")
+        {
+            isFound = getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        }
+        else
+        {
+            isFound = getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
+        }
+         
         if (!isFound)
         {
             std::cout << "Get installed file failed!" << std::endl;
@@ -3762,12 +3797,37 @@ bool KMPackageManager::getAllFilesInDirectory(const std::string &directoryPath, 
     }
 }
 
-bool KMPackageManager::getAllFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files)
+bool KMPackageManager::getAllBaseFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files)
 {
     try
     {
         // 遍历目录中的文件
-        for (const auto &entry : fs::recursive_directory_iterator(directoryPath, fs::directory_options::skip_permission_denied | fs::directory_options::follow_directory_symlink))
+        for (const auto &entry : fs::recursive_directory_iterator(directoryPath, fs::directory_options::skip_permission_denied ))
+        {
+            if (fs::is_symlink(entry.path()) && fs::read_symlink(entry.path()) == entry.path())
+            {
+                continue;
+            }
+
+            // 将文件路径添加到文件列表中
+            files.insert(entry.path().string());
+        }
+
+        return true; // 成功获取文件列表
+    }
+    catch (const std::exception &e)
+    {
+        kmlogger.error("Failed to get files: %s", e.what());
+        return false; // 获取文件列表失败
+    }
+}
+
+bool KMPackageManager::getAllAppFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files)
+{
+    try
+    {
+        // 遍历目录中的文件
+        for (const auto &entry : fs::recursive_directory_iterator(directoryPath, fs::directory_options::skip_permission_denied  | fs::directory_options::follow_directory_symlink))
         {
             if (fs::is_symlink(entry.path()) && fs::read_symlink(entry.path()) == entry.path())
             {

@@ -629,6 +629,18 @@ bool KMRunner::assembleProcEnv()
         newEnvs["PANSHI_APP_DESKTOP"] = appDesktopPath;
     }
 
+    // 设置Display
+    auto display = getenv("DISPLAY");
+    if (display != nullptr)
+    {
+        newEnvs["DISPLAY"] = string(display);
+    }
+    else
+    {
+        newEnvs["DISPLAY"] = string(":0");
+    }
+
+    // 设置PATH
     auto path = getenv("PATH");
     if (path != nullptr)
     {
@@ -689,6 +701,7 @@ bool KMRunner::assembleProcEnv()
         }
     }
 
+    // 设置LD_LIBRARY_PATH
     std::string valueOfldlibrarypath;
     for (const auto &[k, v] : envs)
     {
@@ -1369,13 +1382,6 @@ bool KMRunner::mountDbus()
  */
 bool KMRunner::mountX11()
 {
-    auto display = getenv("DISPLAY");
-    if (display == nullptr)
-    {
-        KMError("DISPLAY not set");
-        return false;
-    }
-
     string x11Socket = "/tmp/.X11-unix";
     if (fs::exists(x11Socket))
     {

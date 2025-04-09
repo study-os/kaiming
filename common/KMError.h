@@ -74,6 +74,8 @@ typedef enum
     KM_ERROR_SIGN_FAILED, // Sign failed
     KM_ERROR_NOT_SUPPORT_ARCH,  // Not support arch
     KM_ERROR_DEPLOY_CONFICTS,
+    KM_ERROR_CONFIG_NOT_FOUND, //No config file
+    KM_ERROR_CONFIG_WRITE_FAILED //wrte config failed
 } KMErrorCodeEnum;
 
 

@@ -58,7 +58,18 @@ if awk "BEGIN {exit !($VERSION_NUMBER < 1.0)}"; then
     notify-send "Kaiming Version Check" "开明版本已升级，请将开明应用重新下载"
     # 重置/opt/kaiming/repo/config配置
     if [ -f "/opt/kaiming/repo/config" ]; then
-        echo "[core]\nrepo_version=1\nmode=bare-user\nmin-free-space-size=500MB\n\n[remote \"kaiming-repo\"]\ngpg-verify=false\ngpg-verify-summary=false\nurl=https://archive2.kylinos.cn/KM/repo-v11" > /opt/kaiming/repo/config
+        # echo -e "[core]\nrepo_version=1\nmode=bare-user\nmin-free-space-size=500MB\n\n[remote \"kaiming-repo\"]\ngpg-verify=false\ngpg-verify-summary=false\nurl=https://archive2.kylinos.cn/KM/repo-v11" > /opt/kaiming/repo/config
+cat << EOF > /opt/kaiming/repo/config
+[core]
+repo_version=1
+mode=bare-user
+min-free-space-size=500MB
+
+[remote "kaiming-repo"]
+gpg-verify=false
+gpg-verify-summary=false
+url=https://archive2.kylinos.cn/KM/repo-v11
+EOF
     fi
 
 fi

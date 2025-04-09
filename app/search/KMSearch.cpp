@@ -201,6 +201,10 @@ string KMSearch::getRemoteInfo(const std::string &name, int &errorCode)
     {
         d->isSearchId = true;
     }
+    else
+    {
+        return KMDbusJson::errorRemoteJson();;
+    }
 
     std::vector<string> vectorName;
     vectorName.push_back(name);

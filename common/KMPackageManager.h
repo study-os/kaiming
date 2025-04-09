@@ -563,14 +563,24 @@ public:
     bool getAllFilesInDirectory(const std::string &directoryPath, std::vector<std::string> &files);
 
     /**
-     * @brief 获取当前目录下的所有文件
+     * @brief 获取kind=base\runtime当前目录下的所有文件
      *
      * @param directoryPath
      * @param files
      * @return true
      * @return false
      */
-    bool getAllFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files);
+    bool getAllBaseFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files);
+
+    /**
+     * @brief 获取kind=app当前目录下的所有文件
+     *
+     * @param directoryPath
+     * @param files
+     * @return true
+     * @return false
+     */
+    bool getAllAppFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files);
 
     /**
      * @brief 读取 .desktop 文件内容

@@ -1,3 +1,23 @@
+kaiming (0.90.1-ok0.2k0.29) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 无法在线安装devel包；安装base包卡住问题
+  * 其他改动影响域: kaiming install 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 09 Apr 2025 16:18:12 +0800
+
+kaiming (0.90.1-ok0.2k0.28) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: kwre部署后删除files目录；优化kaiming info模块；递归卸载依赖软件时，补充kwre应用卸载逻辑
+  * 其他改动影响域: kaiming install;kaiming info等
+
+ -- caoxiansheng <caoxiansheng@kylinos.cn>  Wed, 07 Apr 2025 10:28:01 +0800
+
 kaiming (0.90.1-ok0.2k0.27) v11-2503; urgency=medium
 
   * BUG: 修改kwre部署文件删除逻辑，修复base文件无法删除问题

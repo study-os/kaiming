@@ -148,6 +148,7 @@ void KMApplication::init()
                                                      { "list", _("Display installed applications or runtime environments") },
                                                      { "search", _("Search for remote package descriptions") },
                                                      { "which", _("Search for which package the specified file belongs to") },
+                                                     { "remote-modify", _("Modify remote repo Url") },
 
                                                      { "", _("\n Manage running applications") },
                                                      { "run", _("Run an application") },

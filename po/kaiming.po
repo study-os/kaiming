@@ -486,3 +486,15 @@ msgstr "输入需卸载的序号（使用空格隔开）或者输 入y全部删�
 
 msgid "Not support this arch"
 msgstr "不支持此架构"
+
+msgid "Remote repo name"
+msgstr "远程仓库名称"
+
+msgid "Remote repo url"
+msgstr "远程仓库Url"
+
+msgid "Modify remote repo Url"
+msgstr "修改远程仓库url"
+
+msgid "Please check your network connection"
+msgstr "请检查网络连接"

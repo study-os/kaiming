@@ -55,6 +55,7 @@ aux_source_directory(app/run SRC_APP_RUN)
 aux_source_directory(app/ps SRC_APP_PS)
 aux_source_directory(app/kill SRC_APP_KILL)
 aux_source_directory(app/which SRC_APP_WHICH)
+aux_source_directory(app/remoteModify SRC_APP_REMOTE)
 aux_source_directory(dbus SRC_APP_DBUS)
 aux_source_directory(common SRC_COMMON)
 
@@ -72,6 +73,7 @@ add_library(kaiming-common
         ${SRC_APP_PS}
         ${SRC_APP_KILL}
         ${SRC_APP_WHICH}
+        ${SRC_APP_REMOTE}
         ${SRC_COMMON}
 )
 set_target_properties(kaiming-common
