@@ -1,3 +1,13 @@
+kaiming (0.90.1-ok0.2k0.30) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: kaiming init自动安装依赖越界问题修改
+  * 其他改动影响域: kaiming包构建 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 09 Apr 2025 18:04:58 +0800
+
 kaiming (0.90.1-ok0.2k0.29) v11-2503; urgency=medium
 
   * BUG: 无

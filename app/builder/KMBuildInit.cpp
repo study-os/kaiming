@@ -364,6 +364,13 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
             throw KMException("Please install it manually: sudo kaiming install " 
                                 + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
         }
+
+        depends = query.arch(d->m_kmOptions->m_arch)
+                                .kind(BASE_TYPE_DEPEND)
+                                .id(splits.at(0))
+                                .module(MODULE_NAME_DEV)
+                                .version(splits.at(1))
+                                .query(KMInstalledAppQuery::All);
     }
 
     KMRef dependRef = depends.at(0);
