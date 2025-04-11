@@ -85,15 +85,17 @@ void KMEnter::Options::postParseHook()
  */
 void KMEnter::Options::addOptions()
 {
-    setDescription(_("\nUsage:\n \tkaiming enter [options...] containerid/pid/appid [--] commands - run commands in a running container\n"));
+    setDescription(_("\nUsage:\n \tkaiming enter [options...] ref [--] commands - run commands in a running container\n"));
 
     //帮助选项
     addOption("help", "h", KMOption::value(&m_bHelp)->defaultValue(false), _("display Help Options"));
 
     //位置选项
-    addPositionOption("ref", KMOption::value<std::string>(&ref), 1, "");
+    std::stringstream ss;
+    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << _("containerId containerId")<< "\n" << std::setw(34) << " " << _("pid processID")<<"\n" << std::setw(34) << " " << _("id applicationID");
+    addPositionOption("ref", KMOption::value<std::string>(&ref), 1, ss.str());
     addPositionOption("--", KMOption::value(&m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
-    addPositionOption("args", KMOption::value<std::vector<std::string>>(&args), -1, "");
+    addPositionOption("args", KMOption::value<std::vector<std::string>>(&args), -1, _("command parameter\n"));
 }
 
 class KMEnter::Private

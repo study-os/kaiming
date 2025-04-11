@@ -229,14 +229,22 @@ void KMBuildInit::init(int argc, char **argv)
     if (bases.empty())
     {
         KMInfo("Preparing to install development base:  "
-            + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel)); 
+            + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
         KMDbusClient client;
         std::string name = KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV);
         if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
         {
             throw KMException("Please install it manually: sudo kaiming install " 
                             + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
-        }                
+        }
+
+        bases = query.channel(d->m_originalBaseRef->channel)
+                     .arch(d->m_kmOptions->m_arch)
+                     .kind(BASE_TYPE_BASE)
+                     .id(d->m_originalBaseRef->id)
+                     .module(MODULE_NAME_DEV)
+                     .version(d->m_originalBaseRef->version)
+                     .query(KMInstalledAppQuery::All);           
     }
     d->m_baseRef = bases.at(0);
 
@@ -259,7 +267,7 @@ void KMBuildInit::init(int argc, char **argv)
         if (runtimes.empty())
         {
             KMInfo("Preparing to install development runtime:  "
-                 + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel)); 
+                 + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
             
             KMDbusClient client;
             std::string name = KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV);
@@ -267,7 +275,15 @@ void KMBuildInit::init(int argc, char **argv)
             {
                 throw KMException("Please install it manually: sudo kaiming install " 
                                  + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
-            }              
+            }
+
+            runtimes = query.channel(d->m_originalRuntimeRef->channel)
+                             .arch(d->m_kmOptions->m_arch)
+                             .kind(BASE_TYPE_RUNTIME)
+                             .id(d->m_originalRuntimeRef->id)
+                             .module(MODULE_NAME_DEV)
+                             .version(d->m_originalRuntimeRef->version)
+                             .query(KMInstalledAppQuery::All);
         }
         d->m_runtimeRef = runtimes.at(0);
 
@@ -354,9 +370,7 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
     {
         std::string name = splits.at(0) + "/" + splits.at(1) + "/" + MODULE_NAME_DEV; // KMStringUtils::buildFilename(splits.at(0), splits.at(1), MODULE_NAME_DEV);
 
-        KMInfo("Preparing to install development depend:  "
-                + name
-                + "..."); 
+        KMInfo("Preparing to install development depend:  " + name + "...");
         
         KMDbusClient client;
         if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
@@ -366,11 +380,11 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
         }
 
         depends = query.arch(d->m_kmOptions->m_arch)
-                                .kind(BASE_TYPE_DEPEND)
-                                .id(splits.at(0))
-                                .module(MODULE_NAME_DEV)
-                                .version(splits.at(1))
-                                .query(KMInstalledAppQuery::All);
+                       .kind(BASE_TYPE_DEPEND)
+                       .id(splits.at(0))
+                       .module(MODULE_NAME_DEV)
+                       .version(splits.at(1))
+                       .query(KMInstalledAppQuery::All);
     }
 
     KMRef dependRef = depends.at(0);

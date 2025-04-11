@@ -96,14 +96,15 @@ KMRemoteModify::~KMRemoteModify() = default;
 
 int KMRemoteModify::dispose(int argc, char **argv) 
 {
-    // 环境校验
-    if (!d->m_env->passEnvCheck())
-    {
-        kmlogger.error("Failed to check environments!");
-        return KM_ERROR_CHECK_ENV_FAILED;
-    }
-
     d->m_options->parseCommandLine(argc, argv);
+
+     // 环境校验
+     if (!d->m_env->passEnvCheck())
+     {
+         kmlogger.error("Failed to check environments!");
+         return KM_ERROR_CHECK_ENV_FAILED;
+     }
+ 
     // 检查参数数量
     if (argc != 3) {
         std::cout << "invaild args" << std::endl;
@@ -112,12 +113,15 @@ int KMRemoteModify::dispose(int argc, char **argv)
 
     std::string remoteName = argv[1];
     std::string url = argv[2];
-    std::string newUrl = url.substr(7);
 
     // 验证参数格式：第二个参数必须是 url= 开头
     if (url.find("--repo=") != 0) {
         std::cout << "Invaild args" << std::endl;
         return KM_ERROR_INVALID_ARGS;
+    }
+    else
+    {
+        url = url.substr(7);
     }
 
     // 读取配置文件
@@ -142,7 +146,7 @@ int KMRemoteModify::dispose(int argc, char **argv)
 
         // 如果在目标 section 且找到 url 行，则修改
         if (inTargetSection && line.find("url=") == 0) {
-            line ="url=" + newUrl; // 替换为新的 URL
+            line ="url=" + url; // 替换为新的 URL
             modified = true;
             inTargetSection = false; // 修改后退出 section
         } else if (line.find("[") == 0) {

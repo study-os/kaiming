@@ -130,28 +130,24 @@ msgstr "指定应用REF,REF支持如下格式:\n"
 msgid ""
 "\n"
 "Usage:\n"
-" \tkaiming kill [option…] containerid/pid/appid - Stop the running container "
-"application\n"
-msgstr ""
-"\n"
-"用法:\n"
-" \tkaiming kill [选项…] containerid/pid/appid - 停止正在运行的容器应用\n"
+" \tkaiming kill [option…] ref - Stop the running container application\n"
+msgstr "\n用法:\n \tkaiming kill [选项...] ref  - 停止正在运行的容器应用\n"
+
+
 
 #: app/kill/KMKill.cpp:75
 msgid "Display Help Options"
 msgstr "显示帮助选项"
 
 #: app/kill/KMKill.cpp:78
-msgid ""
-"ref support:\n"
-"containerId containerId \n"
-"pid processID \n"
-"id applicationID"
-msgstr ""
-"ref 支持:\n"
-"containerId 容器ID \n"
-"pid 进程ID \n"
-"id 应用ID"
+msgid "containerId containerId"
+msgstr "containerId 容器ID"
+
+msgid "pid processID"
+msgstr "pid 进程ID"
+
+msgid "id applicationID"
+msgstr "id 应用ID"
 
 #: app/list/KMList.cpp:76
 msgid ""
@@ -208,9 +204,9 @@ msgstr "%-30s %-40s %-10s %-80s\n"
 msgid ""
 "\n"
 "Usage:\n"
-" \tkaiming enter [options...] containerid/pid/appid [--] commands - run commands "
+" \tkaiming enter [options...] ref [--] commands - run commands "
 "in a running container\n"
-msgstr "\n用法:\n \tkaiming enter [选项...] containerid/pid/appid [--] commands - 在正在运行的容器中运行命令\n"
+msgstr "\n用法:\n \tkaiming enter [选项...] ref [--] commands - 在正在运行的容器中运行命令\n"
 
 #: app/enter/KMEnter.cpp:95
 msgid "The start flag of command's arguments(not kaiming's options)"
@@ -228,8 +224,8 @@ msgstr "\n用法:\n \tkaiming repair [选项…] [引用…] - 修复应用程�
 msgid ""
 "\n"
 "Describe:\n"
-" \tkaiming run [OPTION…] ref args - run the installed application\n"
-msgstr "\n说明:\n \tkaiming run [OPTION…] ref args - 运行已安装的应用\n"
+" \tkaiming run [OPTION…] ref [[--] args] - run the installed application\n"
+msgstr "\n说明:\n \tkaiming run [OPTION…] ref [[--] args] - 运行已安装的应用\n"
 
 #: app/run/KMRunnerOptions.cpp:55
 msgid "using the development runtime"
@@ -245,12 +241,8 @@ msgstr "显示运行命令 例:--command=bash"
 
 #: app/run/KMRunnerOptions.cpp:60
 msgid ""
-"ref support types:\n"
-"id \n"
-"id/version \n"
-"id/version/module \n"
-"id/version/module/channel"
-msgstr "ref 支持类型:\nid \nid/version \nid/version/module \nid/version/module/channel"
+"ref support types:"
+msgstr "ref 支持类型:"
 
 #: app/run/KMRunnerOptions.cpp:61
 msgid "command parameter\n"
@@ -420,7 +412,7 @@ msgstr "架构"
 
 #: common/KMFormatter.cpp
 msgid "channel"
-msgstr "通道"
+msgstr "渠道"
 
 #: common/KMFormatter.cpp
 msgid "size"

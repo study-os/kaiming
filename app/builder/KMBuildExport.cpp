@@ -261,6 +261,10 @@ void KMBuildExport::init(int argc, char **argv)
     {
         throw KMException(d->m_kmOptions->m_directory + _(" directory dose not include files and info.json"));
     }
+    if (KMFileUtils::isEmptyDir(d->m_filesDir))
+    {
+        throw KMException(d->m_filesDir + _(" is empty."));
+    }
 
     d->m_infoJson = std::make_shared<KMInfoJson>();
     d->m_infoJson->loadFile(d->m_infoJsonFile);

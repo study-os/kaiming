@@ -91,7 +91,14 @@ void KMFormatter::printHeader()
     // ANSI 转义序列，用于重置文本颜色
     const std::string reset = "\033[0m";
 
-    std::cout << std::left << yellow << pad(truncate(getColumnHead(_("id")), idWidth), idWidth) << pad(truncate(getColumnHead(_("name")), nameWidth), nameWidth) << pad(truncate(getColumnHead(_("version")), versionWidth), versionWidth);
+    std::cout << std::left << yellow << pad(truncate(getColumnHead(_("id")), idWidth), idWidth);
+
+    if (showName)
+    {
+        std::cout << pad(truncate(getColumnHead(_("name")), nameWidth), nameWidth);
+    }
+
+    std::cout << pad(truncate(getColumnHead(_("version")), versionWidth), versionWidth);
     if (showArch)
     {
         std::cout << pad(truncate(getColumnHead(_("arch")), archWidth), archWidth);
@@ -106,7 +113,13 @@ void KMFormatter::printHeader()
     {
         std::cout << pad(truncate(getColumnHead(_("size")), sizeWidth), sizeWidth);
     }
-    std::cout << pad(truncate(getColumnHead(_("module")), moduleWidth), moduleWidth) << pad(truncate(getColumnHead(_("description")), descriptionWidth), descriptionWidth);
+
+    std::cout << pad(truncate(getColumnHead(_("module")), moduleWidth), moduleWidth);
+
+    if (showDescription)
+    {
+        std::cout << pad(truncate(getColumnHead(_("description")), descriptionWidth), descriptionWidth);
+    }
 
     if (showBase)
     {
@@ -118,7 +131,7 @@ void KMFormatter::printHeader()
         std::cout << pad(truncate(getColumnHead(_("runtime")), runtimeWidth), runtimeWidth);
     }
 
-    std::cout  << reset << std::endl;
+    std::cout << reset << std::endl;
 }
 
 void KMFormatter::printEntry(const KMEntry &entry)
@@ -135,9 +148,16 @@ void KMFormatter::printEntry(const KMEntry &entry)
     tempEntry.base = entry.base.empty() ? "N/A" : entry.base;
     tempEntry.runtime = entry.runtime.empty() ? "N/A" : entry.runtime;
 
-
     // 逐列输出，确保中文字符对齐
-    std::cout << pad(truncate(tempEntry.id, idWidth), idWidth) << pad(truncate(tempEntry.name, nameWidth), nameWidth) << pad(truncate(tempEntry.version, versionWidth), versionWidth);
+    std::cout << pad(truncate(tempEntry.id, idWidth), idWidth);
+
+    if (showName)
+    {
+        std::cout << pad(truncate(tempEntry.name, nameWidth), nameWidth);
+    }
+
+    std::cout << pad(truncate(tempEntry.version, versionWidth), versionWidth);
+
     if (showArch)
     {
         std::cout << pad(truncate(tempEntry.arch, archWidth), archWidth);
@@ -153,8 +173,13 @@ void KMFormatter::printEntry(const KMEntry &entry)
         std::cout << pad(truncate(tempEntry.size, sizeWidth), sizeWidth);
     }
 
-    std::cout << pad(truncate(tempEntry.module, moduleWidth), moduleWidth) << pad(truncate(tempEntry.description, descriptionWidth), descriptionWidth);
-    
+    std::cout << pad(truncate(tempEntry.module, moduleWidth), moduleWidth);
+
+    if (showDescription)
+    {
+        std::cout << pad(truncate(tempEntry.description, descriptionWidth), descriptionWidth);
+    }
+
     if (showBase)
     {
         std::cout << pad(truncate(tempEntry.base, baseWidth), baseWidth);
@@ -200,6 +225,16 @@ void KMFormatter::setShowBase(bool show)
 void KMFormatter::setShowRuntime(bool show)
 {
     showRuntime = show;
+}
+
+void KMFormatter::setShowDescription(bool show)
+{
+    showDescription = show;
+}
+
+void KMFormatter::setShowName(bool show)
+{
+    showName = show;
 }
 
 void KMFormatter::printFooter()

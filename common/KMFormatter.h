@@ -54,7 +54,6 @@ public:
      * @return std::string 填充后的字符串
      */
     static std::string pad(const std::string &str, size_t width);
-    
 
     /**
      * @brief 设置列宽度
@@ -100,7 +99,7 @@ public:
      * @brief 设置是否显示 channel 列
      * 
      * @param show 是否显示
-     */ 
+     */
     void setShowChannel(bool show);
 
     /**
@@ -131,6 +130,10 @@ public:
      */
     void setShowRuntime(bool show);
 
+    void setShowName(bool show);
+
+    void setShowDescription(bool show);
+
     /**
      * @brief 打印表尾
      * 
@@ -146,14 +149,16 @@ private:
     size_t moduleWidth = 12;      // module 列宽度
     size_t descriptionWidth = 30; // description 列宽度
     size_t sizeWidth = 10;        // size 列宽度
-    size_t baseWidth = 30;      // base 列宽度
-    size_t runtimeWidth = 30;      // runtime 列宽度
+    size_t baseWidth = 30;        // base 列宽度
+    size_t runtimeWidth = 30;     // runtime 列宽度
 
-    bool showChannel = true; // 是否显示 channel 列
-    bool showArch = true;    // 是否显示 arch 列
-    bool showSize = true;    // 是否显示 size 列
-    bool showBase = false;    // 是否显示 base 列
+    bool showChannel = true;     // 是否显示 channel 列
+    bool showArch = true;        // 是否显示 arch 列
+    bool showSize = true;        // 是否显示 size 列
+    bool showBase = false;       // 是否显示 base 列
     bool showRuntime = false;    // 是否显示 runtime 列
+    bool showName = true;        // 是否显示name列
+    bool showDescription = true; //是是否显示description列
 };
 
 #endif

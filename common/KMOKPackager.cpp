@@ -283,11 +283,14 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
         const auto copyOptions = fs::copy_options::overwrite_existing;
         std::string crunFile = KMStringUtils::buildFilename(extraDir, "crun");
         fs::copy_file("/usr/bin/crun", crunFile, copyOptions, ec);
-        if (0 != ec.value())
+        if (0 == ec.value())
         {
-            throw KMException(ec.message());
+            fs::permissions(crunFile, fs::perms::all);
         }
-        fs::permissions(crunFile, fs::perms::all);
+        else
+        {
+            KMWarn("Failed to copy /usr/bin/crun, error: " + ec.message());
+        }
     }
 
     // export layers，m_isExportAll=true时，layers中包含base、runtime
@@ -403,6 +406,10 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
                     throw KMException("Failed to write md5sum to file : " + filesmd5);
                 }
             }
+
+            std::string metadataFile = KMStringUtils::buildFilename(appDir, "info.json");
+            layer.m_info->size = KMFileUtils::getDirectorySize(fs::path(appDir));
+            layer.m_info->saveFile(metadataFile);
         }
 
         d->m_metadata.layers.push_back(*(layer.m_info));

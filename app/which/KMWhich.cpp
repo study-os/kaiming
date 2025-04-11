@@ -2,8 +2,8 @@
  * @Author: caoxiansheng caoxiansheng@kylinos.cn
  * @Date: 2025-03-28 09:34:36
  * @LastEditors: caoxiansheng caoxiansheng@kylinos.cn
- * @LastEditTime: 2025-04-03 13:15:39
- * @FilePath: /study/home/cc/work/kaiming/app/which/KMWhich.cpp
+ * @LastEditTime: 2025-04-11 10:22:41
+ * @FilePath: /kaiming/app/which/KMWhich.cpp
  * @Description: 
  * 
  * Copyright (c) by KylinSoft  Co., Ltd. 2025. All Rights Reserved.
@@ -65,9 +65,8 @@ void KMWhich::Options::postParseHook()
  */
 void KMWhich::Options::addOptions()
 {
-    setDescription(_("\nUsage:\n \tkaiming which [option…] - Search for which package the specified file belongs to\n"));
+    setDescription(_("\nUsage:\n \tkaiming which - Search for which package the specified file belongs to\n"));
     addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display help information"));
-    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the files REF"));
 }
 
 class KMWhich::Private

@@ -73,9 +73,11 @@ typedef enum
     KM_ERROR_NO_MD5_FILES, // No md5 files
     KM_ERROR_SIGN_FAILED, // Sign failed
     KM_ERROR_NOT_SUPPORT_ARCH,  // Not support arch
-    KM_ERROR_DEPLOY_CONFICTS,
+    KM_ERROR_DEPLOY_CONFICTS,  // Deploy conficts
     KM_ERROR_CONFIG_NOT_FOUND, //No config file
-    KM_ERROR_CONFIG_WRITE_FAILED //wrte config failed
+    KM_ERROR_CONFIG_WRITE_FAILED, //wrte config failed
+    KM_ERROR_INVALID_PARAM,    // Invalid param
+    KM_ERROR_SETLABEL_FAILED // Failed to set label
 } KMErrorCodeEnum;
 
 

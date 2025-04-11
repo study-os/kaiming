@@ -44,6 +44,12 @@ public:
     void collectSynchronizedFiles();
 
     /**
+     * @brief: 获取同步文件列表
+     * @return 返回同步文件列表
+     */
+    std::set<std::string> getSynchronizedFiles();
+
+    /**
      * @brief 检查文件是否已经存在，避免覆盖
      */
     bool checkFileConflicts();

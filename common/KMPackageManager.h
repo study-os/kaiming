@@ -700,6 +700,12 @@ public:
      */
     bool isKylinFileSignToolPresent();
 
+    /**
+     * @brief: 设置Ksaf标记和执行控制
+     * @return KM_ERROR_NO：设置成功 KM_ERROR_SETLABEL_FAILED： 设置失败
+     */
+    KMErrorCodeEnum setKsafLabelAndExectl(const std::set<std::string>& files, const std::string& appName, const std::string& kind, const std::string& path);
+
 private:
     /**
      * @brief 从环境变量KAIMING_GL_DRIVERS中获取GL驱动列表

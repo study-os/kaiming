@@ -37,7 +37,7 @@ bool KMHostAppDeploy::loadHostAppInfo()
     fs::path infoFile = d->m_versionDataPath / "info.json";
     if (!fs::exists(infoFile))
     {
-        KMError("can't find app info file: " + infoFile.string());
+        KMInfo("can't find app info file: " + infoFile.string());
         return false;
     }
 
@@ -87,6 +87,10 @@ bool KMHostAppDeploy::checkFileConflicts()
         }
     }
     return conflictFound;
+}
+
+std::set<std::string> KMHostAppDeploy::getSynchronizedFiles() {
+    return d->m_SynchronizedFiles;
 }
 
 bool KMHostAppDeploy::shouldSkipFile(const std::string &file, const std::set<std::string> &excludedDirs)

@@ -72,7 +72,9 @@ void KMRunnerOptions::addOptions()
     addOption("command", "", KMOption::value<std::string>(&d_ptr->command), _("display running command example: --command=bash"));
 
     //位置选项
-    addPositionOption("ref", KMOption::value<std::string>(&d_ptr->ref), 1, _("ref support types:\nid \nid/version \nid/version/module \nid/version/module/channel"));
+    std::stringstream ss;
+    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << "id/version\n"<< std::setw(34) << " " << "id/version/module\n" << std::setw(34) << " " << "id/version/module/channel";
+    addPositionOption("ref", KMOption::value<std::string>(&d_ptr->ref), 1, ss.str());
     addPositionOption("--", KMOption::value(&d_ptr->m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
     addPositionOption("args", KMOption::value<std::vector<std::string>>(&d_ptr->args), -1, _("command parameter\n"));
 }

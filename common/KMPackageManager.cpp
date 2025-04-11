@@ -12,6 +12,7 @@
 #include <atomic>
 #include <string>
 #include <iostream>
+#include <dlfcn.h>
 
 #include "KMPackageManager.h"
 
@@ -70,7 +71,7 @@ public:
     shared_ptr<KMOSTreeHandler> m_ostreeHandler;
     shared_ptr<KMOKFile> m_okFile;              // ok 文件解压
     shared_ptr<KMOABMetadata> m_okMetadata;     // ok 文件解压中的 metadata 数据
-    shared_ptr<KMHostAppDeploy> m_hostAppDepoy; // hostapp deploy
+    shared_ptr<KMHostAppDeploy> m_hostAppDeploy; // hostapp deploy
 };
 
 KMPackageManager::KMPackageManager()
@@ -88,7 +89,7 @@ KMPackageManager::KMPackageManager()
     d->m_mapRefs = d->m_ostreeHandler->getLocalRefs(BASE_REOMTE);
     d->m_okFile = shared_ptr<KMOKFile>(new KMOKFile());               // ok 文件解压
     d->m_okMetadata = shared_ptr<KMOABMetadata>(new KMOABMetadata()); // ok 文件解压中的 metadata 数据
-    d->m_hostAppDepoy = std::make_shared<KMHostAppDeploy>();
+    d->m_hostAppDeploy = std::make_shared<KMHostAppDeploy>();
 }
 
 KMPackageManager::~KMPackageManager()
@@ -440,6 +441,22 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         // 部署在线下载包
         kmlogger.info("Only deploy online package!");
+
+        for (auto &ref : d->m_pmOldAVersion)
+        {
+            if (!removeSpecificDeployFiles(ref))
+            {
+                return KM_ERROR_DELETE_DIRECTORY_FAILED;
+            }
+            if (!d->m_pmIsForceInstall)
+            {
+                if (!deleteSpecificRefsFromRepo(ref))
+                {
+                    return KM_ERROR_DELETE_REF_TAG_FAILED;
+                }
+            }
+        }
+
         return deploy(ostreeManager);
     }
     else if (!d->m_pmRefOfflineList.empty() && d->m_pmRefDownloadList.empty())
@@ -456,6 +473,7 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         // 部署离线包
         kmlogger.info("Only deploy offline package!");
+
         for (auto &ref : d->m_pmOldAVersion)
         {
             if (!removeSpecificDeployFiles(ref))
@@ -529,6 +547,21 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
         if (retDeploy != KM_ERROR_NO)
         {
             return retDeploy;
+        }
+
+        for (auto &ref : d->m_pmOldAVersion)
+        {
+            if (!removeSpecificDeployFiles(ref))
+            {
+                return KM_ERROR_DELETE_DIRECTORY_FAILED;
+            }
+            if (!d->m_pmIsForceInstall)
+            {
+                if (!deleteSpecificRefsFromRepo(ref))
+                {
+                    return KM_ERROR_DELETE_REF_TAG_FAILED;
+                }
+            }
         }
         return deployOfflinePackage(mountMap);
     }
@@ -666,7 +699,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                 return KM_ERROR_NOT_SUPPORT_ARCH;
             }
 
-            if (currentRefIsInstalled(pmRef))
+            if (currentFuzzyRefIsInstalled(pmRef))
             {
                 //不强制安装已经安装的应用
                 if (!pmOptions.force)
@@ -933,7 +966,6 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                     auto &uninstallIt = *it;
                     std::string findStr = uninstallIt.channel + ":" + uninstallIt.id + "/" + uninstallIt.version[0];
 
-                    bool foundAny = false;
                     for (auto it = m_infoMap.begin(); it != m_infoMap.end();)
                     {
                         auto pair = *it;
@@ -975,10 +1007,10 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                             std::string removeStr = pair.first;
 
                             // if is hostapp delete first
-                            d->m_hostAppDepoy->setHostAppConfig(removeStr, info.id);
-                            if (d->m_hostAppDepoy->loadHostAppInfo())
+                            d->m_hostAppDeploy->setHostAppConfig(removeStr, info.id);
+                            if (d->m_hostAppDeploy->loadHostAppInfo())
                             {
-                                d->m_hostAppDepoy->uninstall();
+                                d->m_hostAppDeploy->uninstall();
                             }
                             removeSpecificDeployFiles(removeStr);
                             deleteSpecificRefsFromRepo(removeStr);
@@ -1144,10 +1176,10 @@ void KMPackageManager::deleteHostAppFiles()
     for (auto &it : d->m_pmUninstallVector)
     {
         fs::path versionFile = it.baseInstallDir + "/" + it.channel + "/" + it.arch + "/" + it.kind + "/" + it.id + "/" + it.module + "/" + it.version;
-        d->m_hostAppDepoy->setHostAppConfig(versionFile, it.id);
-        if (d->m_hostAppDepoy->loadHostAppInfo())
+        d->m_hostAppDeploy->setHostAppConfig(versionFile, it.id);
+        if (d->m_hostAppDeploy->loadHostAppInfo())
         {
-            d->m_hostAppDepoy->uninstall();
+            d->m_hostAppDeploy->uninstall();
         }
     }
 }
@@ -1764,6 +1796,8 @@ int KMPackageManager::dbusSearch(const string &vectorIds, PackageManagerOptions 
     if (error)
     { // 调用失败
         kmlogger.error("Failed to call getRemoteSummary: %s", error->message);
+        std::cout << _("Failed to call getRemoteSummary") << std::endl;
+        return KM_ERROR_CURL_DOWNLOAD_FAILED;
         g_clear_error(&error);
     }
     else
@@ -1771,6 +1805,11 @@ int KMPackageManager::dbusSearch(const string &vectorIds, PackageManagerOptions 
         gboolean success;
         g_variant_get(result, "(b)", &success); // 假设返回值是布尔值
         kmlogger.debug("getRemoteSummary method call result: %s", success ? "Success" : "Failure");
+        if (success == false)
+        {
+            std::cout << _("Please check your network connection!") << std::endl;
+            return KM_ERROR_CURL_DOWNLOAD_FAILED;
+        }
         g_variant_unref(result); // 释放资源
     }
 
@@ -2589,6 +2628,9 @@ void KMPackageManager::printUninstallDependsOnList()
 {
     d->m_formatter->setColumnWidth(35, 35, 15, 10, 25, 25, 30, 25, 35, 35);
     d->m_formatter->setShowArch(false);
+    d->m_formatter->setShowSize(false);
+    d->m_formatter->setShowName(false);
+    d->m_formatter->setShowDescription(false);
     d->m_formatter->setShowChannel(true);
     d->m_formatter->printHeader();
 
@@ -2596,7 +2638,6 @@ void KMPackageManager::printUninstallDependsOnList()
     for (auto &uninstallIt : d->m_pmUninstallVector)
     {
         std::string findStr = uninstallIt.channel + ":" + uninstallIt.id + "/" + uninstallIt.version[0];
-        bool foundAny = false;
 
         for (auto &pair : m_infoMap)
         {
@@ -2612,14 +2653,9 @@ void KMPackageManager::printUninstallDependsOnList()
                 string installedSize = KMUtil::formatInstalledSize((double)info.size);
                 KMEntry entry;
                 entry.id = info.id;
-                entry.name = info.name;
-                entry.description = info.description;
                 entry.module = info.module;
                 entry.version = info.version;
-                entry.arch = info.archs.front();
                 entry.channel = info.channel;
-                entry.size = installedSize;
-
                 d->m_formatter->printEntry(entry);
             }
         }
@@ -3228,10 +3264,10 @@ int KMPackageManager::deploy(KMOSTreeHandler &ostreeManager)
         createFileForEmptyString(emptyFileRef.string());
 
         kmlogger.info("baseType:  %s", downloadRef.ref.kind.c_str());
-        d->m_hostAppDepoy->setHostAppConfig(versionDataPath, downloadRef.ref.id);
-        if (d->m_hostAppDepoy->loadHostAppInfo())
+        d->m_hostAppDeploy->setHostAppConfig(versionDataPath, downloadRef.ref.id);
+        if (d->m_hostAppDeploy->loadHostAppInfo())
         {
-            d->m_hostAppDepoy->collectSynchronizedFiles();
+            d->m_hostAppDeploy->collectSynchronizedFiles();
             if (currentRefIsUninstalled(downloadRef))
             {
                 KMInfo("ok already installed!");
@@ -3239,7 +3275,7 @@ int KMPackageManager::deploy(KMOSTreeHandler &ostreeManager)
             else
             {
                 KMInfo("ok not installed!");
-                if (d->m_hostAppDepoy->checkFileConflicts())
+                if (d->m_hostAppDeploy->checkFileConflicts())
                 {
                     KMError("uninstall conflicting software packages first!");
                     d->m_okFile->umountOK();
@@ -3249,7 +3285,7 @@ int KMPackageManager::deploy(KMOSTreeHandler &ostreeManager)
 
             try
             {
-                d->m_hostAppDepoy->synchronizeFiles();
+                d->m_hostAppDeploy->synchronizeFiles();
                 KMInfo("Synchronization complete!");
             }
             catch (const std::exception &e)
@@ -3365,6 +3401,10 @@ int KMPackageManager::deploy(KMOSTreeHandler &ostreeManager)
 
         fs::path infoListFile = d->m_folder->getInfoPath() / (downloadRef.ref.id + ".list");
         writeInstalledFilesToList(infoListFile.string());
+
+        std::set<std::string> deployfiles = d->m_hostAppDeploy->getSynchronizedFiles();
+        d->m_installedFiles.merge(deployfiles);
+        setKsafLabelAndExectl(d->m_installedFiles, downloadRef.ref.id, downloadRef.ref.kind, versionDataPath);
 
         if (downloadRef.ref.module == "devel")
         {
@@ -3512,7 +3552,8 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
                 if (feof(pipe))
                 {
-                    std::cout << "\r" << "100%" << std::flush;
+                    std::cout << "\r"
+                              << "100%" << std::flush;
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(500)); // 适当间隔去获取值，避免过于频繁占用资源
@@ -3538,10 +3579,10 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
         createFileForEmptyString(emptyFileRef.string());
         kmlogger.info("baseType:  %s", downloadRef.ref.kind.c_str());
 
-        d->m_hostAppDepoy->setHostAppConfig(versionDataPath, downloadRef.ref.id);
-        if (d->m_hostAppDepoy->loadHostAppInfo())
+        d->m_hostAppDeploy->setHostAppConfig(versionDataPath, downloadRef.ref.id);
+        if (d->m_hostAppDeploy->loadHostAppInfo())
         {
-            d->m_hostAppDepoy->collectSynchronizedFiles();
+            d->m_hostAppDeploy->collectSynchronizedFiles();
             if (currentRefIsUninstalled(downloadRef))
             {
                 KMInfo("ok already installed!");
@@ -3549,7 +3590,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
             else
             {
                 KMInfo("ok not installed!");
-                if (d->m_hostAppDepoy->checkFileConflicts())
+                if (d->m_hostAppDeploy->checkFileConflicts())
                 {
                     std::cout << "已安装,请先卸载冲突的软件包" << std::endl;
                     KMError("uninstall conflicting software packages first!");
@@ -3560,7 +3601,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
             try
             {
-                d->m_hostAppDepoy->synchronizeFiles();
+                d->m_hostAppDeploy->synchronizeFiles();
                 KMInfo("Synchronization complete!");
             }
             catch (const std::exception &e)
@@ -3672,6 +3713,10 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
         fs::path infoListFile = d->m_folder->getInfoPath() / (downloadRef.ref.id + ".list");
         writeInstalledFilesToList(infoListFile.string());
+
+        std::set<std::string> deployfiles = d->m_hostAppDeploy->getSynchronizedFiles();
+        d->m_installedFiles.merge(deployfiles);
+        setKsafLabelAndExectl(d->m_installedFiles, downloadRef.ref.id, downloadRef.ref.kind, versionDataPath);
 
         if (downloadRef.ref.module == "devel")
         {
@@ -4388,4 +4433,101 @@ bool KMPackageManager::isKylinFileSignToolPresent()
     int result = std::system("which kylinfilesigntool > /dev/null 2>&1");
     // 结果为0，找到工具
     return (result == 0);
+}
+
+KMErrorCodeEnum KMPackageManager::setKsafLabelAndExectl(const std::set<std::string>& files, const std::string& appName, const std::string& kind, const std::string& path)
+{
+    if (files.empty() || appName.empty()) {
+        kmlogger.info("Invalid parameters: files or appName is empty");
+        return KM_ERROR_INVALID_PARAM;
+    }
+
+    struct LibHandle {
+        void* handle = nullptr;
+        explicit LibHandle(const char* libPath) : handle(dlopen(libPath, RTLD_LAZY)) {}
+        ~LibHandle() { if (handle) dlclose(handle); }
+        operator bool() const { return handle != nullptr; }
+    };
+
+    LibHandle ksafLabelHandle("/usr/lib/libksaflabelmgr.so");
+    LibHandle exectlHandle("/usr/lib/libkysec2_exectl.so.0");
+    if (!ksafLabelHandle || !exectlHandle) {
+        kmlogger.info("Failed to load required libraries");
+        return KM_ERROR_SETLABEL_FAILED;
+    }
+
+    using SetLabelFunc = int(*)(const char**, const char*);
+    using XattrSetFunc = int(*)(char*[], size_t);
+    using SetLabelForInterpreterFunc = int(*)(const char*);
+
+    std::vector<const char *> c_files;
+    std::vector<char *> c_paths;
+    c_files.reserve(files.size() + 1);
+    c_paths.reserve(files.size());
+    for (const auto &file : files)
+    {
+        c_files.push_back(file.c_str());
+        c_paths.push_back(const_cast<char *>(file.c_str()));
+    }
+    c_files.push_back(nullptr); // 以nullptr结尾
+
+    try
+    {
+        if (kind == "base" || kind == "runtime")
+        {
+            auto setLabelForKaimingInterpreter = reinterpret_cast<SetLabelForInterpreterFunc>(dlsym(ksafLabelHandle.handle, "setLabelForKaimingInterpreter"));
+            if (const char *err = dlerror())
+            {
+                kmlogger.error("Cannot load symbol 'setLabelForKaimingInterpreter': %s", err);
+                return KM_ERROR_SETLABEL_FAILED;
+            }
+
+            if(int ret = setLabelForKaimingInterpreter(path.c_str()); ret != 0) {
+                kmlogger.error("Failed to 'setLabelForKaimingInterpreter': %d", ret);
+                return KM_ERROR_SETLABEL_FAILED;
+            }
+        }
+        else
+        {
+            auto setLabelForKaiming = reinterpret_cast<SetLabelFunc>(dlsym(ksafLabelHandle.handle, "setLabelForKaiming"));
+            if (const char *err = dlerror())
+            {
+                kmlogger.error("Cannot load symbol 'setLabelForKaiming': %s", err);
+                return KM_ERROR_SETLABEL_FAILED;
+            }
+
+            if (int ret = setLabelForKaiming(c_files.data(), appName.c_str()); ret != 0)
+            {
+                kmlogger.error("Failed to 'setLabelForKaiming' (code: %d)", ret);
+                return KM_ERROR_SETLABEL_FAILED;
+            }
+        }
+
+        kmlogger.info("set label successfully");
+
+        auto exectl_xattr_multi_set = reinterpret_cast<XattrSetFunc>(dlsym(exectlHandle.handle, "exectl_xattr_multi_set"));
+        if (const char *err = dlerror())
+        {
+            kmlogger.error("Cannot load symbol 'exectl_xattr_multi_set': %s", err);
+            return KM_ERROR_SETLABEL_FAILED;
+        }
+
+        int ret = exectl_xattr_multi_set(c_paths.data(), c_paths.size());
+        if (ret < 0)
+        {
+            kmlogger.error("Failed to set xattr (code: %d)", ret);
+            return KM_ERROR_SETLABEL_FAILED;
+        }
+
+        kmlogger.info("set exectl xattr successfully (code: %d)", ret);
+
+    }
+    catch (...)
+    {
+        kmlogger.error("setKsafLabelAndExectl crashed unexpectedly");
+        return KM_ERROR_SETLABEL_FAILED;;
+    }
+
+    kmlogger.info("setKsafLabelAndExectl completed successfully");
+    return KM_ERROR_NO;
 }

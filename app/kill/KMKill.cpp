@@ -68,13 +68,15 @@ void KMKill::Options::postParseHook()
  */
 void KMKill::Options::addOptions()
 {
-   setDescription(_("\nUsage:\n \tkaiming kill [option…] containerid/pid/appid - Stop the running container application\n"));
+    setDescription(_("\nUsage:\n \tkaiming kill [option…] ref - Stop the running container application\n"));
    
     //帮助选项
     addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("Display Help Options"));
 
     //位置选项
-    addPositionOption("ref", KMOption::value<std::string>(&args), 1,_("ref support:\ncontainerId containerId \npid processID \nid applicationID"));
+    std::stringstream ss;
+    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << _("containerId containerId")<< "\n" << std::setw(34) << " " << _("pid processID")<<"\n" << std::setw(34) << " " << _("id applicationID");
+    addPositionOption("ref", KMOption::value<std::string>(&args), 1, ss.str());
 }
 
 

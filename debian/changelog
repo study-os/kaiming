@@ -1,3 +1,14 @@
+kaiming (0.90.1-ok0.2k0.31) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明:
+    添加KSAF和执行控制标记；卸载runtime/base时，打印将要被卸载的软件包;build-init安装base\runtime成功后数组越界问题
+  * 其他改动影响域: kaiming install、uninstall
+
+ -- caoxiansheng <caoxiansheng@kylinos.cn>  Thu, 10 Apr 2025 16:13:57 +0800
+
 kaiming (0.90.1-ok0.2k0.30) v11-2503; urgency=medium
 
   * BUG: 无
