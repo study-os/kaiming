@@ -82,7 +82,7 @@ bool KMCurl::curlApiDownload(string url, string outputFile)
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, NULL);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 1L); // 设置超时时间为1秒
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L); // 设置超时时间为10秒
 
     // 执行请求
     CURLcode res = curl_easy_perform(curl);
@@ -140,7 +140,7 @@ bool KMCurl::curlApiDownloadBinaryGZFile(const string &url, const string &output
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &receivedData);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 1L); // 设置超时时间为1秒
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L); // 设置超时时间为10秒
 
     CURLcode res = curl_easy_perform(curl);
 
@@ -176,7 +176,7 @@ bool KMCurl::checkURL(const std::string &url, int timeout)
     {
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         // 设置超时时间为2秒
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, timeout);
         // 设置请求不输出
         curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
         // 执行请求

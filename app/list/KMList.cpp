@@ -76,14 +76,13 @@ void KMList::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming list [options…]  - display installed applications or runtime\n"));
     //CHANGE帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display Help Options"));
-    
-    //应用选项
-    addOption("arch","", KMOption::value<std::string>(&m_arch), _("specify architecture"));
-    addOption("kind","", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
-    addOption("module","", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
-}
+    addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display Help Options"));
 
+    //应用选项
+    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
+    addOption("kind", "", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
+    addOption("module", "", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
+}
 
 class KMList::Private
 {
@@ -182,11 +181,11 @@ int KMList::start(const vector<string> &vecName)
         auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
         if (fs::exists(layersPath))
         {
-            findInfoJsonFiles(layersPath,"info.json", layersPath);
+            findInfoJsonFiles(layersPath, "info.json", layersPath);
         }
         if (fs::exists(develPath))
         {
-            findInfoJsonFiles(develPath,"info.json", develPath);
+            findInfoJsonFiles(develPath, "info.json", develPath);
         }
         d->m_formatter->printFooter();
     }
@@ -211,7 +210,7 @@ void KMList::init()
  */
 std::string KMList::formatFileSize(double size) const
 {
-    vector<string> units = { "B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" };
+    vector<string> units = {"B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"};
     int index = 0;
 
     while (size >= 1024.0 && index < units.size())
@@ -225,11 +224,11 @@ std::string KMList::formatFileSize(double size) const
     return oss.str();
 }
 
-void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targetFilename, const std::string &destDir) 
-{ 
+void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir)
+{
     KMInfoJson infoJson;
     for (const auto &dirEntry : fs::directory_iterator(dirPath))
-    {   
+    {
         KMEntry localInfo;
         KMLocalInfoList localList;
 
@@ -238,21 +237,21 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
             continue;
         }
 
-        if (fs::is_directory(dirEntry)) 
-        {  
+        if (fs::is_directory(dirEntry))
+        {
             // 递归处理子目录
             std::string subSrcDir = dirEntry.path().string();
             std::string subDestDir = destDir + "/" + dirEntry.path().filename().string();
             fs::create_directory(subDestDir);
-            
+
             // 过滤 "entires", "files" 目录，避免过深遍历或遍历到 bluetooth 这种 700权限目录导致读取权限有问题
             if (subSrcDir.find("/entries") != std::string::npos || subSrcDir.find("/files") != std::string::npos)
             {
                 continue;
             }
 
-            // 如果是目录，则递归调用  
-            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir);  
+            // 如果是目录，则递归调用
+            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir);
         }
         else if (dirEntry.is_regular_file() && dirEntry.path().filename() == targetFilename)
         {
@@ -269,23 +268,23 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
             localInfo.size = formatFileSize(infoJson.size);
             localInfo.name = infoJson.name;
             localInfo.description = infoJson.description;
-            localInfo.base = infoJson.base; 
+            localInfo.base = infoJson.base;
             localInfo.runtime = infoJson.runtime;
 
             std::ostringstream oss;
-            for (size_t i = 0; i < infoJson.archs.size(); ++i) 
+            for (size_t i = 0; i < infoJson.archs.size(); ++i)
             {
                 oss << infoJson.archs[i];
-                if (i != infoJson.archs.size() - 1) 
+                if (i != infoJson.archs.size() - 1)
                 {
-                    oss << ", ";  // 分隔符
+                    oss << ", "; // 分隔符
                 }
             }
             localInfo.arch = oss.str();
             localList.kind = infoJson.kind;
             localList.archs = infoJson.archs;
             localList.module = infoJson.module;
-            
+
             // 获取当前语言环境，输出对应语言环境下的name和description
             std::string localeName = KMUtil::getCurrentLocale();
             localInfo.name = !infoJson.names["name[" + localeName + "]"].empty() ? infoJson.names["name[" + localeName + "]"] : infoJson.name;
@@ -294,12 +293,12 @@ void KMList::findInfoJsonFiles(const fs::path& dirPath, const std::string& targe
             KMStringUtils::removeTrailingNewline(localInfo.description);
 
             // 使用--kind --arch参数时过滤，只输出匹配的应用
-            if(d->m_options->m_arch.empty())
+            if (d->m_options->m_arch.empty())
             {
                 d->m_options->m_arch = KMUtil::kmGetArch();
             }
             bool matchArch = std::find(localList.archs.begin(), localList.archs.end(), d->m_options->m_arch) != localList.archs.end();
-            if(matchArch)
+            if (matchArch)
             {
                 localInfo.arch = d->m_options->m_arch;
             }

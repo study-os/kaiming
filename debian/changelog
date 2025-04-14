@@ -1,3 +1,13 @@
+kaiming (0.90.1-ok0.2k0.32) v11-2503; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 修改下载源时curl设置的链接超时
+  * 其他改动影响域: kaiming install/search 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 17:38:23 +0800
+
 kaiming (0.90.1-ok0.2k0.31) v11-2503; urgency=medium
 
   * BUG: 无

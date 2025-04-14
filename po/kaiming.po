@@ -471,7 +471,7 @@ msgid "specify the module, such as binary, devel"
 msgstr "指定模块，如 binary, devel"
 
 msgid "The apps, which depends on those packages, will be uninstalled, do you want to continue (Y or N)?"
-msgstr "依赖于这些包的软件将会被卸载，您希望继续吗？(Y或N):"
+msgstr "以上软件包将会被卸载，您希望继续吗？(Y或N):"
 
 msgid "Enter number to delete (separated by spaces) or 'y' to delete all, enter 'n' to cancel: "
 msgstr "输入需卸载的序号（使用空格隔开）或者输 入y全部删除，输入n取消："

@@ -9,7 +9,6 @@
 #ifndef KMLIST_H
 #define KMLIST_H
 
-
 #include <dbus/dbus.h>
 #include <sys/stat.h> // 包含 chmod 函数的头文件
 
@@ -35,18 +34,18 @@
 
 typedef struct _KMLocalInfoList
 {
-    std::string id;          // 包id, 如 org.kde.kclock
-    std::string name;        // 包实际名称, 如 闹钟
-    std::string version;     // 包版本
-    std::vector<std::string> archs;        // 包架构
-    std::string kind;        // 包类型
-    std::string module;      // 包所在模块: app, runtime
-    std::string channel;     // 包所在厂商,保留
-    std::string description; // 包描述
-    double size;        // 安装大小
-    double packageSize; // 包大小
-    std::string branch;      // 分支名
-    list<string> files; // 安装的文件列表,类似于 dpkg -L
+    std::string id;                 // 包id, 如 org.kde.kclock
+    std::string name;               // 包实际名称, 如 闹钟
+    std::string version;            // 包版本
+    std::vector<std::string> archs; // 包架构
+    std::string kind;               // 包类型
+    std::string module;             // 包所在模块: app, runtime
+    std::string channel;            // 包所在厂商,保留
+    std::string description;        // 包描述
+    double size;                    // 安装大小
+    double packageSize;             // 包大小
+    std::string branch;             // 分支名
+    list<string> files;             // 安装的文件列表,类似于 dpkg -L
 } KMLocalInfoList;
 
 /**
@@ -66,7 +65,7 @@ public:
 
 private:
     std::string formatFileSize(double size) const;
-    void findInfoJsonFiles(const fs::path& dirPath, const std::string& targetFilename, const std::string &destDir);
+    void findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir);
 
 private:
     class Options;
