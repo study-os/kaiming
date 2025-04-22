@@ -19,13 +19,15 @@ class KMHostAppDeploy::Private
 public:
     fs::path m_versionDataPath;
     std::string m_downloadRefId;
+    fs::path m_infoPath;
     std::set<std::string> m_SynchronizedFiles;
     std::vector<std::string> m_vecService;
 };
 
-KMHostAppDeploy::KMHostAppDeploy()
+KMHostAppDeploy::KMHostAppDeploy(const std::string& infoPath)
     : d(std::make_unique<Private>())
 {
+    d->m_infoPath = infoPath;
 }
 
 KMHostAppDeploy::~KMHostAppDeploy()
@@ -156,7 +158,7 @@ void KMHostAppDeploy::handleSchemaCompilation()
     }
 
     std::ostringstream schemaCommand;
-    schemaCommand << "glib-compile-schemas /opt/system/resource/glib-2.0/schemas/";
+    schemaCommand << "glib-compile-schemas /opt/system/resource/glib-2.0/schemas/ >/dev/null 2>&1";
     system(schemaCommand.str().c_str());
 }
 
@@ -188,7 +190,7 @@ void KMHostAppDeploy::startServices()
 
 void KMHostAppDeploy::writeSynchronizedFileList()
 {
-    fs::path synchronizedPath = d->m_versionDataPath / (d->m_downloadRefId + ".list");
+    fs::path synchronizedPath = d->m_infoPath / (d->m_downloadRefId + ".hostlist");
     std::ofstream listFile(synchronizedPath, std::ios::out | std::ios::trunc);
     if (!listFile)
     {
@@ -204,10 +206,9 @@ void KMHostAppDeploy::writeSynchronizedFileList()
 
 void KMHostAppDeploy::uninstall()
 {
-    fs::path synchronizedPath = d->m_versionDataPath / (d->m_downloadRefId + ".list");
-
+    fs::path synchronizedPath = d->m_infoPath / (d->m_downloadRefId + ".hostlist");
     // 读取已安装文件列表
-    std::set<std::string> installedFiles = readSynchronizedFileList();
+    std::set<std::string> installedFiles = readSynchronizedFileList(synchronizedPath);
 
     if (installedFiles.empty())
     {
@@ -245,7 +246,6 @@ void KMHostAppDeploy::uninstall()
 
     removeEmptyDirs(installedFiles);
 
-    // 删除 synchronizedPath 文件
     try
     {
         if (fs::exists(synchronizedPath))
@@ -274,15 +274,14 @@ void KMHostAppDeploy::removeEmptyDirs(const std::set<std::string> &files)
     }
 }
 
-std::set<std::string> KMHostAppDeploy::readSynchronizedFileList()
+std::set<std::string> KMHostAppDeploy::readSynchronizedFileList(const fs::path &listPath)
 {
-    fs::path synchronizedPath = d->m_versionDataPath / (d->m_downloadRefId + ".list");
     std::set<std::string> fileSet;
 
-    std::ifstream listFile(synchronizedPath);
+    std::ifstream listFile(listPath);
     if (!listFile)
     {
-        KMInfo("Failed to open synchronized file list: " + synchronizedPath.string());
+        KMInfo("Failed to open synchronized file list: " + listPath.string());
         return fileSet;
     }
 

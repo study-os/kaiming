@@ -2,7 +2,7 @@
  * @Author: caoxiansheng caoxiansheng@kylinos.cn
  * @Date: 2025-03-28 09:34:36
  * @LastEditors: caoxiansheng caoxiansheng@kylinos.cn
- * @LastEditTime: 2025-04-11 10:22:41
+ * @LastEditTime: 2025-04-15 15:54:22
  * @FilePath: /kaiming/app/which/KMWhich.cpp
  * @Description: 
  * 
@@ -67,6 +67,7 @@ void KMWhich::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming which - Search for which package the specified file belongs to\n"));
     addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display help information"));
+    addPositionOption("PATH", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the files path"));
 }
 
 class KMWhich::Private
@@ -114,7 +115,7 @@ void KMWhich::searchPackageByFile(const std::string &infoDir, const std::string 
     {
         for (const auto &entry : fs::directory_iterator(infoDir))
         {
-            if (entry.path().extension() == ".list")
+            if (entry.path().extension() == ".list" || entry.path().extension() == ".hostlist")
             {
                 if (fileExistsInListFile(entry.path(), filePath))
                 {

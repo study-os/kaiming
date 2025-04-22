@@ -62,10 +62,11 @@ public:
     int dispose(int argc, char **argv) override;
     void init();
     int start(const std::vector<string> &vec_name);
+    const map<std::string, std::string>& getLocalAppIds(const bool &isPrint);
 
 private:
     std::string formatFileSize(double size) const;
-    void findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir);
+    void findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir, const bool &isPrint);
 
 private:
     class Options;

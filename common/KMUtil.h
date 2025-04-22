@@ -388,6 +388,27 @@ public:
     static void replaceInt(std::optional<int64_t> &param, const int64_t &from, const int64_t &to);
     static void replaceInt(std::optional<uint64_t> &param, const int64_t &from, const int64_t &to);
     static void replaceInt(std::optional<std::vector<int64_t>> &param, const int64_t &from, const int64_t &to);
+    
+    /**
+     * @brief: 安全转义路径,避免特殊字符（如 (、)、空格）被 shell 错误解析
+     * @return 返回转义后的路径
+     */
+    template <typename T>
+    static std::string escapePath(const T& path) {
+        std::string str;
+
+        if constexpr (std::is_convertible_v<T, std::filesystem::path>) {
+            str = std::filesystem::path(path).string();
+        } else {
+            str = path;
+        }
+
+        if (!str.empty() && str.back() != '/') {
+            str += '/';
+        }
+
+        return "\"" + str + "\"";
+    }
 
 };
 

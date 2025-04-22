@@ -99,6 +99,11 @@ fi
 if [ -e /opt/kaiming-tools/bin/kaiming_crun.sh ]; then
 	mv -v /opt/kaiming-tools/bin/kaiming_crun.sh /opt/kaiming-tools/bin/crun
 	chmod +x /opt/kaiming-tools/bin/crun
+fi  
+
+if [ -e /opt/kaiming-tools/bin/check_overlay_index.sh ]; then
+    chmod +x /opt/kaiming-tools/bin/check_overlay_index.sh 
+    /opt/kaiming-tools/bin/check_overlay_index.sh 
 fi
 
 ARCH=$(uname -m)

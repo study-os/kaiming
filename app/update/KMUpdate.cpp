@@ -13,6 +13,7 @@
 #include <grp.h>
 #include <pwd.h>
 
+#include "app/list/KMList.h"
 #include "common/KMPackageManager.h"
 #include "common/KMError.h"
 #include "common/KMLogger.h"
@@ -49,6 +50,7 @@ public:
     bool m_help;
     bool m_assumeYes;
     string m_arch;
+    bool m_upgradable;
     vector<string> m_vecRefs;
 };
 
@@ -78,6 +80,7 @@ void KMUpdate::Options::addOptions()
     //帮助选项
     addOption("help","h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display Help Options"));
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
+    addOption("upgradable", "", KMOption::value<bool>(&m_upgradable)->defaultValue(false), _("List all upgradable applications"));
 
     //应用选项
     addOption("arch","",KMOption::value<std::string>(&m_arch),_("specify architecture"));
@@ -162,11 +165,28 @@ int KMUpdate::dispose(int argc, char **argv)
  */
 int KMUpdate::start(const vector<string> &vecName)
 {
-    PackageManagerOptions pmOptions;
-    pmOptions.assumeYes = d->m_options->m_assumeYes;
-    pmOptions.arch = d->m_options->m_arch;
+    int ret = 0;
+    if(vecName.empty())
+    {
+        KMList listIds;
+        std::map<std::string, std::string> localAppsInfo = listIds.getLocalAppIds(false);
 
-    int ret = d->m_packageManager->processTask(TASK_TYPE_UPDATE, vecName, pmOptions);
+
+        PackageManagerOptions pmOptions;
+        pmOptions.assumeYes = d->m_options->m_assumeYes;
+        pmOptions.arch = d->m_options->m_arch;
+        pmOptions.upgradable = d->m_options->m_upgradable;
+        // pmOptions.isUpdate =true;
+        ret = d->m_packageManager->getUpgradableList(localAppsInfo, pmOptions);
+    }
+    else
+    {
+        PackageManagerOptions pmOptions;
+        pmOptions.assumeYes = d->m_options->m_assumeYes;
+        pmOptions.arch = d->m_options->m_arch;
+
+        ret = d->m_packageManager->processTask(TASK_TYPE_UPDATE, vecName, pmOptions);
+    }
 
     return ret;
 }

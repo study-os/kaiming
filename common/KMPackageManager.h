@@ -59,7 +59,8 @@ enum TaskType
     TASK_TYPE_UNINSTALL = (1 << 0), // 卸载
     TASK_TYPE_UPDATE = (1 << 1),    // 更新
     TASK_TYPE_REPAIR = (1 << 2),    // 修复
-    TASK_TYPE_SEARCH = (1 << 3)     //查询
+    TASK_TYPE_SEARCH = (1 << 3),     //查询
+    TASK_TYPE_UPGRADE = (1 << 4)    // 更新所有
 };
 
 /**
@@ -78,6 +79,9 @@ typedef struct PackageManagerOptions
     bool deletedataYes = false;             // 默认不删除应用数据
     bool force = false;                     // 默认不强制安装已经安装的应用
     bool skipSignatureVerification = false; // 默认不跳过签名验证
+    bool upgradable = false;                // 默认不列出可更新软件包
+    bool isUpgrade = false;
+    bool isUpdate = false;
 } PackageManagerOptions;
 
 /**
@@ -209,16 +213,17 @@ public:
 
     /**
      * @brief: 打印待卸载的依赖软件
-     * @return {*}
+     * @return true存在依赖于该软件包的软件, false不存在依赖于该软件包的软件
      */
-    void printUninstallDependsOnList();
+    bool printUninstallDependsOnList(const vector<std::string> UninstallVector);
 
     /**
      * @brief 卸载depend软件包
      * 
      * @param uninstallRef 待卸载软件包的depend
+     * @param UninstallVector 卸载队列
      */
-    bool removeDepend(const KMRef uninstallRef);
+    bool removeDepend(const string name, const KMRef uninstallRef, vector<std::string> &UninstallVector);
 
     /**
      * @brief 打印是否选择卸载
@@ -307,6 +312,15 @@ public:
      * @return int 执行返回
      */
     int update(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+
+    /**
+     * @brief 获取需要更新的软件包
+     * 
+     * @param vectorIds 解析的 ref 列表
+     * @param pmOptions 用户输入的参数
+     * @return int 执行返回
+     */
+    int getUpgradableList(const std::map<std::string, std::string>& localAppsInfo, PackageManagerOptions pmOptions);
 
     /**
      * @brief 搜索远程所有软件包
@@ -517,6 +531,12 @@ public:
     static std::string calculateDownloadTime(const std::string &speed, guint64 sizeBytes);
 
     /**
+     * @brief 清空旧的进度条
+     * 
+     */
+    static void clearOldProgress();
+
+    /**
      * @brief 部署数据
      * 
      * @param ostreeManager ostree 操作句柄
@@ -701,6 +721,20 @@ public:
     bool isKylinFileSignToolPresent();
 
     /**
+     * @brief 获取安全模式
+     * 
+     * @return int 安全模式：1:关闭, 2:警告, 3:阻止, -1:失败
+     */
+    int getSafeMode();
+
+    /**
+     * @brief 根据安全模式获取验签失败后的处理方式
+     * 
+     * @return int 执行结果
+     */
+    int resolveFailedVerification(int safeStatus, fs::path idPath, std::string packageName);
+    
+    /**
      * @brief: 设置Ksaf标记和执行控制
      * @return KM_ERROR_NO：设置成功 KM_ERROR_SETLABEL_FAILED： 设置失败
      */
@@ -724,6 +758,7 @@ private:
 private:
     class Private;
     std::shared_ptr<Private> d;
+    std::vector<std::string> m_upgragableRefs;
     std::unordered_map<std::string, KMInfoJson> m_infoMap;
 };
 

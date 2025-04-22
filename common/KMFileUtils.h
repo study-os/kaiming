@@ -227,8 +227,16 @@ public:
      * @brief : 获取目录所有文件md5校验和（包含子孙目录）
      * @param : [in] dir，目录路径
      * @return: 目录所有文件md5校验和
+     * @note  : 此方法废弃，替换为KMDirMd5sum::md5sum
      */ 
     static std::string getDirMd5sum(const std::string &dir);
+    
+    /**
+     * @brief : 判断是否废弃的md5计算方式的结果
+     * @param : md5sumFile，md5校验和文件
+     * @return: true-废弃的；false-未废弃的
+     */ 
+    static bool isObsolete(const std::string& md5sumFile);
 
     /**
      * @brief : 获取文件sha256校验和

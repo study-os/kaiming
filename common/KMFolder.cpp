@@ -239,35 +239,38 @@ bool KMFolder::findIdPaths(const fs::path& rootDir, const std::string& id, std::
     
 }
 
-bool KMFolder::findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth)
+bool KMFolder::findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths)
 {
-    if (depth > 0)
+    try 
     {
-        return false; // Limit recursion to the 3rd level
-    }
-
-    try {
-        for (const auto &entry : fs::directory_iterator(rootDir))
+        for (const auto& entry : fs::directory_iterator(rootDir))
         {
-            if (entry.is_directory())
+            // 跳过不存在的或不是目录的项
+            if (!fs::exists(entry) || !fs::is_directory(entry))
             {
-                if (depth == 0 && entry.path().filename() == id)
-                {
-                    idPaths.push_back(entry.path());
-                }
-                else
-                {
-                    findIdPaths(entry.path(), id, idPaths, depth + 1);
-                }
+                continue;
+            }
+
+            // 跳过名为 systemd-private 开头的目录
+            std::string dirName = entry.path().filename().string();
+            if (dirName.find("systemd-private") == 0)
+            {
+                continue;
+            }
+
+            // 匹配 id
+            if (dirName == id)
+            {
+                idPaths.push_back(entry.path());
             }
         }
     }
-    catch (const fs::filesystem_error &e)
+    catch (const fs::filesystem_error& e)
     {
         std::cerr << "Filesystem error: " << e.what() << std::endl;
+        return false;
     }
     return true;
-    
 }
 
 bool KMFolder::findDeployFiles(const fs::path &idPath, std::vector<fs::path> &deployFiles, int depth)

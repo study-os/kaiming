@@ -16,7 +16,7 @@ _kaiming() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 	case $COMP_CWORD in 
 	1)
-    opts="install repair uninstall update list info enter export run ps kill search which build build-init build-finish build-export --help --version -h -v "
+    opts="install repair uninstall update upgrade list info enter export run ps kill search which build build-init build-finish build-export --help --version -h -v "
     ;;	
 	2)
 		if [[ ${COMP_WORDS[1]} == "run" ]];then
@@ -144,9 +144,16 @@ _kaiming() {
   fi
   if [[ ${COMP_WORDS[1]} == "update" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v --upgradable"
       else
-        opts="--help --verbose --assumeyes --arch= -h -y -v"
+        opts="--help --verbose --assumeyes --arch= -h -y -v --upgradable"
+      fi
+  fi
+  if [[ ${COMP_WORDS[1]} == "upgrade" ]];then
+      if [[ -f /opt/kaiming/packages ]]; then
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --assumeyes -h -y"
+      else
+        opts="--help --assumeyes -h -y"
       fi
   fi
   if [[ ${COMP_WORDS[1]} == "search" ]];then

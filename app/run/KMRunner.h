@@ -82,12 +82,6 @@ private:
     bool permissionControl();
 
     /**
-     * @brief 生成ld.so.cache
-     * @return true 成功 false 失败
-     */
-    bool genLdsocache();
-
-    /**
      * @brief 设置process
      * @return true 成功 false 失败
      */
@@ -260,12 +254,6 @@ private:
     std::string pathFromAddress(const std::string &address) const;
 
     /**
-     * @brief 生成ldso配置文件
-     * @return true 成功 false 失败
-     */
-    bool genLdconfig();
-
-    /**
      * @brief 检查当前系统是否支持 `userxattr` 文件系统特性
      * @return bool 如果支持 `userxattr` 特性则返回 `true`，否则返回 `false`。
      */
@@ -281,16 +269,17 @@ private:
      * @brief 挂载指定目
      */
     void mountDir(const std::string &hostDir, const std::string &containDir, const std::string &type, std::vector<std::string> options);
-    
-    /**
-     * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
-     */
-    bool isOverlayFsIndexOff();
 
     /**
      * @brief 判断是否有蓝牙权限
      */
     bool bluetoothRestricted();
+
+    /**
+     * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
+     */
+    bool isOverlayFsIndexOff();
+
 private:
     class Private;
     std::shared_ptr<Private> d_ptr;

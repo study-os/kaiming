@@ -257,8 +257,14 @@ void KMBuild::init(int argc, char **argv)
 
     // 获取build上层目录
     d->m_appIdDir = KMStorageDir::getDataDir(d->m_id);
+    const char *home = std::getenv("HOME");
+    std::string homeDir;
+    if (nullptr != home && *home != '0')
+    {
+        homeDir = home;
+    }
     std::string overlaydir;
-    if (d->m_infoJson->annotations.sysapp)
+    if (d->m_infoJson->annotations.sysapp || !KMStringUtils::startsWith(d->m_kmOptions->m_directory, homeDir))
     {
         // workdir和upperdir需要在同一文件系统中
         fs::path directory = d->m_kmOptions->m_directory;

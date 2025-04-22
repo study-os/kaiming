@@ -45,6 +45,7 @@ aux_source_directory(app SRC_APP)
 aux_source_directory(app/builder SRC_APP_BUILDER)
 aux_source_directory(app/install SRC_APP_INSTALL)
 aux_source_directory(app/update SRC_APP_UPDATE)
+aux_source_directory(app/upgrade SRC_APP_UPGRADE)
 aux_source_directory(app/list SRC_APP_LIST)
 aux_source_directory(app/info SRC_APP_INFO)
 aux_source_directory(app/search SRC_APP_SEARCH)
@@ -64,6 +65,7 @@ add_library(kaiming-common
         ${SRC_APP_INSTALL}
         ${SRC_APP_ENTER}
         ${SRC_APP_UPDATE}
+        ${SRC_APP_UPGRADE}
         ${SRC_APP_LIST}
         ${SRC_APP_SEARCH}
         ${SRC_APP_INFO}
@@ -338,6 +340,11 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/doc/kaiming-custom.xml
 
 # 安装 kaiming 版本检查脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming_version.sh
+        DESTINATION /opt/kaiming-tools/bin
+)
+
+#  安装 overlayfs 检查脚本
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/check_overlay_index.sh
         DESTINATION /opt/kaiming-tools/bin
 )
 

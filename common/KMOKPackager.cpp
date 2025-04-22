@@ -19,6 +19,7 @@
 #include "KMStringUtils.h"
 #include "KMProcessUtils.h"
 #include "KMFileUtils.h"
+#include "KMDirMd5sum.h"
 
 class KMOKPackager::Private
 {
@@ -346,21 +347,9 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
             layer.m_info->size = KMFileUtils::getDirectorySize(fs::path(appDir));
             layer.m_info->saveFile(metadataFile);
 
-            // 如果没有files.md5则需要求md5校验和
-            std::string filesmd5 = KMStringUtils::buildFilename(appDir, "files.md5");
-            if (!fs::exists(filesmd5))
-            {
-                std::string filesDir = KMStringUtils::buildFilename(appDir, "files");
-                std::string checksum = KMFileUtils::getDirMd5sum(filesDir);
-                if (checksum.empty())
-                {
-                    throw KMException("Failed to md5sum : " + filesDir);
-                }
-                if (!KMFileUtils::syncWriteFile(filesmd5, checksum))
-                {
-                    throw KMException("Failed to write md5sum to file : " + filesmd5);
-                }
-            }
+            // 求md5校验和
+            KMDirMd5sum md5sum(appDir);
+            md5sum.md5sum("files");
         }
         else
         {
@@ -370,11 +359,6 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
                 throw KMException(ec.message());
             }
 
-            // copy all files currently
-            // if (!KMFileUtils::cpRfAll(layer.m_layerDir, appDir))
-            // {
-            //     throw KMException("Failed to copy " + layer.m_layerDir + " to " + appDir);
-            // }
             std::vector<std::string> args;
             args.push_back("-rlpt");
             args.push_back("--info=progress2");
@@ -391,21 +375,9 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
             KMInfo("\nSyncing, please wait a moment ...\n");
             KMProcessUtils::spawn("sync", {}, true);
 
-            // 如果没有files.md5则需要求md5校验和
-            std::string filesmd5 = KMStringUtils::buildFilename(appDir, "files.md5");
-            if (!fs::exists(filesmd5))
-            {
-                std::string filesDir = KMStringUtils::buildFilename(appDir, "files");
-                std::string checksum = KMFileUtils::getDirMd5sum(filesDir);
-                if (checksum.empty())
-                {
-                    throw KMException("Failed to md5sum : " + filesDir);
-                }
-                if (!KMFileUtils::syncWriteFile(filesmd5, checksum))
-                {
-                    throw KMException("Failed to write md5sum to file : " + filesmd5);
-                }
-            }
+            // 求md5校验和
+            KMDirMd5sum md5sum(appDir);
+            md5sum.md5sum("files");
 
             std::string metadataFile = KMStringUtils::buildFilename(appDir, "info.json");
             layer.m_info->size = KMFileUtils::getDirectorySize(fs::path(appDir));
@@ -414,6 +386,8 @@ void KMOKPackager::prepareBundle(const std::string &bundleDir)
 
         d->m_metadata.layers.push_back(*(layer.m_info));
     }
+
+    KMProcessUtils::spawn("sync", {}, true);
 
     KMTrace("KMOKPackager::prepareBundle invoke end");
 }

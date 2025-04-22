@@ -13,6 +13,7 @@
 #include <filesystem>
 
 #include "KMLogger.h"
+#include "KMUtil.h"
 
 namespace fs = std::filesystem;
 
@@ -161,7 +162,7 @@ std::string KMOKFile::setMountPoint(const std::string &mountPoint)
         // std::cout << "Mount point directory is not empty, need umount first: " << d->mountPoint << std::endl;
 
         // 若挂载点为空，则使用 mount 命令卸载挂载点
-        std::string mountCmd = "umount " + d->mountPoint;
+        std::string mountCmd = "umount " + KMUtil::escapePath(d->mountPoint);
 
         int ret = system(mountCmd.c_str());
         if (ret != 0)
@@ -237,7 +238,7 @@ bool KMOKFile::mountOK()
         offset = getSectionOffset(scn);
 
         // 拼接 erofsfuse 挂载命令。
-        std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + d->filePath + " " + d->mountPoint;
+        std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + KMUtil::escapePath(d->filePath) + " " + KMUtil::escapePath(d->mountPoint);
         // std::cout << "Mount command: " << erofsCmd << std::endl;
 
         // 执行 erofsfuse 挂载命令。
@@ -291,7 +292,7 @@ int KMOKFile::umountOK()
     }
 
     // 拼接 umount 挂载命令。
-    std::string umountCmd = "umount " + d->mountPoint;
+    std::string umountCmd = "umount " + KMUtil::escapePath(d->mountPoint);
     // std::cout << "Umount command: " << umountCmd << std::endl;
 
     // 执行 umount 挂载命令。

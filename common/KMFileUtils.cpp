@@ -299,33 +299,27 @@ uint64_t KMFileUtils::getDirectorySize(const fs::path& dir)
         return 0;
     }
 
-    if (fs::is_regular_file(dir))
+    std::string result;
+    if (KMProcessUtils::spawn("du", { "-sb", dir }, result))
     {
-        return fs::file_size(dir);
-    }
-    else if (fs::is_symlink(dir))
-    {
-        return 0;
-    }
-    else if (fs::is_directory(dir))
-    {
-        uint64_t totalSize = 0;
-        for (const auto& entry : fs::directory_iterator(dir)) 
+        if (KMStringUtils::contains(result, " "))
         {
-            if (fs::is_regular_file(entry.status())) {
-                totalSize += fs::file_size(entry.path());
-            }
-            else if (fs::is_symlink(entry.path()))
+            std::vector<std::string> sizes = KMStringUtils::splitString(result, " ");
+            if (sizes.size() > 0)
             {
-                // do nothing
-            }
-            else if (fs::is_directory(entry.path()))
-            {
-                totalSize += KMFileUtils::getDirectorySize(entry.path());
+                std::string totalSize = sizes.at(0);
+                return std::stoull(totalSize);
             }
         }
-
-        return totalSize;
+        else if (KMStringUtils::contains(result, "\t"))
+        {
+            std::vector<std::string> sizes = KMStringUtils::splitString(result, "\t");
+            if (sizes.size() > 0)
+            {
+                std::string totalSize = sizes.at(0);
+                return std::stoull(totalSize);
+            }
+        }
     }
  
     return 0;
@@ -562,6 +556,7 @@ std::string KMFileUtils::kmGenerateTempName(const std::string &tempName)
  * @brief : 获取目录所有文件md5校验和（包含子孙目录）
  * @param : [in] dir，目录路径
  * @return: 目录所有文件md5校验和
+ * @note  : 此方法废弃，替换为KMDirMd5sum::md5sum
  */ 
 std::string KMFileUtils::getDirMd5sum(const std::string &dir)
 {
@@ -583,6 +578,34 @@ std::string KMFileUtils::getDirMd5sum(const std::string &dir)
     }
 
     return result;
+}
+
+/**
+ * @brief : 判断是否废弃的md5计算方式的结果
+ * @param : md5sumFile，md5校验和文件
+ * @return: true-废弃的；false-未废弃的
+ */ 
+bool KMFileUtils::isObsolete(const std::string& md5sumFile)
+{
+    bool ret = false;
+
+    std::ifstream file(md5sumFile);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open file : " << md5sumFile << std::endl;
+        return true;
+    }
+
+    std::string line;
+    std::getline(file, line);
+    file.close();
+    
+    std::vector sections = KMStringUtils::splitString(line, " ");
+    if (sections.size() == 1)
+    {
+        return true;
+    }
+    
+    return ret;
 }
 
 /**

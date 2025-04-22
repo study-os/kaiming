@@ -15,6 +15,7 @@
 #include <sstream>
 #include <regex>
 #include <nlohmann/json.hpp>
+#include <dbus/dbus.h>
 
 
 
@@ -215,6 +216,34 @@ public:
      */
     void getPackagesFromSummary();
 
+
+    /**
+     * @brief 安转或卸载管控
+     * 
+     * @param interfaceName 接口名
+     * @param methordName 方法名
+     * @param package 包名
+     * 
+     * @return true 获取匹配到的最大的版本号成功
+     */
+   int getDbus(const char* interfaceName, const char* methordName ,const char* package);
+
+    /**
+     * @brief: 管控不可安装的包
+     * @return 可安装的包
+     */
+    std::string getNotInstallable();
+
+    /**
+     * @brief: summary未找到的包
+     * @return summary未找到的包
+     */
+    vector<std::string> getNotFind();
+
+    /**
+     * @brief:清空不可安装队列
+     */
+    bool clearNotInstallable();
 
 private:
     void from_json(const json& j, VersionInfo& version);

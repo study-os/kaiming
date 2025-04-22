@@ -174,8 +174,11 @@ int KMInfoCommand::start(const std::string &name)
 
     if (d->m_options->m_isListFiles)
     {
-        fs::path infoListFile = d->m_folder->getInfoPath() / (name + ".list");
+        const auto& infoPath = d->m_folder->getInfoPath();
+        const fs::path infoListFile = infoPath / (name + ".list");
+        const fs::path hostListFile = infoPath / (name + ".hostlist");
         fileInListFile(infoListFile);
+        fileInListFile(hostListFile);
         return KM_ERROR_NO;
     }
 
@@ -530,20 +533,20 @@ void KMInfoCommand::fileInListFile(const fs::path &listFilePath)
 {
     if (listFilePath.empty())
     {
-        KMError("Error: Provided file path is empty.");
+        KMDebug("Provided file path is empty.");
         return;
     }
 
     std::ifstream file(listFilePath);
-    if (!file)
+    if (!file.is_open())
     {
-        KMError("Error opening file:  " + listFilePath.string());
+        KMDebug("Error opening file:  " + listFilePath.string());
         return;
     }
 
     std::string line;
     while (std::getline(file, line))
     {
-        std::cout << line << "\n";
+        std::cout << line << '\n';
     }
 }

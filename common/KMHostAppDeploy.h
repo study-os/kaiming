@@ -24,7 +24,7 @@ namespace fs = std::filesystem;
 class KMHostAppDeploy
 {
 public:
-    explicit KMHostAppDeploy();
+    explicit KMHostAppDeploy(const std::string& infoPath);
     virtual ~KMHostAppDeploy();
 
 public:
@@ -75,7 +75,7 @@ private:
     /**
      * @brief 读取已安装文件列表
      */
-    std::set<std::string> readSynchronizedFileList();
+    std::set<std::string> readSynchronizedFileList(const fs::path& listPath);
 
     /**
      * @brief: 跳过特定文件

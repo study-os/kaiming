@@ -142,6 +142,7 @@ void KMApplication::init()
     KMSubCommandFactory::setSubCommandDescriptions({ { "", _(" Manage installed applications and runtimes") },
                                                      { "install", _("Install an application or runtime") },
                                                      { "update", _("Update an application or runtime") },
+                                                     { "upgrade", _("Update all applications or runtime") },
                                                      { "uninstall", _("Uninstall an application") },
                                                      { "repair", _("Repair an application or runtime") },
                                                      { "info", _("Show info for an app or runtime") },

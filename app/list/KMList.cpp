@@ -96,6 +96,7 @@ public:
 
     map<string, KMRef> m_localRefs;        // 本地安装的软件包列表
     list<KMLocalInfoList> m_localInfoList; // 所有显示的本地信息
+    std::map<std::string, std::string> m_localAppsInfo;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(list, KMList)
@@ -181,11 +182,11 @@ int KMList::start(const vector<string> &vecName)
         auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
         if (fs::exists(layersPath))
         {
-            findInfoJsonFiles(layersPath, "info.json", layersPath);
+            findInfoJsonFiles(layersPath, "info.json", layersPath, true);
         }
         if (fs::exists(develPath))
         {
-            findInfoJsonFiles(develPath, "info.json", develPath);
+            findInfoJsonFiles(develPath, "info.json", develPath, true);
         }
         d->m_formatter->printFooter();
     }
@@ -224,7 +225,7 @@ std::string KMList::formatFileSize(double size) const
     return oss.str();
 }
 
-void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir)
+void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir, const bool &isPrint)
 {
     KMInfoJson infoJson;
     for (const auto &dirEntry : fs::directory_iterator(dirPath))
@@ -251,7 +252,7 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             }
 
             // 如果是目录，则递归调用
-            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir);
+            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir, isPrint);
         }
         else if (dirEntry.is_regular_file() && dirEntry.path().filename() == targetFilename)
         {
@@ -270,6 +271,7 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             localInfo.description = infoJson.description;
             localInfo.base = infoJson.base;
             localInfo.runtime = infoJson.runtime;
+            d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
 
             std::ostringstream oss;
             for (size_t i = 0; i < infoJson.archs.size(); ++i)
@@ -304,11 +306,25 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             }
             bool matchKind = d->m_options->m_kind.empty() || localList.kind == d->m_options->m_kind;
             bool matchModule = d->m_options->m_module.empty() || localList.module == d->m_options->m_module;
-            if (matchArch && matchKind && matchModule)
+            if (matchArch && matchKind && matchModule && isPrint)
             {
                 d->m_formatter->printEntry(localInfo);
             }
             break;
         }
     }
+}
+const std::map<std::string, std::string>& KMList::getLocalAppIds(const bool &isPrint) 
+{   
+    auto layersPath = d->m_folder->getLayersPath();
+    auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
+    if (fs::exists(layersPath))
+    {
+        findInfoJsonFiles(layersPath, "info.json", layersPath, isPrint);
+    }
+    if (fs::exists(develPath))
+    {
+        findInfoJsonFiles(develPath, "info.json", develPath, isPrint);
+    }
+    return d->m_localAppsInfo;
 }

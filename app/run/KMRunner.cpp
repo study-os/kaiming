@@ -44,6 +44,8 @@ public:
     std::unique_ptr<KMRunnerOptions> options;
     Permissions perms;
     Annotations annotations;
+    int configFlag;
+    int indexFlag;
 };
 
 static const std::vector<int> defCap = {
@@ -225,12 +227,6 @@ bool KMRunner::start()
     if (!permissionControl())
     {
         KMError("permission control failed");
-        return false;
-    }
-
-    if (!genLdsocache())
-    {
-        KMError("mount ldsocache failed");
         return false;
     }
 
@@ -720,13 +716,14 @@ bool KMRunner::assembleProcEnv()
         newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + string(path);
     }
 
+    std::string defLibraryPath = "/usr/local/lib:/usr/lib:/usr/lib64:/usr/lib32:/lib:/lib64:/lib32";
     if (!valueOfldlibrarypath.empty())
     {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + ":" + valueOfldlibrarypath;
+        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + valueOfldlibrarypath + string(":") + defLibraryPath;
     }
     else
     {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/lib");
+        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + defLibraryPath;
     }
 
     for (const auto &[k, v] : newEnvs)
@@ -740,99 +737,6 @@ bool KMRunner::assembleProcEnv()
     }
 
     d_ptr->container->setProcessEnv(dedupEnvs);
-
-    return true;
-}
-
-/**
- * @brief 生成ldso缓存
- * @return true 成功 false 失败
- */
-bool KMRunner::genLdsocache()
-{
-    if (!genLdconfig())
-    {
-        KMDebug("generate ldconfig failed");
-    }
-
-    auto start = std::vector<Hook>{ Hook{ "/bin/bash", std::vector<std::string>{ "/bin/bash", "-c", "/sbin/ldconfig" } } };
-    d_ptr->container->setStartContainer(start);
-
-    return true;
-}
-
-/**
- * @brief 生成ldso配置文件
- * @return true 成功 false 失败
- */
-bool KMRunner::genLdconfig()
-{
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return false;
-    }
-
-    std::string config = std::string(home) + string("/.var/app/config");
-    if (!fs::exists(config))
-    {
-        std::error_code ec;
-        fs::create_directories(config, ec);
-        if (ec)
-        {
-            KMWarn("can not create dir: " + config);
-            return false;
-        }
-    }
-
-    std::string ldconfig = config + "/kaiming.conf";
-    if (!fs::exists(ldconfig))
-    {
-        std::ofstream ofs(ldconfig);
-        if (!ofs.is_open())
-        {
-            KMWarn("create kaiming.conf file failed ");
-            return false;
-        }
-
-        ofs << "/lib64" << endl;
-        ofs << "/usr/lib64" << endl;
-        ofs.close();
-
-        mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
-        chmod(ldconfig.c_str(), mode);
-    }
-
-    std::string confd = d_ptr->appDataPath + std::string("/upperdir/etc/ld.so.conf.d");
-    if (!fs::exists(confd))
-    {
-        std::error_code ec;
-        fs::create_directories(confd, ec);
-        if (ec)
-        {
-            KMWarn("can not create dir: " + confd);
-            return false;
-        }
-    }
-
-    std::string kmconf = confd + std::string("/kaiming.conf");
-    if (!fs::exists(kmconf))
-    {
-        std::ofstream confofs(kmconf);
-        if (!confofs.is_open())
-        {
-            KMWarn("create upper xdg-open file failed ");
-            return false;
-        }
-        confofs.close();
-    }
-
-    std::string type = "bind";
-    std::string src = ldconfig;
-    std::string dst = "/etc/ld.so.conf.d/kaiming.conf";
-    std::vector<std::string> options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 
     return true;
 }
@@ -1113,31 +1017,38 @@ bool KMRunner::mountShare()
  */
 bool KMRunner::isOverlayFsIndexOff()
 {
-    struct utsname unameInfo;
-    if (uname(&unameInfo) != 0)
+    if (!d_ptr->configFlag)
     {
-        KMError("Failed to get uname information");
-        return false;
-    }
+        d_ptr->configFlag = 1;
+        std::string configFilePath = "/opt/kaiming-tools/config/overlay_index.config";
+        std::ifstream configFile(configFilePath);
+        std::string line;
 
-    std::string configFilePath = "/boot/config-" + std::string(unameInfo.release);
-    std::ifstream configFile(configFilePath);
-    std::string line;
-
-    if (!configFile.is_open())
-    {
-        KMError("Failed to open config file: " + configFilePath);
-        return false;
-    }
-
-    while (std::getline(configFile, line))
-    {
-        if (line.find("CONFIG_OVERLAY_FS_INDEX=y") != std::string::npos)
+        if (configFile.is_open())
         {
-            return true;
+            while (std::getline(configFile, line))
+            {
+                if (line.find("CONFIG_OVERLAY_FS_INDEX=true") != std::string::npos)
+                {
+                    d_ptr->indexFlag = 1;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            KMError("Failed to open file: /opt/kaiming-tools/config/overlay_index.config");
         }
     }
-    return false;
+
+    if (d_ptr->indexFlag == 1)
+    {
+        return true;
+    }
+    else
+    {
+        return false;
+    }
 }
 
 /**
@@ -1190,8 +1101,8 @@ void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
     appendLowerDir(lowerDir, dependsDir);
     appendLowerDir(lowerDir, runtimeDir);
     appendLowerDir(lowerDir, baseDir);
-
     std::vector<std::string> options = { lowerDir, upperDir, workDir };
+
     if (isOverlayFsIndexOff())
     {
         options.emplace_back("index=off");

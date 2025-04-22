@@ -91,7 +91,7 @@ public:
     static bool ensurePath(const fs::path &path);
 
     static bool findIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth = 0);
-    static bool findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths, int depth = 0);
+    static bool findTmpIdPaths(const fs::path& rootDir, const std::string& id, std::vector<fs::path>& idPaths);
     static bool findDeployFiles(const fs::path &idPath, std::vector<fs::path> &deployFiles, int depth = 0);
     static std::vector<std::string> readDeployFiles(const fs::path &deployFilePath);
 

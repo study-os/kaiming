@@ -23,6 +23,9 @@ public:
     SummaryInfo m_summaryInfo;
     string completeRef;
     std::shared_ptr<KMFormatter> m_format;
+    bool m_isThereDbusService = true;
+    std::string m_notInstallable;
+    vector<std::string> m_notFind;
 };
 
 KMParseSummaryJson::Private::Private()
@@ -96,7 +99,7 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
     vector<string> versionVector; // 保存符合条件的版本号
     std::string version;
 
-    if (pmRef.ref.isSpecialVersion != true && !pmRef.ref.version.empty())
+    if (pmRef.ref.isSpecialVersion != true && !pmRef.ref.version.empty() && pmRef.ref.version[0] != '-')
     {
         KMVersion ver = KMVersion::parse(pmRef.ref.version, false);
         version = std::to_string(ver.getMajor());
@@ -109,7 +112,7 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
     for (const auto &[versionKey, versionData] : moduleData.versionInfo)
     {
         
-        if (!pmRef.ref.version.empty() && pmRef.ref.version[0] != '0')
+        if (!pmRef.ref.version.empty() && pmRef.ref.version[0] != '-')
         {
             if (pmRef.ref.version != versionKey)
             {
@@ -474,10 +477,10 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
                                 }
                                 if (versionVector.size() > 0)
                                 {
-                                    KMVersion maxVersion = KMVersion::parse(versionVector.at(0), false);
+                                    KMVersion maxVersion = KMVersion::parse(versionVector.at(0), true);
                                     for (const auto &version : versionVector)
                                     {
-                                        KMVersion ver = KMVersion::parse(version, false);
+                                        KMVersion ver = KMVersion::parse(version, true);
 
                                         if (maxVersion < ver)
                                         {
@@ -653,6 +656,23 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
     string sortSearchRef;
     bool isSearched = false;
 
+    if (d->m_isThereDbusService)
+    {
+        const char* dbusmethod = "GetPackageInstallStatus";
+        const char* idChar = pmRef.ref.id.c_str();
+        const char* dbusInterface = "com.kylin.kysdk.applicationsec.antiinstall";
+        int getDbusReturn = getDbus(dbusInterface, dbusmethod, idChar);
+        if (getDbusReturn == -1)
+        {
+            d->m_isThereDbusService = false;
+        }
+        if (getDbusReturn == 1)
+        {
+            d->m_notInstallable = pmRef.ref.id;
+            return false;
+        }
+    }
+
     for (const auto &[channelKey, channelData] : d->m_summaryInfo.channelInfo)
     {
         searchRef.clear();
@@ -724,6 +744,11 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
         }
     }
 
+    if (isSearched == false)
+    {
+        d->m_notFind.push_back(pmRef.ref.id);
+    }
+
     return isSearched;
 }
 
@@ -734,12 +759,12 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
     {
         string maxVersionStr;
-
         bool getMaxVersionStrFlag = false;
         getMaxVersionStrFlag = findMatchMaxVesion(pmRef, moduleKey, moduleData, maxVersionStr);
 
         if (!getMaxVersionStrFlag)
         {
+            d->m_notFind.push_back(pmRef.ref.id);
             return isSearched;
         }
 
@@ -780,7 +805,10 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
                 if (!currentFuzzyRefIsInstalled(pmBaseRef))
                 {
-                    fuzzyMatchCompletedRef(pmBaseRef, fuzzyMatchRefs);
+                    if (!fuzzyMatchCompletedRef(pmBaseRef, fuzzyMatchRefs))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -793,7 +821,10 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
                 if (!currentFuzzyRefIsInstalled(pmRuntimeRef))
                 {
-                    fuzzyMatchCompletedRef(pmRuntimeRef, fuzzyMatchRefs);
+                    if (!fuzzyMatchCompletedRef(pmRuntimeRef, fuzzyMatchRefs))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -819,19 +850,25 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                         pmDependRef.ref.channel = pmRef.ref.channel;
                         if (!currentFuzzyRefIsInstalled(pmDependRef))
                         {
-                            fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs);
+                            if (!fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs))
+                            {
+                                return false;
+                            }
                         }    
                     }
                     else
                     {
                         pmDependRef.ref.arch = pmRef.ref.arch;
                         pmDependRef.ref.id = tokens[0];
-                        pmDependRef.ref.version = "0.0.0";
+                        pmDependRef.ref.version = "-";
                         pmDependRef.ref.module = pmRef.ref.module;
                         pmDependRef.ref.channel = pmRef.ref.channel;
                         if (!currentFuzzyRefIsInstalled(pmDependRef))
                         {
-                            fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs);
+                            if (!fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs))
+                            {
+                                return false;
+                            }
                         } 
                     }
                 }
@@ -852,11 +889,21 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                         kmlogger.debug("ext: %s", ext.c_str());
                         KMPMRef pmExtensionRef = KMUtil::parseSummaryKMPMRef(ext);
                         pmExtensionRef.ref.kind = BASE_TYPE_EXTENSION;
-                        fuzzyMatchCompletedRef(pmExtensionRef, fuzzyMatchRefs);
+
+                        if (!fuzzyMatchCompletedRef(pmExtensionRef, fuzzyMatchRefs))
+                        {
+                            return false;
+                        }
+
                     }
                 }
             }
         }
+    }
+
+    if (isSearched == false)
+    {
+        d->m_notFind.push_back(pmRef.ref.id);
     }
 
     return isSearched;
@@ -879,7 +926,10 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
 
     if (!queryVector.empty())
     {
-        
+        if (pmRef.ref.version[0] == '-')
+        {
+            return isInstalled;
+        }
         currentVersion = KMVersion::parse(pmRef.ref.version, false);
 
         // 指定版本，则检查是否已安装
@@ -901,4 +951,111 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
         }
     }
     return isInstalled;
+}
+
+int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodName, const char* package)
+{
+    GError* error = NULL;
+    
+    // 1. 连接到系统总线
+    GDBusConnection* connection = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
+    if (!connection) {
+        kmlogger.error("D-Bus connection failed: %s", error->message);
+        g_clear_error(&error);
+        return -1;
+    }
+
+    // 2. 检查服务是否存在
+    GVariant* services = g_dbus_connection_call_sync(
+        connection,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListNames",
+        NULL,
+        G_VARIANT_TYPE("(as)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        NULL,
+        &error
+    );
+
+    if (error) {
+        kmlogger.error("Failed to list DBus services: %s", error->message);
+        g_clear_error(&error);
+        g_object_unref(connection);
+        return -1;
+    }
+
+    // 3. 检查目标服务是否在列表中
+    GVariantIter* iter;
+    g_variant_get(services, "(as)", &iter);
+    gboolean service_found = FALSE;
+    const char* service_name;
+    
+    while (g_variant_iter_next(iter, "s", &service_name)) {
+        if (g_strcmp0(service_name, "com.kylin.kysdk.applicationsec") == 0) {
+            service_found = TRUE;
+            break;
+        }
+    }
+    g_variant_iter_free(iter);
+    g_variant_unref(services);
+
+    if (!service_found) {
+        kmlogger.error("DBus service 'com.kylin.kysdk.applicationsec' not found");
+        g_object_unref(connection);
+        return -1;
+    }
+
+    // 4. 调用目标方法
+    GVariant* params = g_variant_new("(s)", package);
+    GVariant* result = g_dbus_connection_call_sync(
+        connection,
+        "com.kylin.kysdk.applicationsec",
+        "/com/kylin/kysdk/applicationsec",
+        interfaceName,
+        methodName,
+        params,
+        G_VARIANT_TYPE("(i)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        NULL,
+        &error
+    );
+
+    // 5. 处理调用结果
+    int ret = 1;  // 默认禁止安装
+    if (error) {
+        kmlogger.error("D-Bus call '%s.%s' failed: %s", interfaceName, methodName, error->message);
+        g_clear_error(&error);
+    } else if (!result) {
+        kmlogger.error("D-Bus call returned NULL");
+    } else {
+        gint32 response_value;
+        g_variant_get(result, "(i)", &response_value);
+        kmlogger.debug("D-Bus call returned: %d", response_value);
+        ret = response_value;
+        g_variant_unref(result);
+    }
+
+    g_object_unref(connection);
+    return ret;
+}
+
+std::string KMParseSummaryJson::getNotInstallable()
+{
+    return d->m_notInstallable;
+}
+
+vector<std::string> KMParseSummaryJson::getNotFind()
+{
+    return d->m_notFind;
+}
+
+bool KMParseSummaryJson::clearNotInstallable()
+{
+    d->m_notFind.clear();
+    d->m_notInstallable = "";
+    return true;
 }

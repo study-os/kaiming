@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <time.h>
+#include <filesystem>
 
 std::vector<std::string> KMLogger::m_logLevelNames = {
     "trace", "debug", "info", "warning", "error", "critical", "off"  
@@ -67,7 +68,17 @@ static std::string getLogPath()
         return std::string("/tmp/kaiming.log");
     }
 
-    return std::string(homeDir).append("/.log/kaiming.log");
+    const std::string logDir = std::string(homeDir).append("/.log");
+    if (!std::filesystem::exists(logDir)) 
+    {
+        std::error_code ec;
+        if (!std::filesystem::create_directories(logDir, ec)) 
+        {
+            std::cerr << "创建目录失败: " << logDir << ", 错误: " << ec.message() << std::endl;
+            return std::string(homeDir).append("/kaiming.log");
+        }
+    }
+    return logDir + "/kaiming.log";
 }
 
 KMLogger::KMLogger(token)

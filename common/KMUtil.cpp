@@ -922,22 +922,22 @@ std::string KMUtil::getKernelArch()
 // 返回对应架构的库目录
 std::string KMUtil::getLibraryDir()
 {
-    std::string exe = searchExecutable("dpkg-architecture");
-    if (!exe.empty())
-    {
-        std::string result;
-        std::vector<std::string> args;
-        args.push_back("-q");
-        args.push_back("DEB_HOST_MULTIARCH");
-        if (KMProcessUtils::spawn(exe, args, result))
-        {
-            KMStringUtils::replace(result, "\n", "");
-            if (!result.empty())
-            {
-                return result;
-            }
-        }
-    }
+    // std::string exe = searchExecutable("dpkg-architecture");
+    // if (!exe.empty())
+    // {
+    //     std::string result;
+    //     std::vector<std::string> args;
+    //     args.push_back("-q");
+    //     args.push_back("DEB_HOST_MULTIARCH");
+    //     if (KMProcessUtils::spawn(exe, args, result))
+    //     {
+    //         KMStringUtils::replace(result, "\n", "");
+    //         if (!result.empty())
+    //         {
+    //             return result;
+    //         }
+    //     }
+    // }
 
 #if defined(__x86_64__)
     return "x86_64-linux-gnu";

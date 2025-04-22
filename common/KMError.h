@@ -77,7 +77,9 @@ typedef enum
     KM_ERROR_CONFIG_NOT_FOUND,               // No config file
     KM_ERROR_CONFIG_WRITE_FAILED,            // wrte config failed
     KM_ERROR_INVALID_PARAM,                  // Invalid param
-    KM_ERROR_SETLABEL_FAILED                 // Failed to set label
+    KM_ERROR_SETLABEL_FAILED,                 // Failed to set label
+    KM_ERROR_GET_SAFE_MODE_FAILED,  // Get safe mode failed
+    KM_ERROR_USER_ABORTED,  // User aborted installation
 } KMErrorCodeEnum;
 
 #endif // KMERROR_H
