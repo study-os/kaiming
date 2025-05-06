@@ -36,7 +36,7 @@ public:
      * @brief 获取启动参数
      * @return vector<string> 返回启动参数
      */
-    const std::vector<std::string>& getArgs() const;
+    const std::vector<std::string> &getArgs() const;
 
     /**
      * @brief 获取devel开发运行时
@@ -49,6 +49,12 @@ public:
      * @return bool true 启动, false 不启动
      */
     bool isFileWarding() const;
+
+    /**
+     * @brief 获取是否分离参数
+     * @return bool true 分离, false 不分离
+    */
+    bool isDetach() const;
 
 protected:
     /**
@@ -65,7 +71,6 @@ protected:
      * @brief 命令行参数添加描述选项
      */
     void addOptions();
-
 
 private:
     class Private;

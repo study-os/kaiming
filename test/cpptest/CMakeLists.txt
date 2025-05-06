@@ -27,6 +27,7 @@ aux_source_directory(../../app/builder OUTER_SRC_BUILDER)
 add_executable(kmtest
         main.cpp
         ${TEST_SRC_APP}
+        ${TEST_SRC_COMMON}
         ${TEST_SRC_OK}
         ${OUTER_SRC_BUILDER}
         ../../ok/engine/KMOABElf.cpp

@@ -25,7 +25,9 @@ public:
     ~KMBuildExport() override;
 
     int dispose(int argc, char **argv) override;
-
+    
+    //单元测试
+    int test(int argc, char **argv);
 private:
     void init(int argc, char **argv);
     int run();

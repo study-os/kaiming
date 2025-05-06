@@ -38,5 +38,6 @@ if command -v kaiming > /dev/null; then
 
     export XDG_DATA_DIRS
     XDG_DATA_DIRS="${kaiming_new_dirs:+${kaiming_new_dirs}:}${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    export PATH=$PATH:/opt/kaiming/bin
     #echo "$XDG_DATA_DIRS"
 fi

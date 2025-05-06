@@ -1349,7 +1349,7 @@ bool KMFileUtils::cpRfAll(const std::string &src,const std::string &dest)
 
 bool KMFileUtils::cpRfAllStar(const std::string &src,const std::string &dest)
 {
-    std::string cmd = "cp -rf ";
+    std::string cmd = "cp -rf --no-preserve=xattr ";
     cmd = cmd + src;
     cmd = cmd + " " + dest;
     if (std::system(cmd.c_str()))
@@ -1359,3 +1359,49 @@ bool KMFileUtils::cpRfAllStar(const std::string &src,const std::string &dest)
     return false;
 }
 
+std::vector<std::string> KMFileUtils::parseTxt(const std::string &path)
+{
+    std::vector<std::string> lines;
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        kmlogger.error( ("open " + path + "error" ).c_str());
+        return lines;
+    }
+    std::string line;
+    while(std::getline(file, line))
+    {
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+bool KMFileUtils::isV11()
+{
+    std::string V11_conf = "/etc/.kylin-osinfo";
+    if (fs::exists(V11_conf))
+    {
+        std::vector<std::string> lines = parseTxt(V11_conf);
+        if (lines.empty())
+        {
+            kmlogger.error( ("open " + V11_conf + "error" ).c_str());
+            return false;
+        }
+        for (auto &line : lines)
+        {
+            if (KMStringUtils::startsWith(line, "MajorVersion"))
+            {
+                if (KMStringUtils::contains(line, "V11"))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool KMFileUtils::isExecutableFile(const fs::path& path) {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & S_IXUSR);
+}

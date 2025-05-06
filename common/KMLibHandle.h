@@ -40,8 +40,8 @@ public:
         dlerror();
         auto sym = reinterpret_cast<T>(dlsym(handle, name));
         if (const char* err = dlerror()) {
-            throw std::runtime_error(std::string("Cannot load symbol '") + name + "': " + err);
             kmlogger.error("Cannot load symbol %s: %s", name, err);
+            throw std::runtime_error(std::string("Cannot load symbol '") + name + "': " + err);
         }
         return sym;
     }

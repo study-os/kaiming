@@ -123,8 +123,6 @@ int KMSearch::dispose(int argc, char **argv)
 {
     vector<string> vecSearch;
 
-    init();
-
     d->m_options->parseCommandLine(argc, argv);
 
     for (const auto &ref : d->m_options->m_vecRefs)
@@ -186,46 +184,41 @@ int KMSearch::start(const vector<string> &vectorIds)
     return ret;
 }
 
-string KMSearch::getRemoteInfo(const std::string &name, int &errorCode)
+int KMSearch::getRemoteInfo(const std::string &name, std::string &strRemoteInfoJson)
 {
-    int ret = KM_ERROR_NO;
     d->isRemoteApi = true;
     d->isSearchId = false;
 
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
     pmOptions.isPrint = false;
-    string completePath = d->m_packageManager->searchInfo(name, pmOptions);
+    std::string strCompletePath;
+    int errorCode = d->m_packageManager->searchInfo(name, pmOptions, strCompletePath);
 
-    if (!completePath.empty())
+    if (!strCompletePath.empty())
     {
         d->isSearchId = true;
     }
-    else
+
+    if ((d->m_options->m_remote == "kaiming-repo" || d->isRemoteApi) && !d->isSearchId)
     {
-        return KMDbusJson::errorRemoteJson();;
+        // 没有在summary.json中找到可匹配的id
+        strRemoteInfoJson = KMDbusJson::errorRemoteJson();
+        return KM_ERROR_REMOTE_NOT_FOUND;
     }
-
-    std::vector<string> vectorName;
-    vectorName.push_back(name);
-    ret = start(vectorName);
-
-    errorCode = ret;
-
-    string remoteInfoJson;
 
     if (errorCode != KM_ERROR_NO)
     {
-        remoteInfoJson = KMDbusJson::errorRemoteJson();
+        strRemoteInfoJson = KMDbusJson::errorRemoteJson();
     }
     else
     {
-        remoteInfoJson = KMDbusJson::parseRemotePathToJson(completePath);
+        strRemoteInfoJson = KMDbusJson::parseRemotePathToJson(strCompletePath);
     }
 
-    kmlogger.info("Info remoteInfoJson: %s", remoteInfoJson.c_str());
+    kmlogger.info("remoteInfoJson: %s", strRemoteInfoJson.c_str());
 
-    return remoteInfoJson;
+    return errorCode;
 }
 
 void KMSearch::init()

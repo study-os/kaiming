@@ -105,16 +105,11 @@ public:
     std::string m_repoIndexLocalGzPath;
     std::string m_repoIndexLocalSubPath;
 
-    KMCommonRef m_appRef;                  // 单独ref,用于存储到 d->m_refUserList中
-    vector<KMCommonRef> m_refUserList;     // 用户输入的待安装软件列表
-    vector<KMCommonRef> m_refDownloadList; // 实际上需要安装的软件列表
-
     map<string, string> m_localRefs; // 本地安装的软件包列表
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(update, KMUpdate)
 
-static vector<KMCommonRef> g_refUpdateListForProgress;               // 实际上需要安装的软件列表,用于进度展示
 static UpdateCallBack g_updateProgressCallback;                      // 回调函数
 static UpdateProgressStatus updateProgressStatus = { "", 0, "", 5 }; // 安装进度回调函数参数
 static string updateProgressJson = "";
@@ -168,15 +163,16 @@ int KMUpdate::start(const vector<string> &vecName)
     int ret = 0;
     if(vecName.empty())
     {
+        std::cout << _("Search matching packages... ") << std::endl;
         KMList listIds;
         std::map<std::string, std::string> localAppsInfo = listIds.getLocalAppIds(false);
-
 
         PackageManagerOptions pmOptions;
         pmOptions.assumeYes = d->m_options->m_assumeYes;
         pmOptions.arch = d->m_options->m_arch;
         pmOptions.upgradable = d->m_options->m_upgradable;
-        // pmOptions.isUpdate =true;
+        pmOptions.isGetDevel = true;
+        pmOptions.isPrint = false;
         ret = d->m_packageManager->getUpgradableList(localAppsInfo, pmOptions);
     }
     else
@@ -200,5 +196,4 @@ void KMUpdate::init()
     fs::path repoPath = d->m_folder->getRepoPath();
     d->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(d->m_folder->getRepoPath());
     d->m_packageManager = std::make_shared<KMPackageManager>();
-    d->m_localRefs = d->m_ostreeHandler->getLocalRefsDeployedMap(REPO_NAME);
 }

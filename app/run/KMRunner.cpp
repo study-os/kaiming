@@ -15,6 +15,7 @@
 #include <type_traits>
 #include <sys/mount.h>
 #include <sys/utsname.h>
+#include <uuid/uuid.h>
 
 #include "KMReference.h"
 #include "KMRunnerOptions.h"
@@ -46,6 +47,8 @@ public:
     Annotations annotations;
     int configFlag;
     int indexFlag;
+    std::string runDir;
+    std::string containerId;
 };
 
 static const std::vector<int> defCap = {
@@ -236,7 +239,8 @@ bool KMRunner::start()
         return false;
     }
 
-    if (!d_ptr->container->run(false))
+    // run函数参数是wait(true阻塞等待，false不阻塞),与detach相反
+    if (!d_ptr->container->run(!d_ptr->options->isDetach()))
     {
         KMError("run container failed");
         return false;
@@ -361,8 +365,8 @@ bool KMRunner::mountLayers()
     std::string upperdir = d_ptr->appDataPath + "/upperdir";
     std::string workdir = d_ptr->appDataPath + "/workdir";
 
-    // mount overlayfs
-    // proc sys dev 属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
+    /* mount overlayfs
+       proc sys dev run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加 */
     std::vector<std::string> ignoreDir = { "/proc", "/sys", "/tmp", "/run", "/dev", "/home", "/root" };
     for (auto &entry : fs::directory_iterator(d_ptr->baseDir + "/files"))
     {
@@ -457,6 +461,35 @@ bool KMRunner::setProcessCmd()
 }
 
 /**
+  * @brief 挂载运行结束需要清除的目录
+  * @return true 成功 false 失败
+  */
+bool KMRunner::mountCleanDir()
+{
+    std::string src;
+    std::string dst = "/crun";
+    string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    uid_t uid = getuid();
+
+    if (uid == 0)
+    {
+        src = "/run/crun";
+    }
+    else
+    {
+        src = "/run/user/" + to_string(uid) + "/crun";
+    }
+    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
+
+    dst = "/opt/apps/kaiming/bin/" + d_ptr->appId;
+    src = "/opt/kaiming-tools/bin/start.sh";
+    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
+
+    return true;
+}
+
+/**
  * @brief 设置进程运行命令
  * @return true 成功 false 失败
  */
@@ -467,17 +500,20 @@ bool KMRunner::setProcessCmdArgs()
         KMError("run command is empty");
         return false;
     }
-    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
-    std::string additionalCommand = "while true; do num=$(ps aux | grep -v sleep | wc -l); if [ $num -gt 3 ]; then sleep 1; else exit 0;  fi; done";
-    std::string fullCommand = d_ptr->runCommands + "; " + additionalCommand;
-    args.emplace_back(fullCommand);
-    d_ptr->container->setProcessArgs(args);
 
     auto home = getenv("HOME");
     if (home != nullptr)
     {
         d_ptr->container->setProcessCwd(home);
     }
+
+    bool isDetach = d_ptr->options->isDetach();
+    d_ptr->container->genRunDir(d_ptr->runDir, d_ptr->containerId);
+    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
+    std::string additionalCommand = "/opt/apps/kaiming/bin/" + d_ptr->appId + " " + d_ptr->appId + " " + d_ptr->containerId + " " + std::to_string(isDetach) + " " + d_ptr->runCommands;
+    args.emplace_back(additionalCommand);
+    d_ptr->container->setProcessArgs(args);
+
     return true;
 }
 
@@ -558,8 +594,6 @@ bool KMRunner::assembleCommand()
 
     d_ptr->runCommands = command;
     return true;
-
-    return true;
 }
 
 /**
@@ -636,17 +670,6 @@ bool KMRunner::assembleProcEnv()
         newEnvs["DISPLAY"] = string(":0");
     }
 
-    // 设置PATH
-    auto path = getenv("PATH");
-    if (path != nullptr)
-    {
-        newEnvs["PATH"] = string(path);
-    }
-    else
-    {
-        newEnvs["PATH"] = string("/usr/bin:/usr/sbin:/bin:/sbin:/usr/local/bin:/usr/local/sbin");
-    }
-
     // 主要编包环境变量
     newEnvs["KAIMING_ID"] = d_ptr->appId;
 
@@ -688,6 +711,7 @@ bool KMRunner::assembleProcEnv()
         }
     }
 
+    // 设置PATH环境变量
     std::string valueOfpath;
     for (const auto &[k, v] : envs)
     {
@@ -695,6 +719,15 @@ bool KMRunner::assembleProcEnv()
         {
             valueOfpath = v;
         }
+    }
+    std::string pathEnv = string("/usr/bin:/usr/sbin:/bin:/sbin:/usr/local/bin:/usr/local/sbin:/opt/kaiming/bin");
+    if (!valueOfpath.empty())
+    {
+        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + valueOfpath + ":" + pathEnv;
+    }
+    else
+    {
+        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + pathEnv;
     }
 
     // 设置LD_LIBRARY_PATH
@@ -706,16 +739,6 @@ bool KMRunner::assembleProcEnv()
             valueOfldlibrarypath = v;
         }
     }
-
-    if (!valueOfpath.empty())
-    {
-        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + valueOfpath + ":" + string(path);
-    }
-    else
-    {
-        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + string(path);
-    }
-
     std::string defLibraryPath = "/usr/local/lib:/usr/lib:/usr/lib64:/usr/lib32:/lib:/lib64:/lib32";
     if (!valueOfldlibrarypath.empty())
     {
@@ -726,6 +749,7 @@ bool KMRunner::assembleProcEnv()
         newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + defLibraryPath;
     }
 
+    // 更新环境变量
     for (const auto &[k, v] : newEnvs)
     {
         envs[k] = v;
@@ -1428,6 +1452,79 @@ bool KMRunner::mountData()
         return false;
     }
 
+    if (!mountDependAppsDir())
+    {
+        // 非重要致命性挂载,即使失败也不应该返回
+        KMError("mount depend apps directory failed");
+    }
+
+    if (!mountCleanDir())
+    {
+        KMError("mount crun config dir failed");
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * @brief 挂载依赖应用目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountDependAppsDir()
+{
+    // 挂载依赖应用目录
+    std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "ro", "rprivate" };
+    if (fs::exists("/opt/kaiming/bin"))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/opt/kaiming/bin", .destination = "/opt/kaiming/bin", .type = type, .options = options });
+    }
+
+    // 挂载dbus客户端
+    if (fs::exists("/opt/kaiming-tools/bin/dbus-cli.sh"))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/opt/kaiming-tools/bin/dbus-cli.sh", .destination = "/opt/kaiming-tools/bin/kaiming", .type = type, .options = options });
+    }
+
+    if (d_ptr->annotations.dependApps.empty())
+    {
+        return true;
+    }
+
+    // 处理依赖应用绝对路径问题
+    std::string appDir = d_ptr->appDataPath + string("/upperdir");
+    if (!fs::exists(appDir))
+    {
+        return false;
+    }
+
+    for (const auto &app : d_ptr->annotations.dependApps)
+    {
+        std::string appFile = appDir + app;
+        std::string curdir = fs::path(appFile).parent_path().string();
+        std::error_code ec;
+        if (!fs::exists(curdir))
+        {
+            fs::create_directories(curdir, ec);
+            if (ec)
+            {
+                KMError("create depend app dir failed: " + ec.message());
+                continue;
+            }
+        }
+        if (fs::exists(appFile))
+        {
+            continue;
+        }
+        fs::create_symlink("/opt/kaiming-tools/bin/kaiming", appFile, ec);
+        if (ec)
+        {
+            KMError("create symlink failed: " + ec.message());
+            continue;
+        }
+    }
+
     return true;
 }
 
@@ -1591,7 +1688,6 @@ bool KMRunner::mountFileSystem()
     // 绑定userdir指定目录
     if (getuid() != 0)
     {
-        // 暂时权限管控部分注释以免影响现在编包测试情况，等以后测试时放开
         if (d_ptr->perms.all || d_ptr->perms.xdgUserDirs)
         {
             std::vector<std::string> options = { "rbind", "rprivate" };
@@ -1715,7 +1811,7 @@ void KMRunner::mountXdgOpen()
         }
 
         ofs << "#!/bin/bash" << endl;
-        ofs << "dbus-send --session --print-reply --dest=org.kylin.kaiming --type=method_call /org/kylin/kaiming org.kylin.kaiming.session.xdgOpen string:$1 >/dev/null" << endl;
+        ofs << "dbus-send --session --print-reply --dest=org.kaiming.proxy --type=method_call /org/kaiming/proxy org.kaiming.proxy.session.xdgOpen string:$1 >/dev/null" << endl;
         ofs.close();
 
         mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
@@ -1769,10 +1865,16 @@ bool KMRunner::mountDconf()
 
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
-    if (fs::exists(string(home) + "/.config/dconf/user"))
+    std::string dconf = string(home) + string("/.config/dconf");
+    if (fs::exists(dconf))
     {
-        std::string dconf = string(home) + string("/.config/dconf/user");
         d_ptr->container->addMount(Mount{ .source = dconf, .destination = dconf, .type = type, .options = options });
+        std::string runDconf = std::string("/run/user/") + std::to_string(getuid()) + std::string("/dconf");
+        if (fs::exists(runDconf))
+        {
+            d_ptr->container->addMount(Mount{ .source = runDconf, .destination = runDconf, .type = type, .options = options });
+        }
+
         string userDirs = string(home) + string("/.config/user-dirs.dirs");
         if (fs::exists(userDirs))
         {

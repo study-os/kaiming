@@ -17,8 +17,7 @@
 #include <nlohmann/json.hpp>
 #include <dbus/dbus.h>
 
-
-
+#include "common/KMError.h"
 #include "common/KMUtil.h"
 #include "common/KMStringUtils.h"
 
@@ -29,23 +28,23 @@ namespace fs = std::filesystem;
 
 struct VersionInfo
 {
-    uint64_t installedSize = 0;         // 安装大小
-    string base = "";                   // 依赖的 base
-    string runtime = "";                // 依赖的 runtime
+    uint64_t installedSize = 0; // 安装大小
+    string base = "";           // 依赖的 base
+    string runtime = "";        // 依赖的 runtime
     vector<string> depend;
-    vector<string> extensions = { "" }; // 依赖的 extensions 列表
+    vector<string> extensions = {""}; // 依赖的 extensions 列表
 };
 
 struct ModuleInfo
 {
-    map<string, string> nameInfo;        // name, name[zh_CN]
-    map<string, string> descriptionInfo; // description, description[zh_CN]
-    map<string, VersionInfo> versionInfo;  // 0.0.0.1, 0.0.0.2
+    map<string, string> nameInfo;         // name, name[zh_CN]
+    map<string, string> descriptionInfo;  // description, description[zh_CN]
+    map<string, VersionInfo> versionInfo; // 0.0.0.1, 0.0.0.2
 };
 
 struct IdInfo
 {
-    map<string, ModuleInfo> moduleInfo;  // binary/debuginfo/locale_zh_cn
+    map<string, ModuleInfo> moduleInfo; // binary/debuginfo/locale_zh_cn
 };
 
 struct KindInfo
@@ -58,7 +57,7 @@ struct ArchInfo
     map<string, KindInfo> kindInfo; // app/runtime/base/extension
 };
 struct ChannelInfo
-{ 
+{
     map<string, ArchInfo> archInfo; // x86_64/arm64/loongarch
 };
 
@@ -69,7 +68,7 @@ struct SummaryInfo
 
 struct searchRefInfo
 {
-    uint64_t installedSize = 0;         // 安装大小
+    uint64_t installedSize = 0;          // 安装大小
     map<string, string> nameInfo;        // name, name[zh_CN]
     map<string, string> descriptionInfo; // description, description[zh_CN]
 };
@@ -82,7 +81,7 @@ class KMParseSummaryJson
 {
 public:
     KMParseSummaryJson();
-    KMParseSummaryJson(const std::string& filePath);
+    KMParseSummaryJson(const std::string &filePath);
     ~KMParseSummaryJson();
 
     /**
@@ -91,16 +90,18 @@ public:
      * @param jsonString 
      * @return std::string 
      */
-    std::string removeComments(const std::string& jsonString);
+    std::string removeComments(const std::string &jsonString);
 
     /**
      * @brief 加载 json 文件
      * 
      * @param filePath json 文件路径
-     * @return true 加载成功
+     * @return KM_ERROR_NO 加载成功
      * @return false 加载失败
      */
-    bool loadFile(const std::string &filePath);
+    KMErrorCodeEnum loadFile(const std::string &filePath, bool forceReload = false);
+
+    void clearCache();
 
     /**
      * @brief 解析 summary.json 依赖文件
@@ -108,6 +109,7 @@ public:
      */
     void parseSummaryJson();
 
+    void gernerateKMPackage();
 
     /**
      * @brief 输出整个 Json 数据
@@ -128,7 +130,7 @@ public:
      * @param str 输入的 UTF-8 字符串
      * @return std::string 转换后的小写 UTF-8 字符串
      */
-    string toLowerUtf8(const std::string& str);
+    string toLowerUtf8(const std::string &str);
     /**
      * @brief 将序列化的 SummaryInfo 结构体数据进行打印
      * 
@@ -136,7 +138,7 @@ public:
      * 
      * @param specifyArch 指定架构
      */
-    string printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint);
+    string printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel);
 
     /**
      * @brief 获取summary信息并更新给定的 KMPMRef
@@ -216,7 +218,6 @@ public:
      */
     void getPackagesFromSummary();
 
-
     /**
      * @brief 安转或卸载管控
      * 
@@ -226,7 +227,7 @@ public:
      * 
      * @return true 获取匹配到的最大的版本号成功
      */
-   int getDbus(const char* interfaceName, const char* methordName ,const char* package);
+    int getDbus(const char *interfaceName, const char *methordName, const char *package);
 
     /**
      * @brief: 管控不可安装的包
@@ -246,13 +247,13 @@ public:
     bool clearNotInstallable();
 
 private:
-    void from_json(const json& j, VersionInfo& version);
-    void from_json(const json& j, ModuleInfo& module);
-    void from_json(const json& j, IdInfo& id);
-    void from_json(const json& j, KindInfo& kind);
-    void from_json(const json& j, ArchInfo& arch);
-    void from_json(const json& j, ChannelInfo& channel);
-    void from_json(const json& j, SummaryInfo& summary);
+    void from_json(const json &j, VersionInfo &version);
+    void from_json(const json &j, ModuleInfo &module);
+    void from_json(const json &j, IdInfo &id);
+    void from_json(const json &j, KindInfo &kind);
+    void from_json(const json &j, ArchInfo &arch);
+    void from_json(const json &j, ChannelInfo &channel);
+    void from_json(const json &j, SummaryInfo &summary);
 
 private:
     class Private;

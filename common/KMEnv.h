@@ -33,8 +33,7 @@ public:
 
     bool passEnvCheck();
 
-private:
-    void checkEnvironment();
+public:
     bool isSudoOrRoot();
     std::string getXdgDataDirs();
     std::string getRepoUrl();

@@ -304,9 +304,16 @@ public:
     bool genConfig(const std::string &dir);
 
     /**
+     * @brief 生成containerId
+     * @return containerId的值
+    */
+    std::string generateUUID();
+
+    /**
      * @brief 生成运行参数
      * @return true 成功，false 失败
     */
+
     bool genRunDir(std::string &dir, std::string &uuid);
 
     /**
@@ -370,7 +377,6 @@ public:
      * @param config, KMConfigDbata对象
      */
     void setCfg(const KMConfigDbata &config);
-    
 
 private:
     class Private;

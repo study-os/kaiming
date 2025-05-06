@@ -25,6 +25,12 @@ public:
     void init();
     int exec();
 
+    /**
+      * @brief 处理应用程序调用情况
+      * @param fileName 应用程序文件名
+      */
+    void specialHandle(const std::string &fileName);
+
 private:
     class Options;
     class Private;

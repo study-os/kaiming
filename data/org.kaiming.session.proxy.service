@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.kaiming.proxy
+Exec=/usr/bin/kaiming-sessionproxy-dbus
+

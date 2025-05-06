@@ -178,6 +178,8 @@ void KMInfoJson::parseAnnotations()
         annotations.depends = annotions.getStringListValue("kylin.depends");
         annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
         annotations.service = annotions.getStringListValue("service");
+        annotations.sysgroup = annotions.getStringListValue("kylin.addsystemgroup");
+        annotations.dependApps = annotions.getStringListValue("kylin.depend-apps");
     }
 }
 
@@ -268,9 +270,7 @@ void KMInfoJson::permissionToJson()
     }
 
     // 写入 Others
-    if (permissions.systemNotice || permissions.systemTime || permissions.systemServer || permissions.windowTop || permissions.preventSleep 
-    || permissions.systemDisplayResolution || permissions.systemDisplayBrightness || permissions.systemAudioSettings || permissions.systemAudioSize
-    || permissions.systemCrontab || permissions.systemPowerMode || permissions.systemPowerPolicy)
+    if (permissions.systemNotice || permissions.systemTime || permissions.systemServer || permissions.windowTop || permissions.preventSleep || permissions.systemDisplayResolution || permissions.systemDisplayBrightness || permissions.systemAudioSettings || permissions.systemAudioSize || permissions.systemCrontab || permissions.systemPowerMode || permissions.systemPowerPolicy)
     {
         KMJsonHelper othersHelper(m_root["permission"]["others"]);
         othersHelper.setBoolValue("system-notice", permissions.systemNotice, permissions.systemNotice);
@@ -284,19 +284,26 @@ void KMInfoJson::permissionToJson()
         othersHelper.setBoolValue("system-audio-size", permissions.systemAudioSize, permissions.systemAudioSize);
         othersHelper.setBoolValue("system-crontab", permissions.systemCrontab, permissions.systemCrontab);
         othersHelper.setBoolValue("system-power-mode", permissions.systemPowerMode, permissions.systemPowerMode);
-        othersHelper.setBoolValue("system-power-policy", permissions.systemPowerPolicy,permissions.systemPowerPolicy);
+        othersHelper.setBoolValue("system-power-policy", permissions.systemPowerPolicy, permissions.systemPowerPolicy);
     }
 }
 
 void KMInfoJson::annotationsToJson()
 {
-    if (annotations.privilege || annotations.sysapp || !annotations.depends.empty())
-    if (annotations.privilege || annotations.sysapp)
+    if (annotations.privilege || annotations.sysapp || annotations.hostapp 
+       || !annotations.depends.empty() 
+       || !annotations.dependApps.empty() 
+       || !annotations.service.empty()
+       || !annotations.sysgroup.empty())
     {
         KMJsonHelper annotationsHelper(m_root["annotations"]);
         annotationsHelper.setBoolValue("kylin.privilege", annotations.privilege, annotations.privilege);
         annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
+        annotationsHelper.setBoolValue("kylin.hostapp", annotations.hostapp, annotations.hostapp);
         annotationsHelper.setStringListValue("kylin.depends", annotations.depends);
+        annotationsHelper.setStringListValue("service", annotations.service);
+        annotationsHelper.setStringListValue("kylin.addsystemgroup", annotations.sysgroup);
+        annotationsHelper.setStringListValue("kylin.depend-apps", annotations.dependApps);
     }
 }
 
@@ -324,7 +331,7 @@ void KMInfoJson::toJson()
     helper.add(descriptions);
     helper.setStringMapValue("env", envs);
     helper.setStringListValue("maintainer", maintainers);
-    
+
     permissionToJson();
 
     annotationsToJson();
@@ -373,21 +380,21 @@ KMRef KMInfoJson::parseKMRef(const std::string &ref)
 
     return kmref;
 }
-std::string& KMInfoJson::operator[](const std::string& key)
+std::string &KMInfoJson::operator[](const std::string &key)
 {
-    if (key=="base")
+    if (key == "base")
     {
         return base;
     }
 
-    if (key=="runtime")
+    if (key == "runtime")
     {
         return runtime;
     }
 
-    if (key=="depend")
+    if (key == "depend")
     {
         return depend;
     }
-    throw std:: invalid_argument(key);
+    throw std::invalid_argument(key);
 }

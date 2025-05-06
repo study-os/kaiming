@@ -73,7 +73,7 @@ public:
     int dbusStart(const std::vector<std::string> &name);
 
     /* Todo: 软件商店回调接口 */
-    std::string getRemoteInfo(const std::string &name, int &errorCode);
+    int getRemoteInfo(const std::string &name, std::string &strRemoteInfoJson);
 
 private:
     class Options;

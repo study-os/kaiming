@@ -226,37 +226,37 @@ GElf_Shdr KMOABElf::getSectionHeader(Elf_Scn *section)
  * @param : [out] data, 段数据
  * @return: true-成功获取；false-失败
  */
-bool KMOABElf::getSectionData(const std::string &sectionName, std::string &data)
-{
-    Elf_Scn *section = getSection(sectionName);
-    if (!section)
-    {
-        return false;
-    }
+// bool KMOABElf::getSectionData(const std::string &sectionName, std::string &data)
+// {
+//     Elf_Scn *section = getSection(sectionName);
+//     if (!section)
+//     {
+//         return false;
+//     }
 
-    GElf_Shdr shdr;
-    gelf_getshdr(section, &shdr);
-    if (gelf_getshdr(section, &shdr) != &shdr)
-    {
-        d->m_lastErrorMsg = std::string("Failed to gelf_getshdr() : ") + elf_errmsg(-1);
-        return false;
-    }
+//     GElf_Shdr shdr;
+//     gelf_getshdr(section, &shdr);
+//     if (gelf_getshdr(section, &shdr) != &shdr)
+//     {
+//         d->m_lastErrorMsg = std::string("Failed to gelf_getshdr() : ") + elf_errmsg(-1);
+//         return false;
+//     }
 
-    if (shdr.sh_type == SHT_NOBITS)
-    {
-        return false;
-    }
+//     if (shdr.sh_type == SHT_NOBITS)
+//     {
+//         return false;
+//     }
 
-    Elf_Data *pdata = elf_getdata(section, nullptr);
-    if (!pdata || !pdata->d_buf)
-    {
-        d->m_lastErrorMsg = "Failed to read section data.";
-        return false;
-    }
+//     Elf_Data *pdata = elf_getdata(section, nullptr);
+//     if (!pdata || !pdata->d_buf)
+//     {
+//         d->m_lastErrorMsg = "Failed to read section data.";
+//         return false;
+//     }
 
-    data = std::string(static_cast<char *>(pdata->d_buf), pdata->d_size);
-    return true;
-}
+//     data = std::string(static_cast<char *>(pdata->d_buf), pdata->d_size);
+//     return true;
+// }
 
 bool KMOABElf::getSectionData(Elf_Scn * section, std::string &data)
 {
@@ -327,58 +327,58 @@ bool KMOABElf::extractBundle(const std::string &dest)
     return true;
 }
 
-bool KMOABElf::extractErofsBundle(const std::string &dest)
-{
-    std::string mountPoint = d->m_cacheDirPrefix + "mountpoint/" + d->m_metadata.uuid;
-    if (!mountBundle(mountPoint))
-    {
-        return false;
-    }
+// bool KMOABElf::extractErofsBundle(const std::string &dest)
+// {
+//     std::string mountPoint = d->m_cacheDirPrefix + "mountpoint/" + d->m_metadata.uuid;
+//     if (!mountBundle(mountPoint))
+//     {
+//         return false;
+//     }
 
-    std::vector<std::string> args;
-    args.push_back("-rlptv");
-    args.push_back("--ignore-errors");
-    args.push_back(mountPoint + "/");
-    args.push_back(dest + "/");
+//     std::vector<std::string> args;
+//     args.push_back("-rlptv");
+//     args.push_back("--ignore-errors");
+//     args.push_back(mountPoint + "/");
+//     args.push_back(dest + "/");
 
-    if (!KMOABUtils::spawn("rsync", args, true))
-    {
-        d->m_lastErrorMsg = "Failed to rsync bundle to " + dest;
-        return false;
-    }
+//     if (!KMOABUtils::spawn("rsync", args, true))
+//     {
+//         d->m_lastErrorMsg = "Failed to rsync bundle to " + dest;
+//         return false;
+//     }
 
-    return true;
-}
+//     return true;
+// }
 
-bool KMOABElf::extractSquashfsBundle(const std::string &dest)
-{
-    Elf_Scn * bundleScn = getSection(d->m_metadata.sections.bundle);
-    if (!bundleScn)
-    {
-        d->m_lastErrorMsg = "Section '" + d->m_metadata.sections.bundle + "' not found.";
-        return false;
-    }
+// bool KMOABElf::extractSquashfsBundle(const std::string &dest)
+// {
+//     Elf_Scn * bundleScn = getSection(d->m_metadata.sections.bundle);
+//     if (!bundleScn)
+//     {
+//         d->m_lastErrorMsg = "Section '" + d->m_metadata.sections.bundle + "' not found.";
+//         return false;
+//     }
 
-    GElf_Shdr shdr = getSectionHeader(bundleScn);
-    Elf64_Off bundleOffset = shdr.sh_offset;
+//     GElf_Shdr shdr = getSectionHeader(bundleScn);
+//     Elf64_Off bundleOffset = shdr.sh_offset;
 
-    std::vector<std::string> args;
-    args.push_back("-d");
-    args.push_back(dest);
-    args.push_back("-f");
-    args.push_back("-ig");
-    args.push_back("-offset");
-    args.push_back(std::to_string(bundleOffset));
-    args.push_back(d->m_elfFile);
+//     std::vector<std::string> args;
+//     args.push_back("-d");
+//     args.push_back(dest);
+//     args.push_back("-f");
+//     args.push_back("-ig");
+//     args.push_back("-offset");
+//     args.push_back(std::to_string(bundleOffset));
+//     args.push_back(d->m_elfFile);
 
-    if (!KMOABUtils::spawn("unsquashfs", args))
-    {
-        d->m_lastErrorMsg = "Failed to unsquashfs bundle";
-        return false;
-    }
+//     if (!KMOABUtils::spawn("unsquashfs", args))
+//     {
+//         d->m_lastErrorMsg = "Failed to unsquashfs bundle";
+//         return false;
+//     }
 
-    return true;
-}
+//     return true;
+// }
 
 /**
  * @brief : 挂载bundle段到挂载点mountPoint
@@ -738,4 +738,11 @@ bool KMOABElf::removeSection(const std::string &appCopy, const std::string &sect
     args.push_back(appCopy);
 
     return KMOABUtils::spawn("objcopy", args);
+}
+
+void KMOABElf::test(const std::string &path)
+{
+    extractBundle(path);
+    mountErofsBundle();
+    mountErofsBundle();
 }

@@ -35,6 +35,13 @@ public:
      */
     int dispose(int argc, char **argv) override;
 
+    /**
+      * @brief 清空容器运行目录
+      * @param dir 运行目录
+      * @return true 成功 false 失败
+      */
+    bool clearRunDir(const std::string &dir);
+
 private:
     class Options;
     class Private;

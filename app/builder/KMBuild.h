@@ -29,6 +29,12 @@ private:
     void init(int argc, char **argv);
     int run();
 
+    void unsetFilesSecurityAttr(const std::string& path, const std::string& attrName);
+    void unsetDirsSecurityAttr(const std::string& path, const std::string& attrName);
+    void disableKysec();
+    void enableKysec();
+    bool hasKysecAttr(const std::string& path, const std::string& attrName);
+
     void setOptionEnvContext();
 
     void setupAppInfo();
@@ -36,6 +42,8 @@ private:
 
     void cleanup() const;
     void parseOptionsToContext();
+
+    static bool isV10Sp1();
 
 private:
     class Options;

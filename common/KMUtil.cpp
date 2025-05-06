@@ -197,31 +197,20 @@ const string KMUtil::kmGetDefaultModule()
 
 bool KMUtil::isJsonFile(const string &filePath)
 {
-    std::ifstream inputFile(filePath);
-
-    if (inputFile.is_open())
-    {
-        std::string jsonContent((std::istreambuf_iterator<char>(inputFile)), std::istreambuf_iterator<char>());
-        std::regex commentPattern(R"(\/\/[^\n]*|\/\*[\s\S]*?\*\/)");
-        std::string cleanedJson = std::regex_replace(jsonContent, commentPattern, "");
-
-        inputFile.close();
-
-        // 使用 nlohmann::json 解析
-        try
-        {
-            json jsonData;
-            jsonData = json::parse(cleanedJson);
-            return true;
-        }
-        catch (const std::exception &e)
-        {
-            kmlogger.error("Failed to parse json file: %s", e.what());
-            return false;
-        }
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        std::cerr << "Failed to open file: " << filePath << std::endl;
+        return false;
     }
-    else
-    {
+
+    try {
+        json j = json::parse(file);
+        return true;
+    } catch (const json::parse_error& e) {
+        kmlogger.error("Failed to parse json file: %s", e.what());
+        return false;
+    } catch (...) {
+        kmlogger.error("Unknown error while parsing JSON");
         return false;
     }
 }   
@@ -1462,7 +1451,7 @@ void KMUtil::replaceInt(std::optional<std::vector<int64_t>> &param, const int64_
     if (param.has_value())
     {
         std::vector<int64_t> param_tmp = param.value();
-        for (int i = 0 ; i < param_tmp.size() ; i++)
+        for (int i = 0; i < param_tmp.size(); i++)
         {
             if (param_tmp[i] == from)
             {

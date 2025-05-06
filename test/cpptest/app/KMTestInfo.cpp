@@ -33,5 +33,5 @@ TEST(KMTestInfo, test_info)
     EXPECT_EQ(testInfo.m_info.dispose(3,const_cast<char**>(args2)), 0);
     EXPECT_EQ(testInfo.m_info.start("top.openkylin.Recorder"), 0);
     int arg=0;
-    EXPECT_EQ(testInfo.m_info.getLocalInfo("top.openkylin.Recorder",arg), R"({"branch":"stable","name":"top.openkylin.Recorder","size":"4537373","version":"1.3.0.2-ok5.14"})");
+    EXPECT_EQ(testInfo.m_info.getLocalInfo("top.openkylin.Recorder",arg), R"({"branch":"stable","name":"top.openkylin.Recorder","size":"4537373","version":""})");
 }

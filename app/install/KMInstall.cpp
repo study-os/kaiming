@@ -130,8 +130,6 @@ int KMInstall::dispose(int argc, char **argv)
 {
     vector<string> vecInstall;
 
-    init();
-
     d->m_options->parseCommandLine(argc, argv);
 
     if (d->m_options->m_vecRefs.size() < 1)

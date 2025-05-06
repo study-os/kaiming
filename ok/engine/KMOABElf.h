@@ -72,6 +72,11 @@ public:
      */ 
     std::string errorMsg() const;
 
+    /**
+      * @brief: 单元测试
+      */
+     void test(const std::string &path);
+
 private:
     /**
      * @brief : 根据名称获取段/节信息
@@ -93,11 +98,11 @@ private:
      * @param : [out] data, 段数据
      * @return: true-成功获取；false-失败
      */
-    bool getSectionData(const std::string &sectionName, std::string &data);
+    // bool getSectionData(const std::string &sectionName, std::string &data);
     bool getSectionData(Elf_Scn * scn, std::string &data);
 
-    bool extractErofsBundle(const std::string &dest);
-    bool extractSquashfsBundle(const std::string &dest);
+    // bool extractErofsBundle(const std::string &dest);
+    // bool extractSquashfsBundle(const std::string &dest);
 
     bool mountErofsBundle();
     bool mountSquashfsBundle();

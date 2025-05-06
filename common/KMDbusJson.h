@@ -30,10 +30,7 @@ public:
      * @brief : 封装进度条数据为 JSON 字符串
      */
     static std::string packProgressInfoToJson(const std::string &refId, int progress, const std::string &speed, int timeout);
-    /**
-     * @brief : 封装远程包信息数据为 JSON 字符串
-     */
-    static std::string packRemoteInfoToJson(const std::string &name, int size, const std::string &branch);
+ 
     /**
      * @brief : 封装本地不存在的包信息数据为 空JSON 字符串
      */

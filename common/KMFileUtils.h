@@ -12,6 +12,7 @@
 #include <string>
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <fstream>
 
 #include "KMStringUtils.h"
 #include "KMFileGuard.h"
@@ -46,7 +47,7 @@ public:
     bool initialized = false;
     bool anonymous = false;
     int srcDfd = -1;
-    KMFileGuard fg{ -1 };
+    KMFileGuard fg{-1};
     std::string path;
 };
 
@@ -103,7 +104,7 @@ public:
      * @return true 文件存在
      * @return false 文件不存在
      */
-    static bool fileExists(const std::string& fileName);
+    static bool fileExists(const std::string &fileName);
 
     /**
      * @brief 获取当前时间的函数
@@ -111,7 +112,7 @@ public:
      * @return std::string 
      */
     static std::string getCurrentTime();
-    
+
     /**
      * @brief 创建文件或者清空已有文件并写入当前时间
      * 
@@ -120,7 +121,7 @@ public:
      * @return true 文件操作成功
      * @return false 文件操作失败
      */
-    static bool createFileIfNotExist(const std::string& fileName);
+    static bool createFileIfNotExist(const std::string &fileName);
 
     /**
      * isEmptyDirectory:
@@ -154,8 +155,8 @@ public:
 
     /**
      * @brief : 获取文件或目录中文件大小
-     */ 
-    static uint64_t getDirectorySize(const fs::path& dir);
+     */
+    static uint64_t getDirectorySize(const fs::path &dir);
 
     /**
      * @brief : 递归创建目录
@@ -191,7 +192,7 @@ public:
      */
     static std::string realpath(const std::string &path);
 
-     /**
+    /**
      * @brief : 创建目录软连接
      * @param : [in] target 目标目录
      * @param : [in] link 连接符号
@@ -220,7 +221,7 @@ public:
      * @return: 是否成功
      */
     static bool genTempName(std::string &tmp);
-   
+
     static std::string kmGenerateTempName(const std::string &tempName);
 
     /**
@@ -228,28 +229,28 @@ public:
      * @param : [in] dir，目录路径
      * @return: 目录所有文件md5校验和
      * @note  : 此方法废弃，替换为KMDirMd5sum::md5sum
-     */ 
+     */
     static std::string getDirMd5sum(const std::string &dir);
-    
+
     /**
      * @brief : 判断是否废弃的md5计算方式的结果
      * @param : md5sumFile，md5校验和文件
      * @return: true-废弃的；false-未废弃的
-     */ 
-    static bool isObsolete(const std::string& md5sumFile);
+     */
+    static bool isObsolete(const std::string &md5sumFile);
 
     /**
      * @brief : 获取文件sha256校验和
      * @param : [in] file，文件路径
      * @return: 文件内容校验和
-     */ 
+     */
     static std::string getFileSha256sum(const std::string &file);
 
     /**
      * @brief : 获取文件md5校验和
      * @param : [in] file，文件路径
      * @return: 文件内容校验和
-     */ 
+     */
     static std::string getFileMd5sum(const std::string &file);
 
     /**
@@ -259,7 +260,7 @@ public:
      * @return bool true成功 false失败
      */
     static bool readFile(const std::string &fileName, std::string &content);
-    
+
     /**
      * @brief 立即写文件
      * @param fileName 文件名，包含路径
@@ -346,8 +347,26 @@ public:
      * @param : [in] dest, 目标目录或文件
      * @return : true-成功；false-失败
      */
-    static bool cpRfAll(const std::string &src,const std::string &dest);
-    static bool cpRfAllStar(const std::string &src,const std::string &dest);
+    static bool cpRfAll(const std::string &src, const std::string &dest);
+    static bool cpRfAllStar(const std::string &src, const std::string &dest);
+
+    /*
+     * @brief: 解析ASCII文件
+     * @brief: [in] path, 源文件目录
+     */
+    static std::vector<std::string> parseTxt(const std::string &path);
+
+    /**
+     * @brief: 判断是否为V11系统
+     */
+    static bool isV11();
+
+    /**
+     * @description: 判断是不是可执行文件
+     * @param {path} &path 传入的文件路径
+     * @return true: 是
+     */ 
+    static bool isExecutableFile(const fs::path &path);
 };
 
 #endif //!__KMFILEUTILS_H__

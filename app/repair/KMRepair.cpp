@@ -103,16 +103,11 @@ public:
     std::string m_repoIndexLocalGzPath;
     std::string m_repoIndexLocalSubPath;
 
-    KMCommonRef m_appRef;                  // 单独ref,用于存储到 d->m_refUserList中
-    vector<KMCommonRef> m_refUserList;     // 用户输入的待修复软件列表
-    vector<KMCommonRef> m_refDownloadList; // 实际上需要修复的软件列表
-    
     stack<string> m_relatedRefs; // 先遍历运行时，再遍历app。因此先压入app,之后提取的时候顺序不会乱
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(repair, KMRepair)
 
-static vector<KMCommonRef> globalRefDownloadListForProgress;              // 实际上需要修复的软件列表,用于进度展示
 static InstallCallBack globalProgressCallback;                     // 回调函数
 static RepairProgressStatus installProgressStatus = { "", 0, "", 5 }; // 修复进度回调函数参数
 static string progressJson = "";
@@ -132,8 +127,6 @@ KMRepair::~KMRepair() = default;
 int KMRepair::dispose(int argc, char **argv)
 {
     vector<string> vecRepair;
-
-    init();
 
     d->m_options->parseCommandLine(argc, argv);
 
@@ -174,7 +167,6 @@ void KMRepair::init()
     d->m_options = std::make_shared<Options>();
     d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
     d->ostree_handler = std::make_shared<KMOSTreeHandler>(d->m_folder->getRepoPath());
-    d->map_refs = d->ostree_handler->getLocalRefs(REPO_NAME);
     d->m_util = std::make_shared<KMUtil>();
     d->m_env = std::make_shared<KMEnv>();
     d->m_packageManager = std::make_shared<KMPackageManager>();

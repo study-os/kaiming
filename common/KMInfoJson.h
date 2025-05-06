@@ -46,6 +46,8 @@ struct Annotations
     std::vector<std::string> depends;
     bool hostapp = false;
     std::vector<std::string> service;
+    std::vector<std::string> sysgroup;
+    std::vector<std::string> dependApps;
 };
 
 /**

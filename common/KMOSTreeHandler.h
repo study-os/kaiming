@@ -81,127 +81,12 @@ public:
     string readLatestCommit(const string &refCompletedId);
 
     /**
-     * @brief 得到 commitData 数据
-     *
-     * @param commit
-     * @return GVariant*
-     */
-    GVariant *getCommitData(const string &commit);
-
-    /**
-     * @brief 加载 commit 数据
-     *
-     * @param commit
-     * @return true
-     * @return false
-     */
-    bool loadCommit(const string &commit);
-
-    fs::path getRepoPath();
-    fs::path getRootPath(const string &commit);
-
-    /**
-     * @brief 是否是extra-data
-     */
-    bool isExtraData(const string &commit);
-
-    /**
-     * @brief 获取OstreeRepo
-     */
-    OstreeRepo *getRepo();
-
-    /**
-     * @brief 设置collection—_id
-     * @param remote 名称
-     * @param collectionId collection_id名称
-     * @return bool ture 是 false 否
-     */
-    bool setCollectionId(const string &remote, const string &collectionId);
-
-    /**
-     * @brief 获取collection_id
-     * @param remote
-     * @param collectionId
-     * @return true 成功 false 失败
-     */
-    bool getCollectionId(const string &remote, string &collectionId);
-
-    /**
-     * @brief 获取 commit 时间戳
-     *
-     * @param commit
-     * @return uint64_t
-     */
-    uint64_t getCommitTimestamp(const string &commit);
-
-    /**
      * @brief 获取 remote 地址
      *
      * @param remoteName
      * @return string
      */
     string getRemoteUrl(const string &remoteName);
-
-    /**
-     * @brief 获取 remote 对应已安装的所有 app 和 runtime
-     *
-     * @param remoteName
-     * @return map<string, KMRef>:
-     *  key：commit
-     *  value：ref 结构体
-     */
-    map<string, KMRef> getLocalRefs(const string &remoteName);
-
-    /**
-     * @brief 获取 remote 对应已安装并部署的所有 app 和 runtime
-     *
-     * 此接口比较准确判断当前软件包是否已成功安装 : 一切以 deploy/** 为准
-     *
-     * @param remoteName
-     * @return map<string, KMRef>:
-     *  key：commit
-     *  value：ref 结构体
-     */
-    map<string, KMRef> getLocalRefsDeployed(const string &remoteName);
-
-    /**
-     * @brief 获取 remote 对应已安装并部署的所有 app 和 runtime
-     *
-     * 此接口比较准确判断当前软件包是否已成功安装 : 一切以 deploy/** 为准
-     *
-     * 对于更新来说,一般都是通过 <completedId, commit> 来进行匹配
-     *
-     * @param remoteName
-     * @return map<string, string>:
-     *  key：completedId
-     *  value：commit
-     */
-    map<string, string> getLocalRefsDeployedMap(const string &remoteName);
-
-    /**
-     * @brief 获取源中所有 app 和 runtime
-     *
-     * @param remoteName
-     * @return map<string, KMRef>:
-     *  key：commit
-     *  value：ref 结构体
-     */
-    map<string, KMRef> getRemoteRefs(const string &remoteName);
-
-    /**
-     * @brief 使用参数的数据同步
-     * @param remoteName
-     * @param ref_name
-     * @param collection_id
-     * @param commit
-     * @param refs
-     * @param cb 进度回调
-     * @return true 成功 false 失败
-     */
-    bool pullWithOptions(const string &remoteName, const string &ref, GVariant *opts, CallBack cb);
-
-    // 检查文件或目录权限，并修复 setgid 位
-    bool fixPermissions(const std::string &path);
 
     /**
      * @brief 数据同步，同步之后数据为压缩格式，执行完成后需要 checkout，同步函数
@@ -256,11 +141,9 @@ public:
     bool repoPrune();
 
     void updateProgress();
-    static string checksumFromBytes(const u_char *sha265_bytes);
 
 private:
     void initProgress();
-    bool checkCommit(const string &commit);
     void replaceRef(std::string& ref);
 
 private:

@@ -10,7 +10,8 @@
 #define __KMINSTALLEDAPPQUERY_H__
 
 #include "KMStorageDir.h"
-
+#include "common/KMFolder.h"
+#include "common/KMLogger.h"
 /**
  * @brief : 根据设置的条件查询已安装的开明包(包括base\runtime\app)列表
  * @note  : 使用场景：
@@ -20,7 +21,7 @@
  * @template:
  *        KMInstalledAppQuery query;
  *        std::vector<KMRef> refs = query.kind("app").id("top.kylin.demo").query();
- */ 
+ */
 class KMInstalledAppQuery
 {
 public:
@@ -35,49 +36,56 @@ public:
     KMInstalledAppQuery();
     ~KMInstalledAppQuery();
 
-    KMInstalledAppQuery& ref(const KMRef &ref)
+    KMInstalledAppQuery &ref(const KMRef &ref)
     {
-        m_condition = ref; 
+        m_condition = ref;
         return *this;
     }
 
-    KMInstalledAppQuery& channel(const std::string &channel)
+    KMInstalledAppQuery &channel(const std::string &channel)
     {
         m_condition.channel = channel;
         return *this;
     }
 
-    KMInstalledAppQuery& arch(const std::string &arch)
+    KMInstalledAppQuery &arch(const std::string &arch)
     {
         m_condition.arch = arch;
         return *this;
     }
 
-    KMInstalledAppQuery& kind(const std::string &kind)
+    KMInstalledAppQuery &kind(const std::string &kind)
     {
         m_condition.kind = kind;
         return *this;
     }
 
-    KMInstalledAppQuery& id(const std::string &id)
+    KMInstalledAppQuery &id(const std::string &id)
     {
         m_condition.id = id;
         return *this;
     }
 
-    KMInstalledAppQuery& version(const std::string &version)
+    KMInstalledAppQuery &version(const std::string &version)
     {
         m_condition.version = version;
         return *this;
     }
 
-    KMInstalledAppQuery& module(const std::string &module)
+    KMInstalledAppQuery &module(const std::string &module)
     {
         m_condition.module = module;
         return *this;
     }
 
     std::vector<KMRef> query(Position pos = System);
+
+    /**
+     * @description: 获取可执行文件和对应的包名 for crun
+     * @param {string} &execName 可执行文件名
+     * @return {std::unordered_map}: 返回可执行文件和对应的包名的映射
+     */
+    std::unordered_map<std::string, std::string> getPackageMappingsFromExec(const std::string &execName);
 
 private:
     /**
@@ -94,7 +102,7 @@ private:
      * @param : [in] versions, 版本号列表
      * @return: std::vector<std::string> 降序排序后的版本号列表
      */
-    static std::vector<std::string> orderVersions(const std::vector<std::string>& versions);
+    static std::vector<std::string> orderVersions(const std::vector<std::string> &versions);
 
     /**
      * matchVersions:
@@ -104,7 +112,7 @@ private:
      * @return: std::vector<std::string> 降序排序的匹配的版本列表；
      * @note  : 进行匹配前，先查看下是否有精确匹配，有则不需要调用此函数
      */
-    static std::vector<std::string> matchVersions(const std::vector<std::string>& versions, const std::string& version);
+    static std::vector<std::string> matchVersions(const std::vector<std::string> &versions, const std::string &version);
 
     /**
      * collect:
@@ -113,11 +121,12 @@ private:
      * @param : [in] condition, 筛选条件
      * @return: std::vector<std::string> 降序排序后的版本号列表
      */
-    static std::vector<KMRef> collect(const std::string& baseDir, const KMRef &condition);
+    static std::vector<KMRef> collect(const std::string &baseDir, const KMRef &condition);
 
 private:
     KMRef m_condition;
     std::string m_baseDir;
+    std::unique_ptr<KMFolder> m_folder;
 };
 
 #endif // !__KMINSTALLEDAPPQUERY_H__

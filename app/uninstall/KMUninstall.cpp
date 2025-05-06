@@ -105,7 +105,6 @@ KMUninstall::KMUninstall()
 {
     m_dPtr->m_folder = std::make_shared<KMFolder>(KMFolder());
     m_dPtr->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(m_dPtr->m_folder->getRepoPath());
-    m_dPtr->m_mapRefs = m_dPtr->m_ostreeHandler->getLocalRefs(BASE_REOMTE);
 }
 
 KMUninstall::~KMUninstall() = default;

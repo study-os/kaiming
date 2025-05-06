@@ -23,6 +23,8 @@
 #define KAIMING_SESSION_HELPER_NAME "org.freedesktop.Kaiming"
 
 #define KAIMING_PROGRESS_NAME "kaiming"
+#define KAIMING_BIN_PATH "/opt/kaiming/bin"
+#define KAIMING_PROGRESS_FULL_PATH "/opt/kaiming-tools/bin/kaiming"
 
 #define DBUSPROXY "/usr/bin/xdg-dbus-proxy"
 #define KAIMING_TOOLS_PATH "/opt/kaiming-tools"

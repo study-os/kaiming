@@ -23,6 +23,8 @@
 #include "common/KMUtil.h"
 #include "common/KMStringUtils.h"
 #include "common/KMDbusJson.h"
+#include "common/KMVersion.h"
+#include "common/KMFileUtils.h"
 
 /**
  * @brief 更新子命令的参数解析
@@ -148,9 +150,16 @@ int KMUpgrade::start(const vector<string> &vecName)
     pmOptions.assumeYes = d->m_options->m_assumeYes;
     pmOptions.arch = d->m_options->m_arch;
     pmOptions.force = true;
-    std::vector filterIds = filterIdsNotInRemote(pmOptions);
+    pmOptions.isPrint = false;
+    pmOptions.isGetDevel = true;
+    std::cout << _("Search matching packages... ") << std::endl;
+    std::vector<std::string> filterIds = filterIdsNotInRemote(pmOptions);
 
-    int ret = d->m_packageManager->processTask(TASK_TYPE_UPGRADE, filterIds, pmOptions);
+    int ret;
+    if (!filterIds.empty())
+    {
+        ret = d->m_packageManager->processTask(TASK_TYPE_UPGRADE, filterIds, pmOptions);
+    }
 
     return ret;
 }
@@ -166,24 +175,24 @@ void KMUpgrade::init()
     d->m_packageManager = std::make_shared<KMPackageManager>();
     d->m_list = std::make_shared<KMList>();
     d->m_search = std::make_shared<KMSearch>();
-    d->m_localRefs = d->m_ostreeHandler->getLocalRefsDeployedMap(REPO_NAME);
 }
 
 std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions pmOptions)
 {
     std::map<std::string, std::string> localAppsInfo = d->m_list->getLocalAppIds(false);
     vector<string> vectorIds;
-    std::streambuf* oldCoutBuffer = nullptr;
-    std::ostringstream dummyStream;
 
-    // 开始拦截输出
-    oldCoutBuffer = std::cout.rdbuf();
-    std::cout.rdbuf(dummyStream.rdbuf());
     for (const auto& ids : localAppsInfo) 
     {
-        // int errorCode = 0;
-        string completePath = d->m_packageManager->searchInfo(ids.first, pmOptions);
-        // 按 '/' 分割字符串
+        // 下载和解析清单依赖文件 summary.json
+        string completePath;
+        int errCode = d->m_packageManager->searchInfo(ids.first, pmOptions, completePath);
+        if(errCode != KM_ERROR_NO) {
+            kmlogger.error("KMUpgrade searchInfo failed");
+        } else {
+            kmlogger.info("Currently installed app %s , completePath is : %s", ids.first.c_str(), completePath.c_str());
+        }
+
         std::vector<std::string> splitPath;
         std::istringstream iss(completePath);
         std::string token;
@@ -195,19 +204,23 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
             }
         }
 
-        // 提取 id 和 version
         std::string remoteId, remoteVersion;
-        if (splitPath.size() >= 5) 
+        if (splitPath.size() >= 8) 
         {
             remoteId = splitPath[3];
             remoteVersion = splitPath[5];
         }
-        if (!remoteId.empty() && ids.second != remoteVersion) 
+
+        if (!remoteVersion.empty() && !ids.second.empty())
         {
-            vectorIds.push_back(remoteId);
+            KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
+            KMVersion appVersion = KMVersion::parse(ids.second, true);
+            if (!remoteId.empty() && appVersion < parseVersion) 
+            {
+                vectorIds.push_back(remoteId);
+            }
         }
+       
     }
-    // 恢复输出
-    std::cout.rdbuf(oldCoutBuffer);
     return vectorIds;
 }

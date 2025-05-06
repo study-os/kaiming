@@ -316,25 +316,76 @@ void KMBuild::init(int argc, char **argv)
             throw KMException(d->m_upperdir + _(" create failed, error: ") + ec.message());
         }
 
-        // 创建软连接：upperdir/usr/bin --> build/files，以简化构建清单编写
-        std::vector<std::string> args;
-        args.push_back("-s");
-        args.push_back(d->m_resFiles);
-        args.push_back(linkUsr);
-        if (!KMProcessUtils::spawn("ln", args))
+        if (!isV10Sp1())
         {
-            throw KMException("Failed to ln -s " + d->m_resFiles + " " + linkUsr);
+            // 创建软连接：upperdir/usr/bin --> build/files，以简化构建清单编写
+            std::vector<std::string> args;
+            args.push_back("-s");
+            args.push_back(d->m_resFiles);
+            args.push_back(linkUsr);
+            if (!KMProcessUtils::spawn("ln", args))
+            {
+                throw KMException("Failed to ln -s " + d->m_resFiles + " " + linkUsr);
+            }
+
+            std::string dirEtc = KMStringUtils::buildFilename(d->m_resFiles, "etc");
+            KMFileUtils::mkpath(dirEtc);
+            args.clear();
+            args.push_back("-s");
+            args.push_back(dirEtc);
+            args.push_back(linkEtc);
+            if (!KMProcessUtils::spawn("ln", args))
+            {
+                throw KMException("Failed to ln -s " + dirEtc + " " + linkEtc);
+            }
+        }
+    }
+
+    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
+    if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
+    {
+        KMInfo("Checking kysec xattr, please wait ... ...");
+        bool disable = false;
+        if (hasKysecAttr(d->m_baseFiles, "security.ksip"))
+        {
+            disableKysec();
+            disable = true;
+
+            unsetFilesSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
+            unsetFilesSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
+            unsetDirsSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
+            unsetDirsSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
         }
 
-        std::string dirEtc = KMStringUtils::buildFilename(d->m_resFiles, "etc");
-        KMFileUtils::mkpath(dirEtc);
-        args.clear();
-        args.push_back("-s");
-        args.push_back(dirEtc);
-        args.push_back(linkEtc);
-        if (!KMProcessUtils::spawn("ln", args))
+        if (!d->m_runtimeFiles.empty() && hasKysecAttr(d->m_baseFiles, "security.ksip"))
         {
-            throw KMException("Failed to ln -s " + dirEtc + " " + linkEtc);
+            if (!disable)
+            {
+                disableKysec();
+                disable = true;
+            }
+
+            unsetFilesSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
+            unsetFilesSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
+            unsetDirsSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
+            unsetDirsSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
+        }
+
+        std::string dependsPath = KMStringUtils::buildFilename(d->m_kmOptions->m_directory, "depends");
+        if (fs::exists(dependsPath) && hasKysecAttr(dependsPath, "security.ksip"))
+        {
+            if (!disable)
+            {
+                disableKysec();
+                disable = true;
+            }
+
+            unsetDirsSecurityAttr(dependsPath + "/etc", "security.ksip");
+        }
+
+        if (disable)
+        {
+            enableKysec();
         }
     }
 
@@ -343,6 +394,81 @@ void KMBuild::init(int argc, char **argv)
     d->m_appContext->merge(*d->m_argContext);
 
     KMTrace("KMBuild::init invoke end");
+}
+
+void KMBuild::disableKysec()
+{
+    std::vector<std::string> args;
+    args.push_back("disable");
+
+    KMProcessUtils::spawn("setstatus", args);
+}
+
+void KMBuild::enableKysec()
+{
+    std::vector<std::string> args;
+    args.push_back("enable");
+
+    KMProcessUtils::spawn("setstatus", args);
+}
+
+bool KMBuild::hasKysecAttr(const std::string& path, const std::string& attrName)
+{
+    std::vector<std::string> args;
+    args.push_back("-m");
+    args.push_back(attrName);
+    args.push_back("-d");
+    args.push_back(path);
+
+    std::string result;
+    KMProcessUtils::spawn("getfattr", args, result);
+
+    return KMStringUtils::contains(result, attrName);
+}
+
+void KMBuild::unsetFilesSecurityAttr(const std::string& path, const std::string& attrName)
+{
+    // 例：find . -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
+    std::string cmd("find ");
+    cmd += path;
+    cmd += " -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
+    cmd += attrName;
+    cmd += " {} ";
+
+    KMProcessUtils::spawn("bash", path, { "-c", cmd });
+}
+
+void KMBuild::unsetDirsSecurityAttr(const std::string& path, const std::string& attrName)
+{
+    // 例：find . -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
+    std::string cmd("find ");
+    cmd += path;
+    cmd += " -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
+    cmd += attrName;
+    cmd += " {} ";
+
+    KMProcessUtils::spawn("bash", path, { "-c", cmd });
+}
+
+bool KMBuild::isV10Sp1()
+{
+    std::ifstream file("/etc/os-release");
+    
+    bool isV10Sp1 = false;
+    if (file.is_open())
+    {
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
+            {
+                isV10Sp1 = true;
+                break;
+            }
+        }
+    }
+
+    return isV10Sp1;
 }
 
 void KMBuild::parseOptionsToContext()
@@ -419,12 +545,12 @@ void KMBuild::setupAppInfo()
         d->m_container->addEnv("APP_ID", d->m_id);
         d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
         d->m_container->addEnv("APP_DIRECTORY", "/app");
-        d->m_container->addMount(d->m_resFiles, "/app", "bind", { "rbind" });
+        d->m_container->addMount(d->m_resFiles, "/app", "bind", { "rbind", "rprivate" });
     }
     else
     {
         std::string appDest = "/opt/apps/" + d->m_id + "/files";
-        d->m_container->addMount(d->m_resFiles, appDest, "bind", { "rbind" });
+        d->m_container->addMount(d->m_resFiles, appDest, "bind", { "rbind", "rprivate" });
         d->m_container->addEnv("APP_DIRECTORY", appDest);
         d->m_container->addEnv("APP_INSTALL_PREFIX", appDest);
         d->m_container->addEnv("APP_ID", d->m_id);
@@ -446,7 +572,7 @@ void KMBuild::setupAppInfo()
 
     if (!d->m_kmOptions->m_buildDir.empty() && fs::exists(d->m_kmOptions->m_buildDir))
     {
-        d->m_container->addMount(d->m_kmOptions->m_buildDir, d->m_kmOptions->m_buildDir, "bind", { "rbind" });
+        d->m_container->addMount(d->m_kmOptions->m_buildDir, d->m_kmOptions->m_buildDir, "bind", { "rbind", "rprivate" });
     }
 
     for (const std::string &bindMount : d->m_kmOptions->m_bindMounts)
@@ -457,7 +583,7 @@ void KMBuild::setupAppInfo()
             throw KMException(_("Missing '=' in bind mount option : ") + bindMount);
         }
 
-        d->m_container->addMount(bindMount.substr(pos + 1), bindMount.substr(0, pos), "bind", { "rbind" });
+        d->m_container->addMount(bindMount.substr(pos + 1), bindMount.substr(0, pos), "bind", { "rbind", "rprivate" });
     }
 
     setProcess();
@@ -477,6 +603,7 @@ int KMBuild::run()
         depends_paths.push_back(KMStringUtils::buildFilename(d->m_kmOptions->m_directory, "depends"));
     }
 
+    d->m_container->setUpperdir(d->m_upperdir);
     d->m_container->setupOverlayfs(d->m_baseFiles, d->m_runtimeFiles, d->m_upperdir, d->m_workdir, depends_paths);
     d->m_container->setupBase(d->m_baseDeploy);
     d->m_container->setupRuntime(d->m_runtimeDeploy);
@@ -517,6 +644,7 @@ void KMBuild::cleanup() const
         "/etc/host.conf",
         "/etc/hosts",
         "/etc/gai.conf",
+        "/usr/bin/xdg-open"
     };
 
     for (auto const &cleanup : defaultCleanups)

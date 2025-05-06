@@ -1,16 +1,132 @@
-#!/bin/bash
-# 删除符号链接 (如果存在)
-if [ -L /usr/bin/kaiming ]; then
-	rm -f /usr/bin/kaiming
+input_file="/etc/.kylin-osinfo"
+
+etc_path_ln="/etc"
+lib_path_ln="/lib"
+usr_share_ln="/usr/share"
+bin_ln_V11="/opt/system/bin"
+bin_ln_not_V11="/usr/bin"
+
+etc_path="/opt/system/conf"
+lib_path="/opt/system/lib"
+usr_share="/opt/system/resource"
+bin_path="/opt/kaiming-tools/bin"
+
+is_V11=0
+
+if [ -e "$input_file" ]; then
+    # 逐行读取输入文件
+    while read -r line; do
+        # 检查当前行是否包含特定字段
+        if echo "$line" | grep -q "$specific_field"; then
+            if echo "$line" | grep -q "V11"; then
+                is_V11=1
+            fi
+        fi
+    done < "$input_file"
 fi
 
-if [ -L /usr/bin/kaiming-system-dbus ]; then
-	rm -f /usr/bin/kaiming-system-dbus
-fi
+if [ $is_V11 -eq 0 ]; then
 
+    # 安装 run 运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$etc_path_ln/systemd/system-environment-generators/60-kaiming" ]; then
+        rm "$etc_path_ln/systemd/system-environment-generators/60-kaiming" 
+    fi
 
-if [ -L /usr/bin/kaiming-session-dbus ]; then
-    rm -f /usr/bin/kaiming-session-dbus
+    # 安装 system dbus 运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$etc_path_ln/dbus-1/system.d/org.kylin.kaiming.conf" ]; then
+        rm "$etc_path_ln/dbus-1/system.d/org.kylin.kaiming.conf"
+    fi
+
+    # 安装 system dbus 运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$lib_path_ln/systemd/system/org.kylin.kaiming.service" ]; then
+        rm "$lib_path_ln/systemd/system/org.kylin.kaiming.service"
+    fi
+
+    # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$etc_path_ln/dbus-1/session.d/org.kylin.kaimingsession.conf" ]; then
+        rm "$etc_path_ln/dbus-1/session.d/org.kylin.kaimingsession.conf"
+    fi
+
+    # 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$lib_path_ln/systemd/user/org.kylin.kaimingsession.service" ]; then
+        rm "$lib_path_ln/systemd/user/org.kylin.kaimingsession.service"
+    fi
+
+    # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$usr_share_ln/dbus-1/services/org.kylin.kaimingsessiondbus.service" ]; then
+        rm "$usr_share_ln/dbus-1/services/org.kylin.kaimingsessiondbus.service"
+    fi
+
+    # 安装 XDG_DATA_DIRS 环境变量设置脚本
+    if [ -L "$etc_path_ln/X11/Xsession.d/20kaiming" ]; then
+        rm "$etc_path_ln/X11/Xsession.d/20kaiming"
+    fi
+
+    if [ -L "$etc_path_ln/profile.d/kaiming.sh" ]; then
+        rm "$etc_path_ln/profile.d/kaiming.sh"
+    fi
+
+    if [ -L "$etc_path_ln/ostree/ostree.conf.d/60-kaimingenv.conf" ]; then
+        rm "$etc_path_ln/ostree/ostree.conf.d/60-kaimingenv.conf"
+    fi
+
+    if [ -L "$etc_path_ln/systemd/system.conf.d/kaiming-system-systemd.conf" ]; then
+        rm "$etc_path_ln/systemd/system.conf.d/kaiming-system-systemd.conf"
+    fi
+
+    if [ -L "$etc_path_ln/systemd/user.conf.d/kaiming-user-systemd.conf" ]; then
+        rm "$etc_path_ln/systemd/user.conf.d/kaiming-user-systemd.conf" 
+    fi
+
+    # 安装 kaiming 命令补全脚本
+    if [ -L "$etc_path_ln/bash_completion.d/kaiming_completion.sh" ]; then
+        rm "$etc_path_ln/bash_completion.d/kaiming_completion.sh" 
+    fi
+
+    # 安装 kaiming-custom.xml
+    if [ -L "$usr_share_ln/mime/packages/kaiming-custom.xml" ]; then
+        rm "$usr_share_ln/mime/packages/kaiming-custom.xml"
+    fi
+
+    # 安装 .mo 文件到指定的系统目录
+    if [ -L "$usr_share_ln/locale/zh_CN/LC_MESSAGES/kaiming.mo" ]; then
+        rm "$usr_share_ln/locale/zh_CN/LC_MESSAGES/kaiming.mo" 
+    fi
+
+    if [ -L "${bin_ln_not_V11}/kaiming" ]; then
+        rm "${bin_ln_not_V11}/kaiming"
+    fi
+
+    if [ -L "${bin_ln_not_V11}/kaiming-system-dbus" ]; then
+	    rm "${bin_ln_not_V11}/kaiming-system-dbus"
+    fi
+
+    if [ -L "${bin_ln_not_V11}/kaiming-sessionproxy-dbus" ]; then
+        rm "${bin_ln_not_V11}/kaiming-sessionproxy-dbus"
+    fi
+
+    if [ -L "${bin_ln_not_V11}/kaiming-systemproxy-dbus" ]; then
+        rm "${bin_ln_not_V11}/kaiming-systemproxy-dbus"
+    fi
+    
+    if [ -L "$usr_share_ln/polkit-1/actions/org.kylin.kaiming.policy" ]; then
+        rm "$usr_share_ln/polkit-1/actions/org.kylin.kaiming.policy"
+    fi
+
+else
+
+    if [ -L "${bin_ln_V11}/kaiming" ]; then
+        rm "${bin_ln_V11}/kaiming"
+    fi
+    if [ -L "${bin_ln_V11}/kaiming-system-dbus" ]; then
+	    rm "${bin_ln_V11}/kaiming-system-dbus"
+    fi
+    if [ -L "${bin_ln_V11}/kaiming-sessionproxy-dbus" ]; then
+        rm "${bin_ln_V11}/kaiming-sessionproxy-dbus"
+    fi
+    if [ -L "${bin_ln_V11}/kaiming-systemproxy-dbus" ]; then
+        rm "${bin_ln_V11}/kaiming-systemproxy-dbus"
+    fi
 fi
 
 exit 0

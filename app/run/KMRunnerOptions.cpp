@@ -17,6 +17,7 @@ public:
     bool isHelp;
     bool isDevel;
     bool isFileWarding;
+    std::string detach;
     std::string command;
     std::string ref;
     std::string m_splitOfArgs;
@@ -69,11 +70,21 @@ void KMRunnerOptions::addOptions()
     addOption("help", "h", KMOption::value<bool>(&d_ptr->isHelp)->defaultValue(false), _("display Help Options"));
     addOption("devel", "d", KMOption::value<bool>(&d_ptr->isDevel)->defaultValue(false), _("using the development runtime"));
     addOption("file-forwarding", "f", KMOption::value<bool>(&d_ptr->isFileWarding)->defaultValue(false), _("enable file forwarding"));
-    addOption("command", "", KMOption::value<std::string>(&d_ptr->command), _("display running command example: --command=bash"));
+    addOption("detach", "s", KMOption::value<std::string>(&d_ptr->detach), _("detach the main process\n"
+                                                                             "true: detach the main process\n"
+                                                                             "false: do not detach the main process\n"
+                                                                             "usage: "));
+    addOption("command", "c", KMOption::value<std::string>(&d_ptr->command), _("display running command example: --command=bash"));
 
     //位置选项
     std::stringstream ss;
-    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << "id/version\n"<< std::setw(34) << " " << "id/version/module\n" << std::setw(34) << " " << "id/version/module/channel";
+    ss << _("ref support types:") << "\n"
+       << std::setw(34) << " "
+       << "id/version\n"
+       << std::setw(34) << " "
+       << "id/version/module\n"
+       << std::setw(34) << " "
+       << "id/version/module/channel";
     addPositionOption("ref", KMOption::value<std::string>(&d_ptr->ref), 1, ss.str());
     addPositionOption("--", KMOption::value(&d_ptr->m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
     addPositionOption("args", KMOption::value<std::vector<std::string>>(&d_ptr->args), -1, _("command parameter\n"));
@@ -100,7 +111,7 @@ std::string KMRunnerOptions::getAppId() const
  * @brief 获取启动参数
  * @return vector<string> 返回启动参数
  */
-const std::vector<std::string>& KMRunnerOptions::getArgs() const
+const std::vector<std::string> &KMRunnerOptions::getArgs() const
 {
     return d_ptr->args;
 }
@@ -121,4 +132,27 @@ bool KMRunnerOptions::isDevel() const
 bool KMRunnerOptions::isFileWarding() const
 {
     return d_ptr->isFileWarding;
+}
+
+/**
+ * @brief 获取是否分离参数
+ * @return bool true 分离, false 不分离
+ */
+bool KMRunnerOptions::isDetach() const
+{
+    // 终端运行不能分离
+    if (isatty(fileno(stdin)) == 1)
+    {
+        return false;
+    }
+    if (d_ptr->detach == "true")
+    {
+        return true;
+    }
+    else if (d_ptr->detach == "false")
+    {
+        return false;
+    }
+    // 其他情况执行默认策略,终端运行则不分离,非终端运行则分离
+    return (isatty(fileno(stdin)) == 0);
 }

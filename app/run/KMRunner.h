@@ -112,6 +112,18 @@ private:
     bool mountAutoStart();
 
     /**
+     * @brief 挂载依赖应用目录
+     * @return true 成功 false 失败
+     */
+     bool mountDependAppsDir();
+
+    /**
+     * @brief 挂载运行结束时需要删除的目录
+     * @return true 成功 false 失败
+     */
+    bool mountCleanDir();
+
+    /**
      * @brief 管控设备文件
      * @return true 成功 false 失败
      */

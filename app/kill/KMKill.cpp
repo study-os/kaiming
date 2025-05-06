@@ -17,7 +17,6 @@
 
 using namespace std;
 
-
 class KMKill::Options : public KMOption::Options
 {
 public:
@@ -69,17 +68,18 @@ void KMKill::Options::postParseHook()
 void KMKill::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming kill [option…] ref - Stop the running container application\n"));
-   
+
     //帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("Display Help Options"));
+    addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("Display Help Options"));
 
     //位置选项
     std::stringstream ss;
-    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << _("containerId containerId")<< "\n" << std::setw(34) << " " << _("pid processID")<<"\n" << std::setw(34) << " " << _("id applicationID");
+    ss << _("ref support types:") << "\n"
+       << std::setw(34) << " " << _("containerId containerId") << "\n"
+       << std::setw(34) << " " << _("pid processID") << "\n"
+       << std::setw(34) << " " << _("id applicationID");
     addPositionOption("ref", KMOption::value<std::string>(&args), 1, ss.str());
 }
-
-
 
 REGISTER_SUBCOMMAND_DYNCREATE(kill, KMKill)
 
@@ -97,6 +97,30 @@ KMKill::KMKill()
 
 KMKill::~KMKill()
 {
+}
+
+/**
+ * @brief 清空容器运行目录
+ * @param dir 运行目录
+ * @return true 成功 false 失败
+ */
+bool KMKill::clearRunDir(const std::string &dir)
+{
+    if (dir.empty())
+    {
+        return true;
+    }
+
+    if (fs::exists(dir))
+    {
+        std::error_code ec;
+        if (!fs::remove_all(dir, ec))
+        {
+            KMError("clear run directory failed: " + ec.message());
+        }
+    }
+
+    return true;
 }
 
 /**
@@ -118,7 +142,7 @@ int KMKill::dispose(int argc, char **argv)
         KMError(string("can not find ") + app);
         return EXIT_FAILURE;
     }
-
+    uid_t id = getuid();
     bool bFind = false;
     for (const auto &i : item)
     {
@@ -135,6 +159,19 @@ int KMKill::dispose(int argc, char **argv)
                 return EXIT_FAILURE;
             }
             bFind = true;
+            std::string kaimingDir = string("/run/user/") + to_string(id) + string("/kaiming/") + itemContainerId.annotations.value().at("kaiming.app.id");
+            std::string crunDir = " ";
+            if (id == 0)
+            {
+                crunDir = string("/run/crun/") + itemContainerId.id;
+            }
+            else
+            {
+                crunDir = string("/run/user/") + to_string(id) + string("/crun/") + itemContainerId.id;
+            }
+
+            clearRunDir(kaimingDir);
+            clearRunDir(crunDir);
         }
     }
 

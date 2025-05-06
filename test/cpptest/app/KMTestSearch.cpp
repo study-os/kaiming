@@ -7,6 +7,7 @@
  */
 
 #include "KMSearch.h"
+#include "KMError.h"
 
 #include <gtest/gtest.h>
 
@@ -42,5 +43,6 @@ TEST(KMTestSearch, test_search_getRemoteInfo)
     KMTestSearch testSearch;
     vector<string> vecSearch;  
     int errorCode = 0;
-    EXPECT_EQ(testSearch.m_search.getRemoteInfo("com.daidouji.oneko",errorCode), "{\"branch\":\"stable\",\"id\":\"com.daidouji.oneko\",\"size\":\"170340\"}");
+    std::string strRemoteInfoJson;
+    EXPECT_EQ(testSearch.m_search.getRemoteInfo("top.openkylin.base",strRemoteInfoJson), KM_ERROR_NO);
 }

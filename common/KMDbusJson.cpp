@@ -39,16 +39,6 @@ std::string KMDbusJson::packProgressInfoToJson(const std::string &refId, int pro
     return progressInfo.dump();
 }
 
-std::string KMDbusJson::packRemoteInfoToJson(const std::string &name, int size, const std::string &branch)
-{
-    nlohmann::json remoteInfoJson;
-    remoteInfoJson["name"] = name;
-    remoteInfoJson["size"] = size;
-    remoteInfoJson["branch"] = branch;
-
-    return remoteInfoJson.dump();
-}
-
 std::string KMDbusJson::errorLocalJson()
 {
     nlohmann::json infoJson;

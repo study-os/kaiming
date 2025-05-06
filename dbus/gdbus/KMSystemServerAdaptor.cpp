@@ -1,8 +1,8 @@
 /*
  * @Author: yushuoqi yushuoqi@kylinos.cn
  * @Date: 2024-04-11 20:24:44
- * @LastEditors: yushuoqi yushuoqi@kylinos.cn
- * @LastEditTime: 2024-04-18 21:28:14
+ * @LastEditors: caoxiansheng caoxiansheng@kylinos.cn
+ * @LastEditTime: 2025-05-01 10:25:13
  * @FilePath: /kaiming/app/dbus/KMSystemServerAdaptor.cpp
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  * 
@@ -40,6 +40,7 @@
 #include "common/KMPackageManager.h"
 #include "common/KMFileUtils.h"
 #include "common/KMFolder.h"
+#include "common/KMCheckOverlayIndex.h"
 
 using namespace std;
 
@@ -48,53 +49,53 @@ using namespace std;
 #define KAIMING_DBUS_INTERFACE "org.kylin.kaiming.interface"
 
 static std::map<int, std::string> errorCodes = {
-    { KM_ERROR_NO, "没有错误，操作成功" },
-    { KM_ERROR_CHECK_ENV_FAILED, "检测系统环境失败" },
-    { KM_ERROR_GET_SUMMARY_COMMIT_FAILED, "得到摘要commit失败" },
-    { KM_ERROR_INVALID_ARGS, "非法传入参数" },
-    { KM_ERROR_NEED_NEW_VERSION, "软件包或运行时需要更新的版本" },
-    { KM_ERROR_ALREADY_INSTALLED, "系统已安装该软件包" },
-    { KM_ERROR_NOT_INSTALLED, "系统未安装软件包" },
-    { KM_ERROR_INSTALL_ONLY_PULLED, "软件包或运行时只拉取到本地仓库，但不安装" },
-    { KM_ERROR_DIFFERENT_REMOTE, "软件包或运行时已安装，但是来自于不同的远程仓库源" },
-    { KM_ERROR_INSTALL_SKIPPED, "软件包运行或软件或运行时因为更早的错误跳过安装" },
-    { KM_ERROR_REMOTE_NOT_FOUND, "未找到具体的远程仓库源" },
-    { KM_ERROR_RUNTIME_NOT_FOUND, "未找到运行时" },
-    { KM_ERROR_REF_NOT_FOUND, "未找到完整的ref引用" },
-    { KM_ERROR_REF_COMMIT_NOT_FOUND, "未找到ref对应的commit信息" },
-    { KM_ERROR_DOWNGRADE, "拉取的commit是一个更新包，但更新包不被允许安装" },
-    { KM_ERROR_INVALID_REF, "非法的ref引用" },
-    { KM_ERROR_INVALID_DATA, "非法的数据" },
-    { KM_ERROR_SETUP_FAILED, "沙箱建立失败" },
-    { KM_ERROR_EXPORT_FAILED, "导出数据失败" },
-    { KM_ERROR_REMOTE_USED, "远程仓库不允许卸载" },
-    { KM_ERROR_RUNTIME_USED, "运行时不允许被卸载" },
-    { KM_ERROR_INVALID_NAME, "非法的软件包、运行时或仓库源名称" },
-    { KM_ERROR_OUT_OF_SPACE, "磁盘用尽，需要更多磁盘空间" },
-    { KM_ERROR_WRONG_USER, "错误用户试图操作，比如非root用户试图执行root权限操作" },
-    { KM_ERROR_NOT_CACHED, "得到摘要失败" },
-    { KM_ERROR_PERMISSION_DENIED, "由于系统策略，该操作不被允许" },
-    { KM_ERROR_DECOMPRESSION_FAILED, "文件解压失败" },
-    { KM_ERROR_CURL_DOWNLOAD_FAILED, "curl下载文件失败" },
-    { KM_ERROR_LOAD_FILE_FAILED, "加载文件失败" },
-    { KM_ERROR_GET_SUBSUMMARY_GVARIANT_FAILED, "解析摘要信息失败" },
-    { KM_ERROR_GET_REF_INFO_FAILED, "获取ref信息失败" },
-    { KM_ERROR_NO_COLLECTIONID, "没有collection id" },
-    { KM_ERROR_NOTHING_TO_DO, "无事可做" },
-    { KM_ERROR_GET_COMMIT_DATA_FAILED, "获取commit数据失败" },
-    { KM_ERROR_DEPLOY_DATA_FAILED, "部署数据到系统失败" },
-    { KM_ERROR_FOUND_REMOTE_REF_FAILED, "未找到远程仓库对应的ref" },
-    { KM_ERROR_DELETE_EXPORT_FILES_FAILED, "删除exports文件失败" },
-    { KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败" },
-    { KM_ERROR_DELETE_DEPLOY_TAG_FAILED, "删除deploy tag失败" },
-    { KM_ERROR_DELETE_REF_TAG_FAILED, "删除ref tag失败" },
-    { KM_ERROR_PRUNE_REPO_FAILED, "精简仓库失败" },
-    { KM_ERROR_NOT_NEED_UPDATE, "不需要更新" },
-    { KM_ERROR_LOAD_METADATA_FILE_FAILED, "加载 metadata 文件失败" },
-    { KM_ERROR_UNINSTALL_FAILED, "卸载应用失败" },
-    { KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
-    { KM_ERROR_NO_MD5_FILES, "签名文件不存在"},
-    { KM_ERROR_SIGN_FAILED, "验签失败"},
+    {KM_ERROR_NO, "没有错误，操作成功"},
+    {KM_ERROR_CHECK_ENV_FAILED, "检测系统环境失败"},
+    {KM_ERROR_GET_SUMMARY_COMMIT_FAILED, "得到摘要commit失败"},
+    {KM_ERROR_INVALID_ARGS, "非法传入参数"},
+    {KM_ERROR_NEED_NEW_VERSION, "软件包或运行时需要更新的版本"},
+    {KM_ERROR_ALREADY_INSTALLED, "系统已安装该软件包"},
+    {KM_ERROR_NOT_INSTALLED, "系统未安装软件包"},
+    {KM_ERROR_INSTALL_ONLY_PULLED, "软件包或运行时只拉取到本地仓库，但不安装"},
+    {KM_ERROR_DIFFERENT_REMOTE, "软件包或运行时已安装，但是来自于不同的远程仓库源"},
+    {KM_ERROR_INSTALL_SKIPPED, "软件包运行或软件或运行时因为更早的错误跳过安装"},
+    {KM_ERROR_REMOTE_NOT_FOUND, "未找到具体的远程仓库源"},
+    {KM_ERROR_RUNTIME_NOT_FOUND, "未找到运行时"},
+    {KM_ERROR_REF_NOT_FOUND, "未找到完整的ref引用"},
+    {KM_ERROR_REF_COMMIT_NOT_FOUND, "未找到ref对应的commit信息"},
+    {KM_ERROR_DOWNGRADE, "拉取的commit是一个更新包，但更新包不被允许安装"},
+    {KM_ERROR_INVALID_REF, "非法的ref引用"},
+    {KM_ERROR_INVALID_DATA, "非法的数据"},
+    {KM_ERROR_SETUP_FAILED, "沙箱建立失败"},
+    {KM_ERROR_EXPORT_FAILED, "导出数据失败"},
+    {KM_ERROR_REMOTE_USED, "远程仓库不允许卸载"},
+    {KM_ERROR_RUNTIME_USED, "运行时不允许被卸载"},
+    {KM_ERROR_INVALID_NAME, "非法的软件包、运行时或仓库源名称"},
+    {KM_ERROR_OUT_OF_SPACE, "磁盘用尽，需要更多磁盘空间"},
+    {KM_ERROR_WRONG_USER, "错误用户试图操作，比如非root用户试图执行root权限操作"},
+    {KM_ERROR_NOT_CACHED, "得到摘要失败"},
+    {KM_ERROR_PERMISSION_DENIED, "由于系统策略，该操作不被允许"},
+    {KM_ERROR_DECOMPRESSION_FAILED, "文件解压失败"},
+    {KM_ERROR_CURL_DOWNLOAD_FAILED, "curl下载文件失败"},
+    {KM_ERROR_LOAD_FILE_FAILED, "加载文件失败"},
+    {KM_ERROR_GET_SUBSUMMARY_GVARIANT_FAILED, "解析摘要信息失败"},
+    {KM_ERROR_GET_REF_INFO_FAILED, "获取ref信息失败"},
+    {KM_ERROR_NO_COLLECTIONID, "没有collection id"},
+    {KM_ERROR_NOTHING_TO_DO, "无事可做"},
+    {KM_ERROR_GET_COMMIT_DATA_FAILED, "获取commit数据失败"},
+    {KM_ERROR_DEPLOY_DATA_FAILED, "部署数据到系统失败"},
+    {KM_ERROR_FOUND_REMOTE_REF_FAILED, "未找到远程仓库对应的ref"},
+    {KM_ERROR_DELETE_EXPORT_FILES_FAILED, "删除exports文件失败"},
+    {KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
+    {KM_ERROR_DELETE_DEPLOY_TAG_FAILED, "删除deploy tag失败"},
+    {KM_ERROR_DELETE_REF_TAG_FAILED, "删除ref tag失败"},
+    {KM_ERROR_PRUNE_REPO_FAILED, "精简仓库失败"},
+    {KM_ERROR_NOT_NEED_UPDATE, "不需要更新"},
+    {KM_ERROR_LOAD_METADATA_FILE_FAILED, "加载 metadata 文件失败"},
+    {KM_ERROR_UNINSTALL_FAILED, "卸载应用失败"},
+    {KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
+    {KM_ERROR_NO_MD5_FILES, "签名文件不存在"},
+    {KM_ERROR_SIGN_FAILED, "验签失败"},
 };
 
 static std::string getErrorMessage(int errorCode)
@@ -151,12 +152,12 @@ public:
         m_folder = shared_ptr<KMFolder>(new KMFolder());
     }
 
-    ~KMSystemServerAdaptor() { }
+    ~KMSystemServerAdaptor() {}
 
     gboolean install(KaimingInterface *object, GDBusMethodInvocation *invocation, const gchar *name, const gchar *branch)
     {
         kmlogger.info("begin call install api, m_installRunningFlag=%d", m_installRunningFlag);
-        
+
         if (m_installRunningFlag)
         {
             return false;
@@ -277,7 +278,7 @@ public:
         kmlogger.info("begin update");
 
         int updateErrorNumber;
-       
+
         std::cout << "update thread!" << std::endl;
         // 调用真实安装函数，并传递回调函数,不阻塞主线程，在子线程中异步处理
         int ret = m_update->updateSoftwareCenter(name, branch, updateErrorNumber, updatecallback);
@@ -351,7 +352,7 @@ public:
         kmlogger.info("end emit getLocalInfo signal");
 
         // 创建一个 GVariant 来封装字符串
-        GVariant* result = g_variant_new("(s)", localInfoJson.c_str());
+        GVariant *result = g_variant_new("(s)", localInfoJson.c_str());
 
         // 返回结果给调用方
         g_dbus_method_invocation_return_value(invocation, result);
@@ -365,13 +366,14 @@ public:
      * branch为空： 返回信息失败
      * branch不为空： 返回信息正确后，另外商店也能获取到发布平台发布的应用信息，商店就可以正确显示该应用
      */
+
+
     gboolean getRemoteInfomation(KaimingInterface *object, GDBusMethodInvocation *invocation, const gchar *name)
     {
-        kmlogger.info("begin call getRemoteInfo api");
+        kmlogger.info("begin call getRemoteInfo api, ID: %s", name);
 
-        int errorCode;
-
-        string remoteInfoJson = m_kmRemoteInfo->getRemoteInfo(name, errorCode);
+        string remoteInfoJson;
+        int errorCode = m_kmRemoteInfo->getRemoteInfo(name, remoteInfoJson);
 
         kmlogger.info("before emit getRemoteInfo signal");
         // 发送 getremoteinfosignal 信号
@@ -379,7 +381,7 @@ public:
         kmlogger.info("end emit getRemoteInfo signal");
 
         // 创建一个 GVariant 来封装字符串
-        GVariant* result = g_variant_new("(s)", remoteInfoJson.c_str());
+        GVariant *result = g_variant_new("(s)", remoteInfoJson.c_str());
 
         // 返回结果给调用方
         g_dbus_method_invocation_return_value(invocation, result);
@@ -449,7 +451,6 @@ public:
         g_signal_emit_by_name(object, "isupgradablesignal", name, errorCode, 0, getErrorMessage(errorCode).c_str());
         kmlogger.info("end emit isUpgradable signal");
 
-
         bool sucess = false;
         if (isUpgradabled == true)
         {
@@ -472,11 +473,7 @@ public:
         int errorCode;
 
         // 下载和解析清单依赖文件 summary.json
-        fs::path repoPath = folder.getRepoPath(); // /opt/kaiming/repo
-
-        KMOSTreeHandler ostreeManager(repoPath.string());
-
-        string ostreeRepoUrl = ostreeManager.getRemoteUrl(REPO_NAME);
+        string ostreeRepoUrl = m_getRemoteSummary->getRemoteUrl(REPO_NAME);
         std::string summaryUrl = ostreeRepoUrl.append("/").append("summary.json");
 
         fs::path basePath = folder.getPath();
@@ -503,7 +500,7 @@ public:
 
     // 静态适配器方法，用于连接 GDBus 信号   KaimingInterface需与xml自动生成的.c中的一致
     static gboolean handleInstall(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                            const gchar *name, const gchar *branch, gpointer user_data)
+                                  const gchar *name, const gchar *branch, gpointer user_data)
     {
         // 将 user_data 转换为 KMSystemServerAdaptor 实例
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
@@ -511,71 +508,71 @@ public:
     }
 
     static gboolean handleInstallOfflinePackage(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                            const gchar *name, const gchar *branch, gpointer user_data)
+                                                const gchar *name, const gchar *branch, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->installOfflinePackage(object, invocation, name, branch);
     }
 
     static gboolean handleUpdate(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                         const gchar *name, const gchar *branch, gpointer user_data)
+                                 const gchar *name, const gchar *branch, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->update(object, invocation, name, branch);
     }
 
     static gboolean handleUninstall(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                                 const gchar *name, const gchar *branch, gpointer user_data)
+                                    const gchar *name, const gchar *branch, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->uninstall(object, invocation, name, branch);
     }
 
     static gboolean handleGetLocalInfo(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                          const gchar *name, gpointer user_data)
+                                       const gchar *name, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->getLocalInfomation(object, invocation, name);
     }
-    
+
     static gboolean handleGetRemoteInfo(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                         const gchar *name, gpointer user_data)
+                                        const gchar *name, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->getRemoteInfomation(object, invocation, name);
     }
 
     static gboolean handleIsInstalled(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                         const gchar *name, gpointer user_data)
+                                      const gchar *name, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->isInstalled(object, invocation, name);
     }
 
     static gboolean handleIsUpgradable(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                         const gchar *name, gpointer user_data)
+                                       const gchar *name, gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->isUpgradable(object, invocation, name);
     }
 
     static gboolean handleGetRemoteSummary(KaimingInterface *object, GDBusMethodInvocation *invocation,
-                                          gpointer user_data)
+                                           gpointer user_data)
     {
         KMSystemServerAdaptor *instance = static_cast<KMSystemServerAdaptor *>(user_data);
         return instance->getRemoteSummary(object, invocation);
     }
 
 private:
-    shared_ptr<KMPackageManager> m_install;     // 安装
-    shared_ptr<KMPackageManager> m_installOfflinePackage;     // 离线安装
-    shared_ptr<KMPackageManager> m_uninstall;      // 卸载
-    shared_ptr<KMPackageManager> m_update;            // 更新
-    shared_ptr<KMInfoCommand> m_kmLocalInfo;  // 获取本地信息
-    shared_ptr<KMSearch> m_kmRemoteInfo; // 获取远程信息
-    shared_ptr<KMPackageManager> m_isInstalled; // 开明包管理
-    shared_ptr<KMPackageManager> m_isUpgradable; // 开明包是否可更新
-    shared_ptr<KMPackageManager> m_getRemoteSummary; // 是否更新summary.json
+    shared_ptr<KMPackageManager> m_install;               // 安装
+    shared_ptr<KMPackageManager> m_installOfflinePackage; // 离线安装
+    shared_ptr<KMPackageManager> m_uninstall;             // 卸载
+    shared_ptr<KMPackageManager> m_update;                // 更新
+    shared_ptr<KMInfoCommand> m_kmLocalInfo;              // 获取本地信息
+    shared_ptr<KMSearch> m_kmRemoteInfo;                  // 获取远程信息
+    shared_ptr<KMPackageManager> m_isInstalled;           // 开明包管理
+    shared_ptr<KMPackageManager> m_isUpgradable;          // 开明包是否可更新
+    shared_ptr<KMPackageManager> m_getRemoteSummary;      // 是否更新summary.json
     shared_ptr<KMFolder> m_folder;
 
     std::thread m_installThread;
@@ -598,9 +595,9 @@ static void on_bus_acquired(GDBusConnection *connection, const gchar *name, gpoi
 {
     GError *error = NULL;
     // 获取 KMSystemServerAdaptor 实例
-    KMSystemServerAdaptor *handler = static_cast<KMSystemServerAdaptor *>(user_data); 
+    KMSystemServerAdaptor *handler = static_cast<KMSystemServerAdaptor *>(user_data);
     // 创建一个新的 Service 对象  需与xml自动生成的.c中的一致
-    KaimingInterface *service = kaiming_interface_skeleton_new();           
+    KaimingInterface *service = kaiming_interface_skeleton_new();
     // 将 Service 对象的方法调用与 KMSystemServerAdaptor 的方法连接起来   "handle-install-offline-package"需与xml自动生成的.c中的一致
     g_signal_connect(service, "handle-install", G_CALLBACK(KMSystemServerAdaptor::handleInstall), handler);
     g_signal_connect(service, "handle-install-offline-package", G_CALLBACK(KMSystemServerAdaptor::handleInstallOfflinePackage), handler);
@@ -623,8 +620,10 @@ static void on_bus_acquired(GDBusConnection *connection, const gchar *name, gpoi
 
 int main(int argc, char *argv[])
 {
+    // 检查 overlay 配置文件
+    KMCheckOverlayIndex::checkOverlayConfig();
     // 创建主循环对象
-    GMainLoop *loop; 
+    GMainLoop *loop;
     guint owner_id;
 
     // 创建 KMSystemServerAdaptor 实例
@@ -635,12 +634,12 @@ int main(int argc, char *argv[])
                               on_bus_acquired, NULL, NULL, &handler, NULL);
 
     // 创建主循环
-    loop = g_main_loop_new(NULL, FALSE); 
+    loop = g_main_loop_new(NULL, FALSE);
     // 进入循环
-    g_main_loop_run(loop);               
+    g_main_loop_run(loop);
 
     // 取消 D-Bus 名称的所有权 释放资源
-    g_bus_unown_name(owner_id); 
+    g_bus_unown_name(owner_id);
     // 释放 GMainLoop 对象
     g_main_loop_unref(loop);
 

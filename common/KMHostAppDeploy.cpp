@@ -22,6 +22,7 @@ public:
     fs::path m_infoPath;
     std::set<std::string> m_SynchronizedFiles;
     std::vector<std::string> m_vecService;
+    std::vector<std::string> m_vecSysGroup;
 };
 
 KMHostAppDeploy::KMHostAppDeploy(const std::string& infoPath)
@@ -39,13 +40,14 @@ bool KMHostAppDeploy::loadHostAppInfo()
     fs::path infoFile = d->m_versionDataPath / "info.json";
     if (!fs::exists(infoFile))
     {
-        KMInfo("can't find app info file: " + infoFile.string());
+        kmlogger.info("can't find app info file: %s", infoFile.string().c_str());
         return false;
     }
 
     KMInfoJson infoJson;
     infoJson.loadFile(infoFile);
     d->m_vecService = infoJson.getAnnotations().service;
+    d->m_vecSysGroup = infoJson.getAnnotations().sysgroup;
     return infoJson.getAnnotations().hostapp;
 }
 
@@ -164,6 +166,26 @@ void KMHostAppDeploy::handleSchemaCompilation()
 
 void KMHostAppDeploy::startServices()
 {
+    for(const auto &sysgroup : d->m_vecSysGroup) {
+        if(sysgroup.empty()) {
+            KMDebug("Empty system group found, skipping...");
+            continue;
+        }
+
+        std::ostringstream sysGroupCommand;
+        sysGroupCommand << "addgroup --system " << sysgroup;
+
+        int result = system(sysGroupCommand.str().c_str());
+        if (result != 0)
+        {
+            KMError("Failed to add system group: " + sysgroup + " (exit code: " + std::to_string(result) + ")");
+        }
+        else
+        {
+            KMInfo("Successfully add system group: " + sysgroup);
+        }
+    }
+
     for (const auto &service : d->m_vecService)
     {
         if (service.empty())
@@ -171,15 +193,21 @@ void KMHostAppDeploy::startServices()
             KMDebug("Empty service name found, skipping...");
             continue;
         }
+
+        int reloadResult = system("systemctl daemon-reload");
+        if (reloadResult != 0)
+        {
+            KMError("Failed to reload systemd daemon (exit code: " + std::to_string(reloadResult) + ")");
+            continue;
+        }
+
         std::ostringstream serviceCommand;
         serviceCommand << "systemctl enable --now " << service;
 
         int result = system(serviceCommand.str().c_str());
-
         if (result != 0)
         {
-            KMError("Failed to enable and start service: " + service +
-                    " (exit code: " + std::to_string(result) + ")");
+            KMError("Failed to enable and start service: " + service + " (exit code: " + std::to_string(result) + ")");
         }
         else
         {
@@ -191,10 +219,19 @@ void KMHostAppDeploy::startServices()
 void KMHostAppDeploy::writeSynchronizedFileList()
 {
     fs::path synchronizedPath = d->m_infoPath / (d->m_downloadRefId + ".hostlist");
+    if (!fs::exists(d->m_infoPath))
+    {
+        if (!fs::create_directories(d->m_infoPath))
+        {
+            kmlogger.error("Failed to create directory: %s", d->m_infoPath.string().c_str());
+            return;
+        }
+    }
+
     std::ofstream listFile(synchronizedPath, std::ios::out | std::ios::trunc);
     if (!listFile)
     {
-        KMError("Failed to open file " + synchronizedPath.string());
+        kmlogger.error("Failed to open file: %s", synchronizedPath.string().c_str());
         return;
     }
 
@@ -281,7 +318,7 @@ std::set<std::string> KMHostAppDeploy::readSynchronizedFileList(const fs::path &
     std::ifstream listFile(listPath);
     if (!listFile)
     {
-        KMInfo("Failed to open synchronized file list: " + listPath.string());
+        kmlogger.error("Failed to open synchronized file list: %s", listPath.string().c_str());
         return fileSet;
     }
 

@@ -238,6 +238,8 @@ public:
      * @return std::string
      */
     static std::string removeLastPartWithDelimiter(const std::string &ref);
+
+    static std::string extractPackageId(const std::string& path);
 };
 
 #endif // !__KMSTRINGUTILS_H__

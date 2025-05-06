@@ -220,23 +220,33 @@ msgid ""
 " \tkaiming repair [options…] [quote…] - repair applications or runtime\n"
 msgstr "\n用法:\n \tkaiming repair [选项…] [引用…] - 修复应用程序或运行时\n"
 
-#: app/run/KMRunnerOptions.cpp:52
+#: app/run/KMRunnerOptions.cpp:66
 msgid ""
 "\n"
 "Describe:\n"
 " \tkaiming run [OPTION…] ref [[--] args] - run the installed application\n"
 msgstr "\n说明:\n \tkaiming run [OPTION…] ref [[--] args] - 运行已安装的应用\n"
 
-#: app/run/KMRunnerOptions.cpp:55
+#: app/run/KMRunnerOptions.cpp:70
 msgid "using the development runtime"
 msgstr "使用开发运行时"
 
-#: app/run/KMRunnerOptions.cpp:56
+#: app/run/KMRunnerOptions.cpp:71
 msgid "enable file forwarding"
 msgstr "启用文件转发"
 
-#: app/run/KMRunnerOptions.cpp:57
-msgid "display running command example: -- command=bash"
+#: app/run/KMRunnerOptions.cpp:72
+msgid "detach the main process\n"
+      "true: detach the main process\n"
+      "false: do not detach the main process\n"
+      "usage: "
+msgstr "是否分离主进程:\n                                  "
+       "true:分离主进程\n                                  "
+       "false:不分离主进程\n                                  "
+       "不设置:默认策略,终端运行则不分离,非终端运行则分离"
+
+#: app/run/KMRunnerOptions.cpp:73
+msgid "display running command example: --command=bash"
 msgstr "显示运行命令 例:--command=bash"
 
 #: app/run/KMRunnerOptions.cpp:60
@@ -268,7 +278,7 @@ msgid ""
 "\n"
 "Usage:\n"
 " \tkaiming update [options] [quote…] - upgrade package description\n"
-msgstr "\n用法:\n \tkaiming upgrade - 升级软件包\n"
+msgstr "\n用法:\n \tkaiming update - 升级软件包\n"
 
 #: app/update/KMUpgrade.cpp:77
 msgid ""
@@ -471,8 +481,8 @@ msgstr "删除无用依赖"
 msgid "Run a command in a running container"
 msgstr "在正在运行的容器中运行命令"
 
-msgid "Signature verification failed, installation stopped"
-msgstr "签名验证失败，停止安装"
+msgid "Signature file not exist, installation stopped"
+msgstr "签名文件不存在，停止安装"
 
 msgid "skip signature verification during installation"
 msgstr "安装时跳过签名验证"
@@ -505,7 +515,7 @@ msgid "There are "
 msgstr "有 "
 
 msgid " packages available for upgrade. Please run 'kaiming update --upgradable' to check them."
-msgstr " 个软件包可以升级。请执行 ‘kaiming update --upgradable’ 来查看它们。"
+msgstr " 个软件包可以升级。请执行 'kaiming update --upgradable' 来查看它们。"
 
 msgid "List all upgradable applications"
 msgstr "列出所有可升级的应用"
@@ -518,3 +528,15 @@ msgstr "仓库中未找到该软件包的依赖:"
 
 msgid "The dependencies of these software packages cannot be satisfied: "
 msgstr "这些软件包的依赖无法被满足: "
+
+msgid "Search matching packages... "
+msgstr "正在搜索匹配的软件包...... "
+
+msgid "Signature verification failed"
+msgstr "验签失败"
+
+msgid "Failed to delete temporary directory"
+msgstr "删除临时目录失败"
+
+msgid "Verify file MD5 checksum "
+msgstr "校验文件MD5值 "

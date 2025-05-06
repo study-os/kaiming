@@ -10,10 +10,10 @@
 #include "KMConfigData.h"
 #include "KMCrun.h"
 
-#include <unistd.h>
-#include <memory>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <unistd.h>
 #include <unordered_set>
 #include <uuid/uuid.h>
 
@@ -56,8 +56,10 @@ void KMContainer::initTemplate()
     d_ptr->cfg.domainname = "kaiming";
     d_ptr->cfg.root = Root{ "rootfs", false };
     d_ptr->cfg.linuxConfig = Linux{};
-    IDMap uidMap = (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getuid(), getuid(), 1 };
-    IDMap gidMap = (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getgid(), getgid(), 1 };
+    IDMap uidMap =
+        (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getuid(), getuid(), 1 };
+    IDMap gidMap =
+        (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getgid(), getgid(), 1 };
     d_ptr->cfg.linuxConfig->uidMappings = std::vector<IDMap>{ uidMap };
     d_ptr->cfg.linuxConfig->gidMappings = std::vector<IDMap>{ uidMap };
     d_ptr->cfg.linuxConfig->namespaces = { { "pid" }, { "mount" }, { "uts" }, { "user" } };
@@ -72,7 +74,12 @@ void KMContainer::setUidMappings(const std::vector<IDMap> &uidMappings)
     if (!d_ptr->cfg.linuxConfig)
     {
         d_ptr->cfg.linuxConfig = Linux{};
-        d_ptr->cfg.linuxConfig->namespaces = { { "pid" }, { "mount" }, { "uts" }, { "user" } };
+        d_ptr->cfg.linuxConfig->namespaces = {
+            { "pid" },
+            { "mount" },
+            { "uts" },
+            { "user" }
+        };
     }
 
     d_ptr->cfg.linuxConfig->uidMappings = uidMappings;
@@ -87,7 +94,12 @@ void KMContainer::setGidMappings(const std::vector<IDMap> &gidMappings)
     if (!d_ptr->cfg.linuxConfig)
     {
         d_ptr->cfg.linuxConfig = Linux{};
-        d_ptr->cfg.linuxConfig->namespaces = { { "pid" }, { "mount" }, { "uts" }, { "user" } };
+        d_ptr->cfg.linuxConfig->namespaces = {
+            { "pid" },
+            { "mount" },
+            { "uts" },
+            { "user" }
+        };
     }
 
     d_ptr->cfg.linuxConfig->gidMappings = gidMappings;
@@ -375,7 +387,8 @@ Root KMContainer::getRoot()
  * @param key 键
  * @param value 值
  */
-void KMContainer::addAnnotation(const std::string &key, const std::string &value)
+void KMContainer::addAnnotation(const std::string &key,
+                                const std::string &value)
 {
     if (d_ptr->cfg.annotations)
     {
@@ -540,7 +553,9 @@ void KMContainer::addProcessEnv(const std::vector<std::string> &env)
     if (!d_ptr->cfg.process)
         d_ptr->cfg.process = Process{};
 
-    d_ptr->cfg.process->env.insert(d_ptr->cfg.process->env.end(), std::make_move_iterator(env.begin()), std::make_move_iterator(env.end()));
+    d_ptr->cfg.process->env.insert(d_ptr->cfg.process->env.end(),
+                                   std::make_move_iterator(env.begin()),
+                                   std::make_move_iterator(env.end()));
 }
 
 /**
@@ -746,7 +761,12 @@ bool KMContainer::run(const bool &wait)
         return false;
     }
 
-    vector<string> args = { "--cgroup-manager=disabled", "run", "-b", runDir, containerID };
+    vector<string> args = { "--cgroup-manager=disabled", "run", "-b", runDir };
+    if (!wait)
+    {
+        args.emplace_back("--detach");
+    }
+    args.emplace_back(containerID);
     if (!KMCrun::exec(args, wait))
     {
         clearRunDir(runDir);
@@ -761,11 +781,7 @@ bool KMContainer::run(const bool &wait)
     return true;
 }
 
-/**
- * @brief 生成运行参数
- * @return true 成功，false 失败
- */
-bool KMContainer::genRunDir(std::string &dir, std::string &uuid)
+std::string KMContainer::generateUUID()
 {
     uuid_t uuidtime;
     // 生成基于时间的UUID
@@ -774,17 +790,56 @@ bool KMContainer::genRunDir(std::string &dir, std::string &uuid)
     // 将UUID转换为字符串格式
     std::array<char, 64> uuidarray;
     uuid_unparse(uuidtime, uuidarray.data());
-    uuid = string(uuidarray.data());
+    return std::string(uuidarray.data());
+}
 
-    if (uuid.empty())
+/**
+ * @brief 生成运行参数
+ * @return true 成功，false 失败
+ */
+bool KMContainer::genRunDir(std::string &dir, std::string &uuid)
+{
+    dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") +
+          d_ptr->id;
+    if (!fs::exists(dir))
     {
-        KMError("generate uuid failed");
-        return false;
+        uuid = generateUUID();
+        if (uuid.empty())
+        {
+            KMError("generate uuid failed");
+            return false;
+        }
+        dir = dir + "/" + uuid;
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        if (ec)
+        {
+            KMError("create /run/user/ directory failed: " + ec.message());
+            return false;
+        }
     }
-
-    // 创建运行目录
-    dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") + d_ptr->id + string("/") + uuid;
-
+    else
+    {
+        for (const auto &entry : fs::directory_iterator(dir))
+        {
+            if (fs::is_directory(entry.status()))
+            {
+                uuid = entry.path().filename().string();
+            }
+        }
+        if (uuid.empty())
+        {
+            uuid = generateUUID();
+        }
+        dir = dir + "/" + uuid;
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        if (ec)
+        {
+            KMError("create /run/user/ directory failed: " + ec.message());
+            return false;
+        }
+    }
     return true;
 }
 
@@ -911,8 +966,9 @@ static std::map<int, std::string> allCapabilitiesMap = {
  * @brief 根据给定的权限 ID 列表，获取对应权限能力的字符串表示
  * @param ids 权限ID的列表
  * @return 权限字符串的列表，表示输入ID对应的权限能力
-*/
-std::vector<std::string> KMContainer::getCapabilities(const std::vector<int> &ids)
+ */
+std::vector<std::string>
+KMContainer::getCapabilities(const std::vector<int> &ids)
 {
     std::vector<std::string> result;
     for (int id : ids)
@@ -969,7 +1025,8 @@ void KMContainer::setProcessPermittedCapabilities(const std::vector<int> &ids)
  * @brief 设置process的capabilities的inheritable的权限能力
  * @param ids 权限 ID 的列表
  */
-void KMContainer::setProcessInheritableCapabilities(const std::vector<int> &ids)
+void KMContainer::setProcessInheritableCapabilities(
+    const std::vector<int> &ids)
 {
     if (!d_ptr->cfg.process->capabilities)
     {
@@ -1030,7 +1087,7 @@ void KMContainer::genConfigTo(const std::string &dir)
 
 /**
  * @brief 获取KMConfigDbata对象
- * @return KMConfigDbata 
+ * @return KMConfigDbata
  */
 KMConfigDbata KMContainer::getConfig()
 {

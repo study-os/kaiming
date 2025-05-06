@@ -20,24 +20,12 @@ override_dh_auto_install:
 	dh_auto_install
 	# 调用脚本收集二进制依赖库
 	mkdir -p debian/kaiming/opt/kaiming-tools/lib/
-	./shells/collect_dependencies.sh
+	# 进行依赖复制和rpath设置
+	./shells/bundle_dependencies.sh
 
-	# 安装运行所需的脚本
-	install -m 755 shells/kaiming_setlibrary.sh debian/kaiming/opt/kaiming-tools/bin/
-	install -m 755 shells/kaiming_crun.sh debian/kaiming/opt/kaiming-tools/bin/
-	install -m 755 shells/kaiming-system-dbus.sh debian/kaiming/opt/kaiming-tools/bin/
-	install -m 755 shells/kaiming-session-dbus.sh debian/kaiming/opt/kaiming-tools/bin/
-	
 override_dh_shlibdeps:
 	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info -- -l/opt/kaiming-tools/lib
-#TODO暂时删除，后续可能更改路径
+
 override_dh_installdocs:
-#	mkdir -p $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming
 
 override_dh_installchangelogs:
-#	cp -a debian/changelog $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
-#	cp -a debian/copyright $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/copyright
-#	chmod -x  $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
-#	gzip -9 -f $(CURDIR)/debian/kaiming/opt/kaiming-tools/share/doc/kaiming/changelog.Debian
-
-

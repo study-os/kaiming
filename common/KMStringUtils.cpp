@@ -573,3 +573,23 @@ std::string KMStringUtils::removeLastPartWithDelimiter(const std::string &ref)
         return ref;
     }
 }
+
+std::string KMStringUtils::extractPackageId(const std::string &path)
+{
+    const std::vector<std::string> kinds = {"/base/", "/runtime/", "/app/", "/depend/"};
+
+    for (const auto &kind : kinds)
+    {
+        size_t pos = path.find(kind);
+        if (pos != std::string::npos)
+        {
+            size_t start = pos + kind.length();
+            size_t end = path.find('/', start);
+            if (end != std::string::npos)
+            {
+                return path.substr(start, end - start);
+            }
+        }
+    }
+    return "";
+}

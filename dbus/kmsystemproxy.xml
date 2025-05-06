@@ -1,0 +1,10 @@
+  <!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+ <node name="org.kylin.proxy">
+  <interface name="org.kaiming.proxy.system">
+    <method name="startBinaryAsUser">
+      <arg type="i" name="uid" direction="in"/>
+      <arg type="s" name="binary" direction="in"/>
+      <arg type="s" name="output" direction="out"/>
+    </method>
+  </interface>
+</node>

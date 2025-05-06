@@ -13,6 +13,7 @@
 #include <locale>
 #include <string>
 #include <vector>
+#include <filesystem>
 #include <sys/types.h>
 #include <sys/stat.h>
 
@@ -21,6 +22,9 @@
 #include "common/KMBuildinOptions.h"
 #include "common/kmtranslation.h"
 #include "common/KMSubCommand.h"
+#include "common/KMInstalledAppQuery.h"
+
+namespace fs = std::filesystem;
 
 class KMApplication::Options : public KMOption::Options
 {
@@ -163,6 +167,12 @@ void KMApplication::init()
                                                      { "build-finish", _("Finish a build dir for export") },
                                                      { "build-export", _("Export ok package") } });
 
+    std::string filename = fs::path(d->m_argv[0]).filename().string();
+    if (filename != "kaiming")
+    {
+        specialHandle(filename);
+    }
+
     d->m_kmOptions->parseCommandLine(d->m_argc, d->m_argv);
 
     KMLogger::instance().setLogLevel(d->m_kmOptions->logLevel());
@@ -195,4 +205,46 @@ int KMApplication::exec()
     }
 
     return ret;
+}
+
+/**
+  * @brief 处理应用程序调用情况
+  * @param fileName 应用程序文件名
+  */
+void KMApplication::specialHandle(const std::string &fileName)
+{
+    KMInstalledAppQuery query;
+    std::unordered_map<std::string, std::string> unMap = query.getPackageMappingsFromExec(fileName);
+    for (auto &[key, value] : unMap)
+    {
+        std::string appid, command;
+        if (!key.empty() && !value.empty())
+        {
+            appid = value;
+            command = std::string("--command=") + key;
+            std::vector<std::string> args;
+            args.emplace_back(d->m_argv[0]);
+            args.emplace_back("run");
+            args.emplace_back(command);
+            args.emplace_back(appid);
+            for (int i = 1; i < d->m_argc; i++)
+            {
+                args.emplace_back(d->m_argv[i]);
+            }
+
+            static std::vector<std::unique_ptr<char[]>> argvs;
+            for (auto &arg : args)
+            {
+                auto buffer = std::make_unique<char[]>(arg.size() + 1);
+                std::strncpy(buffer.get(), arg.c_str(), arg.size());
+                argvs.emplace_back(std::move(buffer));
+            }
+            argvs.emplace_back(nullptr);
+
+            d->m_argc = d->m_argc + 3;
+            d->m_argv = (char **)argvs.data();
+            break;
+        }
+        continue;
+    }
 }

@@ -387,3 +387,9 @@ int KMBuildExport::run()
     KMTrace("KMBuildExport::run invoke end");
     return EXIT_SUCCESS;
 }
+
+int KMBuildExport::test(int argc, char ** argv)
+{
+    init(argc, argv);
+    return EXIT_SUCCESS;
+}

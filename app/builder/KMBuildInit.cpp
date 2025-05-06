@@ -22,6 +22,7 @@
 #include "common/KMFileUtils.h"
 #include "common/KMUtil.h"
 #include "common/KMVersion.h"
+#include "common/KMProcessUtils.h"
 
 class KMBuildInit::Options : public KMOption::Options
 {
@@ -139,6 +140,8 @@ public:
 
     std::string m_filesDir;
     std::string m_metadataFile;
+
+    bool m_disableKysec = false;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(build-init, KMBuildInit)
@@ -190,7 +193,13 @@ KMBuildInit::KMBuildInit()
     d->m_kmOptions = std::make_unique<Options>();
 }
 
-KMBuildInit::~KMBuildInit() = default;
+KMBuildInit::~KMBuildInit()
+{
+    if (d->m_disableKysec)
+    {
+        enableKysec();
+    }
+}
 
 int KMBuildInit::dispose(int argc, char **argv)
 {
@@ -204,11 +213,72 @@ int KMBuildInit::dispose(int argc, char **argv)
     return ret;
 }
 
+void KMBuildInit::disableKysec()
+{
+    std::vector<std::string> args;
+    args.push_back("disable");
+
+    KMProcessUtils::spawn("setstatus", args);
+}
+
+void KMBuildInit::enableKysec()
+{
+    std::vector<std::string> args;
+    args.push_back("enable");
+
+    KMProcessUtils::spawn("setstatus", args);
+}
+
+bool KMBuildInit::hasKysecAttr(const std::string& path, const std::string& attrName)
+{
+    std::vector<std::string> args;
+    args.push_back("-m");
+    args.push_back(attrName);
+    args.push_back("-d");
+    args.push_back(path);
+
+    std::string result;
+    KMProcessUtils::spawn("getfattr", args, result);
+
+    return KMStringUtils::contains(result, attrName);
+}
+
+bool KMBuildInit::isV10Sp1()
+{
+    std::ifstream file("/etc/os-release");
+    
+    bool isV10Sp1 = false;
+    if (file.is_open())
+    {
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
+            {
+                isV10Sp1 = true;
+                break;
+            }
+        }
+    }
+
+    return isV10Sp1;
+}
+
 void KMBuildInit::init(int argc, char **argv)
 {
     KMTrace("KMBuildInit::init invoke begin");
 
     d->m_kmOptions->parseCommandLine(argc, argv);
+
+    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
+    if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
+    {
+        if (hasKysecAttr("/usr/bin", "security.ksip"))
+        {
+            disableKysec();
+            d->m_disableKysec = true;
+        }
+    }
 
     // 解析base、runtime，并校验是否已经安装
     d->m_originalBaseRef = KMBuildInit::parsePref(d->m_kmOptions->m_base);
@@ -230,12 +300,18 @@ void KMBuildInit::init(int argc, char **argv)
     {
         KMInfo("Preparing to install development base:  "
             + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
-        KMDbusClient client;
+        
         std::string name = KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV);
-        if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+        KMDbusClient client;
+        // if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+        // {
+        //     throw KMException("Please install it manually: sudo kaiming install " 
+        //                     + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
+        // }
+        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
         {
             throw KMException("Please install it manually: sudo kaiming install " 
-                            + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
+                + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
         }
 
         bases = query.channel(d->m_originalBaseRef->channel)
@@ -269,12 +345,17 @@ void KMBuildInit::init(int argc, char **argv)
             KMInfo("Preparing to install development runtime:  "
                  + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
             
-            KMDbusClient client;
             std::string name = KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV);
-            if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+            // KMDbusClient client;
+            // if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+            // {
+            //     throw KMException("Please install it manually: sudo kaiming install " 
+            //                      + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
+            // }
+            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
             {
                 throw KMException("Please install it manually: sudo kaiming install " 
-                                 + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
+                    + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
             }
 
             runtimes = query.channel(d->m_originalRuntimeRef->channel)
@@ -372,11 +453,16 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
 
         KMInfo("Preparing to install development depend:  " + name + "...");
         
-        KMDbusClient client;
-        if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+        // KMDbusClient client;
+        // if (!KMBuildInit::installDev(client, name, d->m_originalBaseRef->channel))
+        // {
+        //     throw KMException("Please install it manually: sudo kaiming install " 
+        //                         + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+        // }
+        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
         {
             throw KMException("Please install it manually: sudo kaiming install " 
-                                + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+                + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
         }
 
         depends = query.arch(d->m_kmOptions->m_arch)
@@ -411,6 +497,12 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
     std::string depend_file_target = "files";
     for (auto const &depend : depends)
     {
+        // 排除队列中的""空串
+        if (depend.empty())
+        {
+            continue;
+        }
+
         if (std::find(all_depends.begin(), all_depends.end(), depend) != all_depends.end())
         {
             continue;
@@ -460,6 +552,12 @@ void KMBuildInit::addDependsForDepend(const std::vector<std::string> &depends)
     KMJsonHelper helper(cache_root);
     for (auto const &depend : depends)
     {
+        // 排除队列中的""空串
+        if (depend.empty())
+        {
+            continue;
+        }
+
         std::string dependDeployPath = getDependPath(depend);
         std::string dependFiles = KMStringUtils::buildFilename(dependDeployPath, "files");
         KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"),d->m_filesDir);

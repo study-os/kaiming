@@ -23,6 +23,8 @@
 #include <unordered_set>
 #include <vector>
 #include <mutex>
+#include <variant>
+#include <sys/stat.h>
 
 #include "common/KMFormatter.h"
 #include "common/KMEnv.h"
@@ -50,6 +52,13 @@ typedef struct _KMPMProgressStatus
     int timeout;
 } KMPMProgressStatus;
 
+typedef struct _KMfilterInfo
+{
+    std::string id;
+    std::string version;
+    std::string arch;
+} KMfilterInfo;
+
 typedef function<void(std::string ProgressStatus)> KMPMProgressCallBack;
 
 // 任务类型定义
@@ -59,7 +68,7 @@ enum TaskType
     TASK_TYPE_UNINSTALL = (1 << 0), // 卸载
     TASK_TYPE_UPDATE = (1 << 1),    // 更新
     TASK_TYPE_REPAIR = (1 << 2),    // 修复
-    TASK_TYPE_SEARCH = (1 << 3),     //查询
+    TASK_TYPE_SEARCH = (1 << 3),    //查询
     TASK_TYPE_UPGRADE = (1 << 4)    // 更新所有
 };
 
@@ -80,8 +89,7 @@ typedef struct PackageManagerOptions
     bool force = false;                     // 默认不强制安装已经安装的应用
     bool skipSignatureVerification = false; // 默认不跳过签名验证
     bool upgradable = false;                // 默认不列出可更新软件包
-    bool isUpgrade = false;
-    bool isUpdate = false;
+    bool isGetDevel = false;                // complete 默认不获取devel
 } PackageManagerOptions;
 
 /**
@@ -149,27 +157,11 @@ public:
     int uninstallSoftwareCenter(string name, int &error);
 
     /**
-     * @brief 安装离线包
-     * 
-     * 离线包格式为 .ok, .layer
-     * 
-     * @return int 
-     */
-    int installFromFile();
-
-    /**
      * @brief 兼容其他类型 OK 离线包
      * 
      * @return int 
      */
     int installFromOK(const string &name, vector<string> &onlinePackageIds, PackageManagerOptions pmOptions, std::map<string, string> &mountMap);
-
-    /**
-     * @brief 兼容其他类型 Layer 离线包
-     * 
-     * @return int 
-     */
-    int installFromLayer();
 
     /**
      * @brief 卸载软件包
@@ -181,27 +173,11 @@ public:
     int uninstall(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
-     * @brief 查找目标应用或运行时的依赖项，并将其添加到待卸载列表中
-     * 
-     * @param targetId 目标应用、运行时或base的ID
-     * @param perUninstallList 待卸载项列表，用于存储需要卸载的ID
-     */
-    void findDependencies(const std::string &targetId, std::vector<std::string> &perUninstallList);
-
-    /**
      * @brief 加载所有info.json文件，并返回其信息映射
      * 
      * @return std::unordered_map<std::string, KMInfoJson> 包含所有info.json文件信息的映射
      */
     std::unordered_map<std::string, KMInfoJson> loadAllInfoJsonFiles(std::string pathStr);
-
-    /**
-     * @brief 打印待卸载的软件包列表
-     * 
-     * @param uninstallId 待卸载软件包的ID列表
-     */
-
-    void printUninstallList(const vector<std::string> &uninstallId);
 
     /**
      * @brief 打印待卸载的软件包列表
@@ -215,7 +191,7 @@ public:
      * @brief: 打印待卸载的依赖软件
      * @return true存在依赖于该软件包的软件, false不存在依赖于该软件包的软件
      */
-    bool printUninstallDependsOnList(const vector<std::string> UninstallVector);
+    bool printUninstallDependsOnList(const vector<std::string> &UninstallVector);
 
     /**
      * @brief 卸载depend软件包
@@ -239,45 +215,12 @@ public:
      */
     bool printAssumeUninstallYesChoice(PackageManagerOptions pmOptions);
 
-    /**
-     * @brief 卸载指定的应用
-     * 
-     * @param name 要卸载的应用名称
-     * @return bool 卸载是否成功
-     */
-    bool uninstallApp(const std::string &name);
-
-    bool listDeployFiles(const std::string &name);
     bool removeDeployFiles(const std::string &name);
     bool removeTmpDeployFiles(const std::string &name);
     bool removeDeployFiles();
     bool removeSpecificDeployFiles(const std::string &str);
     void deleteFilesIfExist(const std::set<std::string> &fileList);
     vector<KMRef> reserveVersion();
-
-    /**
-     * @brief 卸载指定的运行时
-     * 
-     * @param name 要卸载的运行时名称
-     * @return bool 卸载是否成功
-     */
-    bool uninstallRuntime(const std::string &name);
-
-    /**
-     * @brief 卸载指定的base
-     * 
-     * @param name 要卸载的base名称
-     * @return bool 卸载是否成功
-     */
-    bool uninstallBase(const std::string &name);
-
-    /**
-     * @brief 卸载指定的depend
-     * 
-     * @param name 要卸载的depend名称
-     * @return bool 卸载是否成功
-     */
-    bool uninstallDepend(const std::string &name);
 
     /**
      * @brief 从存储库中删除指定应用或运行时的引用
@@ -314,13 +257,21 @@ public:
     int update(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
+     * @brief 过滤已安装但summary.json不存在的应用
+     * 
+     * @param pmOptions 
+     * @return std::vector<KMfilterInfo> 
+     */
+    int filterIdsNotInRemote(PackageManagerOptions pmOptions);
+
+    /**
      * @brief 获取需要更新的软件包
      * 
      * @param vectorIds 解析的 ref 列表
      * @param pmOptions 用户输入的参数
      * @return int 执行返回
      */
-    int getUpgradableList(const std::map<std::string, std::string>& localAppsInfo, PackageManagerOptions pmOptions);
+    int getUpgradableList(const std::map<std::string, std::string> &localAppsInfo, PackageManagerOptions pmOptions);
 
     /**
      * @brief 搜索远程所有软件包
@@ -328,7 +279,7 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int 
      */
-    int search(const string &vectorId, PackageManagerOptions pmOptions);
+    int search(const string &strID, PackageManagerOptions pmOptions);
 
     /**
      * @brief 调用dbus服务搜索远程所有软件包
@@ -336,16 +287,16 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int 
      */
-    int dbusSearch(const string &vectorId, PackageManagerOptions pmOptions);
+    int dbusSearch(const string &strID, PackageManagerOptions pmOptions);
 
     /**
      * @brief 更新软件包
      * 
      * @param vectorIds 解析的 ref 列表
      * @param pmOptions 用户输入的参数
-     * @return string  完整路径
+     * @return int KM_ERROR_NO: 成功; 其它失败
      */
-    string searchInfo(const string &vectorIds, PackageManagerOptions pmOptions);
+    int searchInfo(const string &strID, PackageManagerOptions pmOptions, std::string &strCompletePath);
 
     /**
      * @brief 对于已安装软件包中存在损坏的文件进行修复
@@ -423,16 +374,6 @@ public:
      * @return int 返回操作结果
      */
     int getAllFuzzyMatchRefVector(const vector<string> &vectorIds, PackageManagerOptions pmOptions, TaskType taskType);
-
-    /**
-     * @brief 遍历取得所有符合条件的离线包依赖列表
-     * 
-     * @param vectorIds 用户输入的离线包 ref 列表
-     * @param pmOptions 用户输入的参数
-     * @param taskType 任务类型
-     * @return int 返回操作结果
-     */
-    int getAllFuzzyMatchOKRefVector(const vector<string> &vectorIds, PackageManagerOptions pmOptions, TaskType taskType);
 
     /**
      * @brief 获取真正安装列表
@@ -542,7 +483,7 @@ public:
      * @param ostreeManager ostree 操作句柄
      * @return int 部署状态
      */
-    int deploy(KMOSTreeHandler &ostreeManager);
+    int deploy();
 
     /**
      * @brief 部署离线包数据
@@ -600,7 +541,7 @@ public:
      * @return true
      * @return false
      */
-    bool getAllAppFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files);
+    bool getAllAppFilesInDirectory(const std::string &directoryPath, std::set<std::string> &files, const std::string &id);
 
     /**
      * @brief 读取 .desktop 文件内容
@@ -648,15 +589,6 @@ public:
     void writeInstalledFilesToList(const std::string &filePath);
 
     /**
-     * @brief 当文件不存在时创建一个文件，并记录当前时间
-     * 
-     * @param fileName 
-     * @return true 
-     * @return false 
-     */
-    bool createFileIfNotExist(string fileName);
-
-    /**
      * @brief 递归遍历/opt/kaiming/exports/目录并处理文件，比如创建软链接
      *
      * @param ref
@@ -682,14 +614,9 @@ public:
      */
     void runTriggerUpdateCacheCommand(const std::string &cacheShellPath);
 
-    //更改文件或目录的所有者
-    void changeOwnership(const fs::path &path, uid_t uid, gid_t gid);
-
-    //递归遍历目录并修改所有者
-    void modifyDirectoryOwnership(const std::string &directory);
-
     //本地进度条安装函数
     static void monitorProgress(FILE *pipe);
+
     /**
      * @brief 更改目录所有者 
      * @param path 要更改的目录
@@ -700,18 +627,11 @@ public:
     static std::vector<std::string> drivers;
 
     /**
-     * @brief 获取GL驱动列表
-     * 
-     * @return vector<string>  GL驱动列表
-     */
-    vector<string> getGLDrivers();
-
-    /**
-     * @brief 签名验证
+     * @brief 在线包&&离线包验签
      * 
      * @return int 执行结果
      */
-    int verifySignature(KMOSTreeHandler &ostreeManager, PackageManagerOptions pmOptions);
+    int verifySignature(std::string id, std::string kind, fs::path path);
 
     /**
      * @brief 判断签名工具是否存在
@@ -733,33 +653,67 @@ public:
      * @return int 执行结果
      */
     int resolveFailedVerification(int safeStatus, fs::path idPath, std::string packageName);
-    
+
+    /**
+     * @brief 从Ostree拉取离线包
+     * 
+     * @return int 执行结果
+     */
+    int pullFromOstree(fs::path path, KMPMRef downloadRef);
+
     /**
      * @brief: 设置Ksaf标记和执行控制
      * @return KM_ERROR_NO：设置成功 KM_ERROR_SETLABEL_FAILED： 设置失败
      */
-    KMErrorCodeEnum setKsafLabelAndExectl(const std::set<std::string>& files, const std::string& appName, const std::string& kind, const std::string& path);
+    KMErrorCodeEnum setKsafLabelAndExectl(const std::set<std::string> &files, const std::string &appName, const std::string &kind, const std::string &path);
+
+    //初始化service文件修改字段
+    void initializeFixedModifications();
+
+    string addOkPrefix(const string &original, const std::string id);
+
+    string addKillPrefix(const string &original,const std::string id);
+
+    string formatExecStart(const std::string &line, const std::string id);
+
+    string changeTasks(const string &original);
+
+    bool isField(const string &line, const string &field);
+
+    //修改service文件
+    void modifyAppServiceFile(KMPMRef &pmRef, string serviceFile, string destPath);
+
+    //修改service文件字段
+    string modifyFixedField(const string &line, const string id);
+
+    //获取service文件
+    vector<string> getServiceName(const vector<string> &files);
+
+    //定义回调函数类型
+    using CallbackFunc = function<string(const string &, const string &)>;
+
+    string getRemoteUrl(const string &remoteName);
+
+    //删除硬链接
+    void removeHardlinksInPlace(const fs::path& dir);
 
 private:
     /**
-     * @brief 从环境变量KAIMING_GL_DRIVERS中获取GL驱动列表
-     * 
-     * @return vector<string> 环境变量KAIMING_GL_DRIVERS中获取GL驱动列表
+     * @description: 清除缓存日志
+     * @param {string} &id : 包名
+     * @return true: 成功
      */
-    vector<string> parseGLDriversFromEnv();
 
-    /**
-     * @brief 从系统文件/sys/module/nvidia/version中获取GL驱动列表
-     * 
-     * @return vector<string> 系统文件/sys/module/nvidia/version中获取GL驱动列表
-     */
-    vector<string> parseGLDriversFromSystem();
+    bool removeHostAppDeployFiles(const std::string &strPath);
+    bool clearCacheFiles(const string &id);
 
 private:
     class Private;
     std::shared_ptr<Private> d;
     std::vector<std::string> m_upgragableRefs;
+    std::vector<KMfilterInfo> m_upgragableList; // 可更新的列表
     std::unordered_map<std::string, KMInfoJson> m_infoMap;
+    std::map<std::string, std::variant<std::string, CallbackFunc>> fixedModifications;
 };
 
 #endif

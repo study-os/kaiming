@@ -12,7 +12,7 @@
 #include "KMStringUtils.h"
 #include "KMUtil.h"
 
-KMInstalledAppQuery::KMInstalledAppQuery()
+KMInstalledAppQuery::KMInstalledAppQuery() : m_folder(std::make_unique<KMFolder>(KAIMING_SYSTEM_PATH))
 {
     m_condition = {
         .id = "",
@@ -367,4 +367,51 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
     }
 
     return result;
+}
+
+std::unordered_map<std::string, std::string> KMInstalledAppQuery::getPackageMappingsFromExec(const std::string &execName)
+{
+    std::unordered_map<std::string, std::string> execMap;
+    std::string infoDir = m_folder->getInfoPath();
+    if (!fs::exists(infoDir))
+    {
+        return execMap;
+    }
+
+    for (const auto &entry : fs::directory_iterator(infoDir))
+    {
+        if (!entry.is_regular_file() || entry.path().extension() != ".bin")
+        {
+            continue;
+        }
+
+        std::ifstream ifs(entry.path());
+        if (!ifs)
+        {
+            kmlogger.warn("Failed to open info file: %s", entry.path().string().c_str());
+            continue;
+        }
+
+        std::string line;
+        while (std::getline(ifs, line))
+        {
+            const size_t spacePos = line.find(' ');
+            if (spacePos == std::string::npos)
+            {
+                continue;
+            }
+
+            const std::string_view execPath(line.data(), spacePos);
+            const std::string_view pkg(line.data() + spacePos + 1);
+
+            const size_t lastSlash = execPath.rfind('/');
+            const std::string_view filename = (lastSlash == std::string_view::npos) ? execPath : execPath.substr(lastSlash + 1);
+            if (filename == execName)
+            {
+                execMap.emplace(execPath, pkg);
+            }
+        }
+    }
+
+    return execMap;
 }

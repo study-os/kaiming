@@ -14,12 +14,14 @@
 #include "common/KMVersion.h"
 #include "common/KMFormatter.h"
 
-class KMParseSummaryJson::Private {
+class KMParseSummaryJson::Private
+{
 public:
     Private();
     ~Private();
 
     json m_jsonData;
+    bool m_isJsonLoaded = false;
     SummaryInfo m_summaryInfo;
     string completeRef;
     std::shared_ptr<KMFormatter> m_format;
@@ -30,13 +32,10 @@ public:
 
 KMParseSummaryJson::Private::Private()
 {
-
-
 }
 
 KMParseSummaryJson::Private::~Private()
 {
-    
 }
 
 KMParseSummaryJson::KMParseSummaryJson()
@@ -57,7 +56,7 @@ KMParseSummaryJson::KMParseSummaryJson(const std::string &filePath)
         std::cout << cleanedJson << std::endl;
 
         // 使用 nlohmann::json 解析
-        d->m_jsonData =  json::parse(cleanedJson);
+        d->m_jsonData = json::parse(cleanedJson);
 
         // d->m_jsonData = json::parse(inputFile); // 解析带注释的 json 文件会报错，需要直接赋值，否则会报错
         inputFile.close();
@@ -72,26 +71,46 @@ KMParseSummaryJson::~KMParseSummaryJson()
 {
 }
 
+void KMParseSummaryJson::clearCache()
+{
+    d->m_isJsonLoaded = false;
+}
+
 std::string KMParseSummaryJson::removeComments(const std::string &jsonString)
 {
     std::regex commentPattern(R"(\/\/[^\n]*|\/\*[\s\S]*?\*\/)");
     return std::regex_replace(jsonString, commentPattern, "");
 }
 
-bool KMParseSummaryJson::loadFile(const std::string &filePath)
+KMErrorCodeEnum KMParseSummaryJson::loadFile(const std::string &filePath, bool forceReload)
 {
-    std::ifstream inputFile(filePath);
+    fs::path p(filePath);
+    if (!fs::exists(p)) {
+        clearCache();
+        return KM_ERROR_LOAD_FILE_FAILED;
+    }
 
-    if (inputFile.is_open())
+    // 如果不强制重载，且文件已加载，则使用缓存
+    if (!forceReload && d->m_isJsonLoaded)
     {
-        d->m_jsonData = json::parse(inputFile); // 需要直接赋值，否则会报错
-        inputFile.close();
-        return true;
+        kmlogger.info("using cached json data from %s", filePath.c_str());
+        return KM_ERROR_NO;
     }
-    else
+
+    std::ifstream inputFile(filePath);
+    if (!inputFile.is_open())
     {
-        return false;
+        clearCache();
+        return KM_ERROR_LOAD_FILE_FAILED;
     }
+
+    d->m_jsonData = json::parse(inputFile);
+    gernerateKMPackage();
+    inputFile.close();
+
+    d->m_isJsonLoaded = true;
+    kmlogger.debug("loadFile success!");
+    return KM_ERROR_NO;
 }
 
 bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, ModuleInfo moduleData, string &maxVersionStr)
@@ -107,11 +126,11 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
     else
     {
         version = pmRef.ref.version;
-    }    
+    }
 
     for (const auto &[versionKey, versionData] : moduleData.versionInfo)
     {
-        
+
         if (!pmRef.ref.version.empty() && pmRef.ref.version[0] != '-')
         {
             if (pmRef.ref.version != versionKey)
@@ -156,7 +175,6 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
     }
 }
 
-
 void KMParseSummaryJson::from_json(const json &j, VersionInfo &version)
 {
     if (j.contains("installed-size"))
@@ -182,7 +200,6 @@ void KMParseSummaryJson::from_json(const json &j, VersionInfo &version)
     {
         j.at("depends").get_to(version.depend);
     }
-
 }
 
 void KMParseSummaryJson::from_json(const json &j, ModuleInfo &module)
@@ -228,7 +245,7 @@ void KMParseSummaryJson::from_json(const json &j, KindInfo &kind)
 
 void KMParseSummaryJson::from_json(const json &j, ArchInfo &arch)
 {
-   for (auto &kind : j.items())
+    for (auto &kind : j.items())
     {
         KindInfo kindData;
         from_json(kind.value(), kindData);
@@ -249,14 +266,13 @@ void KMParseSummaryJson::from_json(const json &j, ChannelInfo &channel)
 
 void KMParseSummaryJson::from_json(const json &j, SummaryInfo &summary)
 {
-    for (auto &channel : j.items())
+    for (const auto &[channelKey, channelValue] : j.items())
     {
-        kmlogger.debug("arch: %s value: %s", channel.key().c_str(), channel.value());
+        kmlogger.debug("arch: %s value: %s", channelKey.c_str(), channelValue.dump().c_str());
 
         ChannelInfo channelData;
-        from_json(channel.value(), channelData);
-        summary.channelInfo[channel.key()] = channelData;
-
+        from_json(channelValue, channelData);
+        summary.channelInfo.emplace(channelKey, std::move(channelData));
     }
 }
 
@@ -277,11 +293,18 @@ void KMParseSummaryJson::parseSummaryJson()
     printSummaryJson(d->m_summaryInfo);
 }
 
+void KMParseSummaryJson::gernerateKMPackage()
+{
+    printJson();
+    parseSummaryJson();
+    getPackagesFromSummary();
+}
+
 void KMParseSummaryJson::getPackagesFromSummary()
-{   
+{
     SummaryInfo data = d->m_summaryInfo;
     fs::path packagesPath = "/opt/kaiming/packages";
-    std::set<std::string> packageIds;  //去重
+    std::set<std::string> packageIds; //去重
     // 打开文件 写入模式，自动创建文件
     std::ofstream outfile(packagesPath);
     for (const auto &[channelKey, channelData] : data.channelInfo)
@@ -304,7 +327,7 @@ void KMParseSummaryJson::getPackagesFromSummary()
 
     for (const auto &id : packageIds)
     {
-        outfile << id <<std::endl;
+        outfile << id << std::endl;
     }
     outfile.close();
 }
@@ -351,7 +374,7 @@ void KMParseSummaryJson::printSummaryJson(const SummaryInfo &data)
 
                                 // 打印每个 version
                                 kmlogger.debug("installedSize: %ld base: %s runtime: %s", versionData.installedSize, versionData.base.empty() ? "" : versionData.base.c_str(),
-                                              versionData.runtime.empty() ? "" : versionData.runtime.c_str());
+                                               versionData.runtime.empty() ? "" : versionData.runtime.c_str());
 
                                 if (!versionData.extensions.empty())
                                 {
@@ -373,18 +396,20 @@ void KMParseSummaryJson::printSummaryJson(const SummaryInfo &data)
     }
 }
 
-string KMParseSummaryJson::toLowerUtf8(const std::string& str) {
+string KMParseSummaryJson::toLowerUtf8(const std::string &str)
+{
     wstring_convert<std::codecvt_utf8<wchar_t>> converter;
     wstring wstr = converter.from_bytes(str);
-    transform(wstr.begin(), wstr.end(), wstr.begin(), 
-                   [](wchar_t c) { return std::towlower(c); });
+    transform(wstr.begin(), wstr.end(), wstr.begin(),
+              [](wchar_t c)
+              { return std::towlower(c); });
     return converter.to_bytes(wstr);
 }
 
-string KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint)
-{   
-    if(isPrint)
-    {   
+string KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel)
+{
+    if (isPrint)
+    {
         if (specifyModule == "devel")
         {
             d->m_format->setShowBase(true);
@@ -395,19 +420,20 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
         d->m_format->setShowChannel(true);
         d->m_format->printHeader();
     }
-    d->completeRef.clear();    
+    d->completeRef.clear();
     KMEntry entry;
     KMUtil m_localeLanguage;
     int byteSize;
     std::string localeName = m_localeLanguage.getCurrentLocale();
 
-    auto matchId = [](const std::string &pattern, const std::string &text) -> bool {
-        if (pattern.find('*') != std::string::npos) 
-        {   
+    auto matchId = [](const std::string &pattern, const std::string &text) -> bool
+    {
+        if (pattern.find('*') != std::string::npos)
+        {
             // 使用 fnmatch 进行通配符匹配
             return fnmatch(pattern.c_str(), text.c_str(), FNM_NOESCAPE) == 0;
-        } 
-        else 
+        }
+        else
         {
             return text.find(pattern) != std::string::npos;
         }
@@ -421,14 +447,14 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
         {
             kmlogger.debug("arch: %s", arch.key().c_str());
             entry.arch = arch.key();
-            if(!specifyArch.empty() && arch.key() != specifyArch)
+            if (!specifyArch.empty() && arch.key() != specifyArch)
             {
                 continue;
             }
             for (auto &kind : arch.value().items())
             {
                 kmlogger.debug("kind: %s", kind.key().c_str());
-                if(!specifyKind.empty() && kind.key() != specifyKind)
+                if (!specifyKind.empty() && kind.key() != specifyKind)
                 {
                     continue;
                 }
@@ -445,34 +471,34 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
                         {
                             entry.module = module.key();
                             kmlogger.debug("module: %s", module.key().c_str());
-                            if(!specifyModule.empty() && module.key() != specifyModule)
+                            if (!specifyModule.empty() && module.key() != specifyModule)
                             {
                                 continue;
                             }
                             if (module.value().contains("name") && module.value().contains("description"))
                             {
-                                entry.name  = !module.value()["name[" + localeName + "]"].empty() ? module.value()["name[" + localeName + "]"] : module.value()["name"];
-                                
+                                entry.name = !module.value()["name[" + localeName + "]"].empty() ? module.value()["name[" + localeName + "]"] : module.value()["name"];
+
                                 entry.description = !module.value()["description[" + localeName + "]"].empty() ? module.value()["description[" + localeName + "]"] : module.value()["description"];
                                 vector<string> versionVector;
                                 for (auto &version : module.value().items())
                                 {
-                                    if (version.key() != "name" && version.key() != "description" && version.key() != "name[" + localeName + "]" && version.key() !="description[" + localeName + "]" )
+                                    if (version.key() != "name" && version.key() != "description" && version.key() != "name[" + localeName + "]" && version.key() != "description[" + localeName + "]")
                                     {
                                         entry.version = version.key();
-                                        if(searchId == id.key() && entry.module == "binary")
+                                        if(searchId == id.key() && (entry.module == "binary" || isGetDevel))
                                         {
                                             versionVector.push_back(entry.version);
                                         }
                                         string installedSize = KMUtil::formatInstalledSize((double)version.value()["installed-size"]);
                                         byteSize = (double)version.value()["installed-size"];
-                                        entry.size = installedSize ; 
+                                        entry.size = installedSize;
                                         entry.base = version.value()["base"].get<std::string>();
                                         entry.runtime = version.value()["runtime"].get<std::string>();
-                                        if(isPrint)
+                                        if (isPrint)
                                         {
-                                            d->m_format->printEntry(entry); 
-                                        }                                                                                 
+                                            d->m_format->printEntry(entry);
+                                        }
                                     }
                                 }
                                 if (versionVector.size() > 0)
@@ -488,17 +514,20 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
                                         }
                                     }
                                     d->completeRef = entry.channel;
-                                    d->completeRef.append("/").append(entry.arch).append("/")
-                                                .append(kind.key()).append("/")
-                                                // .append(entry.kind).append("/")
-                                                .append(entry.id).append("/")
-                                                .append(entry.module).append("/")
-                                                .append(maxVersion.str()).append("/")
-                                                .append(entry.size).append("/")
-                                                .append(std::to_string(byteSize)).append("/");
+                                    d->completeRef.append("/").append(entry.arch).append("/").append(kind.key()).append("/")
+                                        // .append(entry.kind).append("/")
+                                        .append(entry.id)
+                                        .append("/")
+                                        .append(entry.module)
+                                        .append("/")
+                                        .append(maxVersion.str())
+                                        .append("/")
+                                        .append(entry.size)
+                                        .append("/")
+                                        .append(std::to_string(byteSize))
+                                        .append("/");
                                     versionVector.clear();
                                 }
-
                             }
                         }
                     }
@@ -506,7 +535,10 @@ string KMParseSummaryJson::printSearchJson(const string &searchId, const string 
             }
         }
     }
-    d->m_format->printFooter();
+    if(isPrint)
+    {
+        d->m_format->printFooter();
+    }
     return d->completeRef;
 }
 
@@ -547,7 +579,6 @@ bool KMParseSummaryJson::getSummaryInfo(KMPMRef &pmRef)
                         continue;
                     }
 
-
                     for (const auto &[moduleKey, moduleData] : idData.moduleInfo)
                     {
                         kmlogger.debug("moduleKey: %s", moduleKey.c_str());
@@ -584,11 +615,10 @@ bool KMParseSummaryJson::getSummaryInfo(KMPMRef &pmRef)
 
                                 // 打印每个module
                                 kmlogger.debug("installedSize: %ld base: %s runtime: %s", versionData.installedSize, versionData.base.empty() ? "" : versionData.base.c_str(),
-                                              versionData.runtime.empty() ? "" : versionData.runtime.c_str());
+                                               versionData.runtime.empty() ? "" : versionData.runtime.c_str());
                             }
                         }
                     }
-
                 }
             }
         }
@@ -636,7 +666,7 @@ bool KMParseSummaryJson::getSummaryNameInfo(KMPMRef &pmRef, ModuleInfo moduleInf
             }
             else if (KMStringUtils::contains(descriptionKey, locale))
             {
-                pmRef.description  = descriptionData;
+                pmRef.description = descriptionData;
                 KMStringUtils::removeTrailingNewline(pmRef.description);
             }
         }
@@ -658,9 +688,9 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
 
     if (d->m_isThereDbusService)
     {
-        const char* dbusmethod = "GetPackageInstallStatus";
-        const char* idChar = pmRef.ref.id.c_str();
-        const char* dbusInterface = "com.kylin.kysdk.applicationsec.antiinstall";
+        const char *dbusmethod = "GetPackageInstallStatus";
+        const char *idChar = pmRef.ref.id.c_str();
+        const char *dbusInterface = "com.kylin.kysdk.applicationsec.antiinstall";
         int getDbusReturn = getDbus(dbusInterface, dbusmethod, idChar);
         if (getDbusReturn == -1)
         {
@@ -701,7 +731,7 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
                 {
                     continue;
                 }
-                
+
                 string kindStr = searchRef.append(kindKey).append("/");
 
                 for (const auto &[idKey, idData] : kindData.idInfo)
@@ -712,7 +742,7 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
                     {
                         continue;
                     }
-                    if(kindKey == "depend" && pmRef.ref.module.empty())
+                    if (kindKey == "depend" && pmRef.ref.module.empty())
                     {
                         pmRef.ref.module = "devel";
                     }
@@ -730,15 +760,14 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
                         // module 为空时, 匹配所有 binary 模块
                         if (pmRef.ref.module.empty() && moduleKey != "binary")
                         {
-                                continue;
+                            continue;
                         }
 
                         string moduleStr = searchRef.append(moduleKey).append("/");
                         pmRef.ref.kind = kindKey;
-                        
+
                         isSearched = matchVersionData(pmRef, moduleKey, moduleData, moduleStr, fuzzyMatchRefs);
                     }
-
                 }
             }
         }
@@ -831,13 +860,13 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
             // depend 获取队列
             if (!versionData.depend.empty())
             {
-                for (std::string  dependStr: versionData.depend)
+                for (std::string dependStr : versionData.depend)
                 {
                     KMPMRef pmDependRef;
                     std::vector<std::string> tokens;
                     std::stringstream ss(dependStr);
                     std::string token;
-                    while (std::getline(ss, token, '/')) 
+                    while (std::getline(ss, token, '/'))
                     {
                         tokens.push_back(token); // 将切分后的部分添加到 tokens 向量中
                     }
@@ -854,7 +883,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                             {
                                 return false;
                             }
-                        }    
+                        }
                     }
                     else
                     {
@@ -869,14 +898,14 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                             {
                                 return false;
                             }
-                        } 
+                        }
                     }
                 }
             }
 
             // 打印每个module
             kmlogger.debug("installedSize: %ld base: %s runtime: %s", versionData.installedSize, versionData.base.empty() ? "" : versionData.base.c_str(),
-                          versionData.runtime.empty() ? "" : versionData.runtime.c_str());
+                           versionData.runtime.empty() ? "" : versionData.runtime.c_str());
 
             // extension 获取队列
             if (!versionData.extensions.empty())
@@ -894,7 +923,6 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                         {
                             return false;
                         }
-
                     }
                 }
             }
@@ -915,7 +943,7 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
     bool isInstalled = false;
 
     string kindStr = pmRef.ref.kind.empty() ? "" : pmRef.ref.kind;
-    string versionStr = "" ;
+    string versionStr = "";
     string channelStr = pmRef.ref.channel.empty() ? "" : pmRef.ref.channel;
     string moduleStr = pmRef.ref.module.empty() ? "binary" : pmRef.ref.module;
 
@@ -934,39 +962,39 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
 
         // 指定版本，则检查是否已安装
         for (const auto &ref : queryVector)
-        {                
+        {
             installedVersion = KMVersion::parse(ref.version, false);
-            if(ref.kind == "base" || ref.kind == "runtime" || ref.kind == "depend" )
+            if (ref.kind == "base" || ref.kind == "runtime" || ref.kind == "depend")
             {
                 if (installedVersion.getMajor() == currentVersion.getMajor() && installedVersion.getMinor() == currentVersion.getMinor())
                 {
-                    if ( installedVersion.getPatch() >= currentVersion.getPatch())
+                    if (installedVersion.getPatch() >= currentVersion.getPatch())
                     {
                         isInstalled = true;
                         break;
-                    }        
+                    }
                 }
-                        
             }
         }
     }
     return isInstalled;
 }
 
-int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodName, const char* package)
+int KMParseSummaryJson::getDbus(const char *interfaceName, const char *methodName, const char *package)
 {
-    GError* error = NULL;
-    
+    GError *error = NULL;
+
     // 1. 连接到系统总线
-    GDBusConnection* connection = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
-    if (!connection) {
+    GDBusConnection *connection = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
+    if (!connection)
+    {
         kmlogger.error("D-Bus connection failed: %s", error->message);
         g_clear_error(&error);
         return -1;
     }
 
     // 2. 检查服务是否存在
-    GVariant* services = g_dbus_connection_call_sync(
+    GVariant *services = g_dbus_connection_call_sync(
         connection,
         "org.freedesktop.DBus",
         "/org/freedesktop/DBus",
@@ -977,10 +1005,10 @@ int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodNam
         G_DBUS_CALL_FLAGS_NONE,
         -1,
         NULL,
-        &error
-    );
+        &error);
 
-    if (error) {
+    if (error)
+    {
         kmlogger.error("Failed to list DBus services: %s", error->message);
         g_clear_error(&error);
         g_object_unref(connection);
@@ -988,13 +1016,15 @@ int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodNam
     }
 
     // 3. 检查目标服务是否在列表中
-    GVariantIter* iter;
+    GVariantIter *iter;
     g_variant_get(services, "(as)", &iter);
     gboolean service_found = FALSE;
-    const char* service_name;
-    
-    while (g_variant_iter_next(iter, "s", &service_name)) {
-        if (g_strcmp0(service_name, "com.kylin.kysdk.applicationsec") == 0) {
+    const char *service_name;
+
+    while (g_variant_iter_next(iter, "s", &service_name))
+    {
+        if (g_strcmp0(service_name, "com.kylin.kysdk.applicationsec") == 0)
+        {
             service_found = TRUE;
             break;
         }
@@ -1002,15 +1032,16 @@ int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodNam
     g_variant_iter_free(iter);
     g_variant_unref(services);
 
-    if (!service_found) {
+    if (!service_found)
+    {
         kmlogger.error("DBus service 'com.kylin.kysdk.applicationsec' not found");
         g_object_unref(connection);
         return -1;
     }
 
     // 4. 调用目标方法
-    GVariant* params = g_variant_new("(s)", package);
-    GVariant* result = g_dbus_connection_call_sync(
+    GVariant *params = g_variant_new("(s)", package);
+    GVariant *result = g_dbus_connection_call_sync(
         connection,
         "com.kylin.kysdk.applicationsec",
         "/com/kylin/kysdk/applicationsec",
@@ -1021,17 +1052,24 @@ int KMParseSummaryJson::getDbus(const char* interfaceName, const char* methodNam
         G_DBUS_CALL_FLAGS_NONE,
         -1,
         NULL,
-        &error
-    );
+        &error);
 
     // 5. 处理调用结果
-    int ret = 1;  // 默认禁止安装
-    if (error) {
+    int ret = 1; // 默认禁止安装
+    if (error)
+    {
+        gint32 response_value;
         kmlogger.error("D-Bus call '%s.%s' failed: %s", interfaceName, methodName, error->message);
+        g_variant_get(result, "(i)", &response_value);
+        ret = response_value;
         g_clear_error(&error);
-    } else if (!result) {
+    }
+    else if (!result)
+    {
         kmlogger.error("D-Bus call returned NULL");
-    } else {
+    }
+    else
+    {
         gint32 response_value;
         g_variant_get(result, "(i)", &response_value);
         kmlogger.debug("D-Bus call returned: %d", response_value);

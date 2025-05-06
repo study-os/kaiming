@@ -59,6 +59,11 @@ private:
 
     int run();
 
+    static bool isV10Sp1();
+    bool hasKysecAttr(const std::string& path, const std::string& attrName);
+    void disableKysec();
+    void enableKysec();
+
     void generateMetadata();
     bool installDev(KMDbusClient& client, const std::string& name, const std::string& channel);
 

@@ -120,6 +120,7 @@ public:
     std::string m_shareMountDir;
     std::string m_appDataDir;
     std::shared_ptr<KMContext> m_appContext;
+    std::string m_upperdir; // 有安全标记的系统上，不允许
 };
 
 KMContainerWrap::KMContainerWrap()
@@ -128,6 +129,12 @@ KMContainerWrap::KMContainerWrap()
     d->m_container = std::make_unique<KMContainer>();
     d->m_shareMountDir = KMStringUtils::buildFilename(KMUtil::getRealXdgRuntimeDir(), ".kaiming", "share-mount");
     KMFileUtils::mkpath(d->m_shareMountDir);
+}
+
+void KMContainerWrap::setUpperdir(const std::string & upperdir)
+{
+    d->m_upperdir = upperdir;
+    KMFileUtils::mkpath(d->m_upperdir);
 }
 
 KMContainerWrap::~KMContainerWrap() = default;
@@ -305,6 +312,24 @@ void KMContainerWrap::addShareMount(const std::string &name, const std::string &
     d->m_container->addMount(Mount{ src, dest, "bind", options });
 }
 
+void KMContainerWrap::createUpperdirFile(const std::string &filename, const std::string &content)
+{
+    std::string src = KMStringUtils::buildFilename(d->m_shareMountDir, filename);
+    fs::path parent = fs::path(src).parent_path();
+    KMFileUtils::mkpath(parent.string());
+    std::ofstream ofs(src, std::ios::out | std::ios::trunc);
+    if (!ofs.is_open())
+    {
+        throw KMException("Filed to write file : " + src);
+    }
+
+    ofs << content << std::endl;
+    ofs.close();
+
+    mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
+    ::chmod(src.c_str(), mode);
+}
+
 void KMContainerWrap::lowerToUpperForSubDir(const std::string &lowerdir, const std::string &upperdir)
 {
     if (!fs::exists(lowerdir) || !fs::is_directory(lowerdir))
@@ -335,38 +360,80 @@ void KMContainerWrap::lowerToUpperForSubDir(const std::string &lowerdir, const s
         if (!fs::exists(upperdir + dst))
         {
             KMFileUtils::mkpath(upperdir + dst);
+            if (entry.is_symlink())
+            {
+                continue;
+            }
+
             // 创建各级子目录（目的是使得目录可写）
             // dupUpperDirTree(lowerdir + dst, upperdir + dst);
         }
     }
 }
 
-void KMContainerWrap::dupUpperDirTree(const std::string &src, const std::string &dest)
+// void KMContainerWrap::dupUpperDirTree(const std::string &src, const std::string &dest)
+// {
+//     // 不具备访问权限的目录略过，不需要创建对应upperdir目录
+//     if (::access(src.c_str(), R_OK) != 0)
+//     {
+//         return;
+//     }
+
+//     for (auto &entry : fs::directory_iterator(src))
+//     {
+//         if (!entry.is_directory())
+//         {
+//             continue;
+//         }
+
+//         std::string child = entry.path().filename().string();
+//         if (child == "." || child == "..")
+//         {
+//             continue;
+//         }
+
+//         std::string destSubdir = KMStringUtils::buildFilename(dest, child);
+//         KMFileUtils::mkpath(destSubdir);
+
+//         if (entry.is_symlink())
+//         {
+//             continue;
+//         }
+
+//         std::string srcSubdir = KMStringUtils::buildFilename(src, child);
+//         dupUpperDirTree(srcSubdir, destSubdir);
+//     }
+// }
+
+/**
+ * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
+ */
+bool KMContainerWrap::isOverlayFsIndexOff()
 {
-    // 不具备访问权限的目录略过，不需要创建对应upperdir目录
-    if (::access(src.c_str(), R_OK) != 0)
+    std::string configFilePath = "/opt/kaiming-tools/config/overlay_index.config";
+    std::ifstream configFile(configFilePath);
+    std::string line;
+
+    int indexFlag = 0;
+    if (configFile.is_open())
     {
-        return;
+        while (std::getline(configFile, line))
+        {
+            if (line.find("CONFIG_OVERLAY_FS_INDEX=true") != std::string::npos)
+            {
+                indexFlag = 1;
+                break;
+            }
+        }
     }
 
-    for (auto &entry : fs::directory_iterator(src))
+    if (indexFlag == 1)
     {
-        if (!entry.is_directory())
-        {
-            continue;
-        }
-
-        std::string child = entry.path().filename().string();
-        if (child == "." || child == "..")
-        {
-            continue;
-        }
-
-        std::string destSubdir = KMStringUtils::buildFilename(dest, child);
-        KMFileUtils::mkpath(destSubdir);
-
-        std::string srcSubdir = KMStringUtils::buildFilename(src, child);
-        dupUpperDirTree(srcSubdir, destSubdir);
+        return true;
+    }
+    else
+    {
+        return false;
     }
 }
 
@@ -422,22 +489,27 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
         // 注意workdir不能重复使用，不然可能有未知问题
         std::string subWordDir = workDir + dst;
         KMFileUtils::mkpath(work + dst);
-        options = { lowerdir, upperDir, subWordDir, "userxattr" };
+        options = { lowerdir, upperDir, subWordDir};
+        // options = { lowerdir, upperDir, subWordDir, "userxattr" };
+        if (isOverlayFsIndexOff())
+        {
+            options.emplace_back("index=off");
+        }
         d->m_container->addMount(Mount{ src, dst, type, options });
     }
 
     // 注意：在upper目录中，如果后面有mount到其中文件的，会生成一个新文件，这个文件会反应在uppper目录中，在最后cleanup环节需要删除掉对应的mount文件
 }
 
-void KMContainerWrap::addOverlayfs(const std::string &lowerdir, const std::string &upperdir, const std::string &workdir, const std::string &mergedir)
-{
-    std::string src("overlay");
-    std::string dst(mergedir);
-    std::string type("overlay");
-    std::vector<std::string> options{ "lowerdir=" + lowerdir, "upperdir=" + upperdir, "workdir=" + workdir, "userxattr" };
+// void KMContainerWrap::addOverlayfs(const std::string &lowerdir, const std::string &upperdir, const std::string &workdir, const std::string &mergedir)
+// {
+//     std::string src("overlay");
+//     std::string dst(mergedir);
+//     std::string type("overlay");
+//     std::vector<std::string> options{ "lowerdir=" + lowerdir, "upperdir=" + upperdir, "workdir=" + workdir, "userxattr" };
 
-    d->m_container->addMount(Mount{ src, dst, type, options });
-}
+//     d->m_container->addMount(Mount{ src, dst, type, options });
+// }
 
 void KMContainerWrap::setupBase(const std::shared_ptr<KMDeploy> &baseDeploy)
 {
@@ -525,7 +597,7 @@ void KMContainerWrap::mountBase()
     dst = "/sys/block";
     src = "/sys/block";
     type = "bind";
-    options = { "rbind", "ro" };
+    options = { "rbind", "ro", "rprivate" };
     if (fs::exists(src))
     {
         d->m_container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
@@ -577,7 +649,7 @@ void KMContainerWrap::mountBase()
         dst = "/run/host/share";
         src = "/usr/share";
         type = "bind";
-        options = { "rbind", "ro" };
+        options = { "rbind", "ro", "rprivate" };
         d->m_container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 
         dst = "/run/host/user-share";
@@ -596,7 +668,7 @@ void KMContainerWrap::mountBase()
     if (fs::exists(home))
     {
         type = "bind";
-        options = { "rbind" };
+        options = { "rbind", "rprivate" };
         d->m_container->addMount(Mount{ .source = string(home), .destination = string(home), .type = type, .options = options });
     }
 
@@ -605,20 +677,21 @@ void KMContainerWrap::mountBase()
     {
         // 挂载 /run/user/1000
         std::string dir = KMUtil::getRealXdgRuntimeDir();
-        d->m_container->addMount(Mount{ .source = dir, .destination = dir, .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = dir, .destination = dir, .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     {
         // LC_ALL等环境变量用的宿主机的，故/etc/default/locale也用宿主机的，允许容器内修改用于测试应用的多语言功能
         std::string content;
         KMFileUtils::readFile("/etc/default/locale", content);
-        options = { "rbind" };
-        addShareMount("/etc/default/locale", content, "/etc/default/locale", options);
+        options = { "rbind", "rprivate" };
+        // addShareMount("/etc/default/locale", content, "/etc/default/locale", options);
+        createUpperdirFile("/etc/default/locale", content);
     }
 
     {
         // 使用宿主机的用户及密码、sudo权限
-        options = { "rbind", "ro" };
+        options = { "rbind", "ro", "rprivate" };
         type = "bind";
         if (fs::exists("/etc/passwd"))
         {
@@ -666,7 +739,7 @@ void KMContainerWrap::setupTZData()
     std::string localtimeContent = KMStringUtils::buildFilename(d->m_baseDeploy->m_dir, "files", "usr/share/zoneinfo", rawTimezone);
     std::string runtimeTimezone = KMStringUtils::buildFilename(d->m_baseDeploy->m_dir, "files", "usr/share/zoneinfo");
 
-    std::vector<std::string> options{ "rbind", "ro" };
+    std::vector<std::string> options{ "rbind", "ro", "rprivate" };
     std::string type("bind");
     if (fs::exists(runtimeTimezone))
     {
@@ -683,12 +756,13 @@ void KMContainerWrap::setupTZData()
         }
     }
 
-    addShareMount("timezone", timezoneContent, "/etc/timezone", options);
+    // addShareMount("timezone", timezoneContent, "/etc/timezone", options);
+    createUpperdirFile("/etc/timezone", timezoneContent);
 }
 
 void KMContainerWrap::setupMonitorPath()
 {
-    std::vector<std::string> options{ "rbind", "ro" };
+    std::vector<std::string> options{ "rbind", "ro", "rprivate" };
     std::string type("bind");
 
     if (fs::exists("/etc/resolv.conf"))
@@ -742,7 +816,7 @@ void KMContainerWrap::setupDev()
     dst = "/dev";
     src = "/dev";
     type = "bind";
-    options = { "rbind" };
+    options = { "rbind", "rprivate" };
     d->m_container->addMount(Mount{ src, dst, type, options });
 
     dst = "/dev/pts";
@@ -762,7 +836,7 @@ void KMContainerWrap::setupDev()
         std::string link = fs::read_symlink("/dev/shm");
         if (link == "/run/shm" && fs::is_directory("/run/shm"))
         {
-            d->m_container->addMount(Mount{ "/run/shm", "/run/shm", "bind", { { "rbind" } } });
+            d->m_container->addMount(Mount{ "/run/shm", "/run/shm", "bind", { { "rbind", "rprivate" } } });
         }
     }
 
@@ -788,35 +862,35 @@ void KMContainerWrap::setupFileSystem()
     dst = "/tmp";
     src = "/tmp";
     type = "bind";
-    options = { "rbind" };
+    options = { "rbind", "rprivate" };
     d->m_container->addMount(Mount{ src, dst, type, options });
 
     if (fs::exists("/lost+found"))
     {
-        d->m_container->addMount(Mount{ .source = "/lost+found", .destination = "/lost+found", .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = "/lost+found", .destination = "/lost+found", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     if (fs::exists("/backup"))
     {
-        d->m_container->addMount(Mount{ .source = "/backup", .destination = "/backup", .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = "/backup", .destination = "/backup", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     if (fs::exists("/data"))
     {
-        d->m_container->addMount(Mount{ .source = "/data", .destination = "/data", .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = "/data", .destination = "/data", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     if (fs::exists("/cdrom"))
     {
-        d->m_container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     if (fs::exists("/media"))
     {
-        d->m_container->addMount(Mount{ .source = "/media", .destination = "/media", .type = "bind", .options = { { "rbind" } } });
+        d->m_container->addMount(Mount{ .source = "/media", .destination = "/media", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
-    d->m_container->addMount(Mount{ .source = "/var/log", .destination = "/var/log", .type = "bind", .options = { { "rbind" } } });
+    d->m_container->addMount(Mount{ .source = "/var/log", .destination = "/var/log", .type = "bind", .options = { { "rbind", "rprivate" } } });
 }
 
 void KMContainerWrap::setupWayland()
@@ -845,7 +919,7 @@ void KMContainerWrap::setupWayland()
     struct stat statbuf;
     if (::stat(waylandSocket.c_str(), &statbuf) == 0 && (statbuf.st_mode & S_IFMT) == S_IFSOCK)
     {
-        d->m_container->addMount(Mount{ waylandSocket, sandboxWaylandSocket, "bind", { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ waylandSocket, sandboxWaylandSocket, "bind", { { "rbind", "ro", "rprivate" } } });
     }
 }
 
@@ -916,7 +990,7 @@ void KMContainerWrap::setupX11()
         if (!x11Socket.empty() && fs::exists(x11Socket))
         {
             assert(KMStringUtils::startsWith(x11Socket, "/tmp/.X11-unix/X"));
-            d->m_container->addMount(Mount{ x11Socket, x11Socket, "bind", { { "rbind", "ro" } } });
+            d->m_container->addMount(Mount{ x11Socket, x11Socket, "bind", { { "rbind", "ro", "rprivate" } } });
             addEnv("DISPLAY", display);
         }
         else if (!x11Socket.empty())
@@ -932,7 +1006,7 @@ void KMContainerWrap::setupX11()
         if (pXauthFile != nullptr && fs::exists(pXauthFile))
         {
             std::string dest = "/run/kaiming/Xauthority";
-            d->m_container->addMount(Mount{ pXauthFile, dest, "bind", { { "rbind", "ro" } } });
+            d->m_container->addMount(Mount{ pXauthFile, dest, "bind", { { "rbind", "ro", "rprivate" } } });
             addEnv("XAUTHORITY", dest);
         }
     }
@@ -960,7 +1034,7 @@ void KMContainerWrap::setupSsh()
         return;
     }
 
-    d->m_container->addMount(Mount{ authSocket, sandboxAuthSocket, "bind", { { "rbind", "ro" } } });
+    d->m_container->addMount(Mount{ authSocket, sandboxAuthSocket, "bind", { { "rbind", "ro", "rprivate" } } });
     addEnv("SSH_AUTH_SOCK", sandboxAuthSocket);
 }
 
@@ -1144,8 +1218,8 @@ void KMContainerWrap::setupPulseaudio()
         const char *configPath = "/run/kaiming/pulse/config";
         bool shareShm = false; /* TODO: When do we add this? */
         std::string clientConfig = std::string("enable-shm=") + (shareShm ? "yes" : "no");
-        addShareMount("pulseaudio", clientConfig, configPath, { "rbind", "ro" });
-        d->m_container->addMount(Mount{ pulseaudioSocket, sandboxSocketPath, "bind", { { "rbind", "ro" } } });
+        addShareMount("pulseaudio", clientConfig, configPath, { "rbind", "ro", "rprivate" });
+        d->m_container->addMount(Mount{ pulseaudioSocket, sandboxSocketPath, "bind", { { "rbind", "ro", "rprivate" } } });
         addEnv("PULSE_SERVER", pulseServer);
         addEnv("PULSE_CLIENTCONFIG", configPath);
     }
@@ -1160,7 +1234,7 @@ void KMContainerWrap::setupPulseaudio()
      */
     if (!remote && fs::is_directory(fs::path(std::string("/dev/snd"))))
     {
-        d->m_container->addMount(Mount{ "/dev/snd", "/dev/snd", "bind", { { "rbind" } } });
+        d->m_container->addMount(Mount{ "/dev/snd", "/dev/snd", "bind", { { "rbind", "rprivate" } } });
     }
 }
 
@@ -1207,7 +1281,7 @@ void KMContainerWrap::setupPcsc()
         }
     }
 
-    d->m_container->addMount(Mount{ pcscSocket, sandboxPcscSocket, "bind", { { "rbind", "ro" } } });
+    d->m_container->addMount(Mount{ pcscSocket, sandboxPcscSocket, "bind", { { "rbind", "ro", "rprivate" } } });
     addEnv("PCSCLITE_CSOCK_NAME", sandboxPcscSocket);
 }
 
@@ -1324,7 +1398,7 @@ void KMContainerWrap::setupCups()
         return;
     }
 
-    d->m_container->addMount(Mount{ cupsServerName, sandboxServerName, "bind", { { "rbind", "ro" } } });
+    d->m_container->addMount(Mount{ cupsServerName, sandboxServerName, "bind", { { "rbind", "ro", "rprivate" } } });
 }
 
 void KMContainerWrap::setupGpgAgent()
@@ -1346,7 +1420,7 @@ void KMContainerWrap::setupGpgAgent()
     }
     if (fs::exists(sandboxAgentSocket))
     {
-        d->m_container->addMount(Mount{ agentSocket, sandboxAgentSocket, "bind", { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ agentSocket, sandboxAgentSocket, "bind", { { "rbind", "ro", "rprivate" } } });
     }
 }
 
@@ -1407,7 +1481,7 @@ void KMContainerWrap::setupSessionDbus()
     {
         if (fs::exists(dbusSessionSocket))
         {
-            d->m_container->addMount(Mount{ dbusSessionSocket, sandboxSocketPath, "bind", { { "rbind", "ro" } } });
+            d->m_container->addMount(Mount{ dbusSessionSocket, sandboxSocketPath, "bind", { { "rbind", "ro", "rprivate" } } });
             addEnv("DBUS_SESSION_BUS_ADDRESS", sandboxDbusAddress);
         }
 
@@ -1433,7 +1507,7 @@ void KMContainerWrap::setupSystemDbus()
 
     if (!dbusSystemSocket.empty())
     {
-        d->m_container->addMount(Mount{ dbusSystemSocket, "/run/dbus/system_bus_socket", "bind", { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ dbusSystemSocket, "/run/dbus/system_bus_socket", "bind", { { "rbind", "ro", "rprivate" } } });
         addEnv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/run/dbus/system_bus_socket");
 
         return;
@@ -1457,7 +1531,7 @@ void KMContainerWrap::setupResolved()
     std::string resolved = "/run/systemd/resolve/io.systemd.Resolve";
     if (fs::exists(resolved))
     {
-        d->m_container->addMount(Mount{ .source = resolved, .destination = resolved, .type = "bind", .options = { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ .source = resolved, .destination = resolved, .type = "bind", .options = { { "rbind", "ro", "rprivate" } } });
     }
 }
 
@@ -1467,12 +1541,46 @@ void KMContainerWrap::setupJournal()
     std::string journalStdout = "/run/systemd/journal/stdout";
     if (fs::exists(journalSocket))
     {
-        d->m_container->addMount(Mount{ .source = journalSocket, .destination = journalSocket, .type = "bind", .options = { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ .source = journalSocket, .destination = journalSocket, .type = "bind", .options = { { "rbind", "ro", "rprivate" } } });
     }
     if (fs::exists(journalStdout))
     {
-        d->m_container->addMount(Mount{ .source = journalStdout, .destination = journalStdout, .type = "bind", .options = { { "rbind", "ro" } } });
+        d->m_container->addMount(Mount{ .source = journalStdout, .destination = journalStdout, .type = "bind", .options = { { "rbind", "ro", "rprivate" } } });
     }
+}
+
+void KMContainerWrap::mountXdgOpen()
+{
+    std::string content = "#!/bin/bash\n"
+                          "dbus-send --session --print-reply --dest=org.kaiming.proxy --type=method_call /org/kaiming/proxy org.kaiming.proxy.session.xdgOpen string:$1 >/dev/null\n";
+    // addShareMount("/usr/bin/xdg-open", content, "/usr/bin/xdg-open", { { "rbind", "rprivate" } });
+    createUpperdirFile("/usr/bin/xdg-open", content);
+}
+
+void KMContainerWrap::setupNetWork()
+{
+    d->m_container->addNameSpace("network");
+}
+
+void KMContainerWrap::setupBluetooth()
+{
+    Seccomp seccomp;
+    seccomp.defaultAction = "SCMP_ACT_ALLOW";
+    seccomp.architectures = { "SCMP_ARCH_X86_64", "SCMP_ARCH_ARM", "SCMP_ARCH_AARCH64" };
+
+    Syscall syscall;
+    syscall.names = { "socket" };
+    syscall.action = "SCMP_ACT_ERRNO";
+    syscall.errnoRet = 1;
+
+    SyscallArg arg;
+    arg.index = 0;
+    arg.op = "SCMP_CMP_EQ";
+    arg.value = 31;
+
+    syscall.args.push_back(arg);
+    seccomp.syscalls.push_back(syscall);
+    d->m_container->setSeccomp(seccomp);
 }
 
 void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
@@ -1481,7 +1589,8 @@ void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
 
     applyContextEnvVars(context);
 
-    // 权限方案还未定，暂时放开全部权限
+    // 放开全部权限
+    // 随着业务的发展，构建环境和运行环境的差异越来越大；很多功能需要借助安装等操作才能正常使用，故不再追求构建环境能够测试验证应用所有的功能。
     setupDev();
     setupFileSystem();
     setupWayland();
@@ -1497,6 +1606,9 @@ void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
     setupGssproxy();
     setupResolved();
     setupJournal();
+    // mountXdgOpen();
+    setupNetWork();
+    setupBluetooth();
 }
 
 void KMContainerWrap::setCwd(const std::string &cwd)

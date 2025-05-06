@@ -23,6 +23,8 @@ public:
     KMContainerWrap();
     ~KMContainerWrap();
 
+    void setUpperdir(const std::string & upperdir);
+
     static void lowerToUpperForSubDir(const std::string &lowerdir, const std::string &upperdir);
 
     void setAppID(const std::string &id);
@@ -32,9 +34,10 @@ public:
 
     void addMount(const std::string &src, const std::string &dest, const std::string &type, const std::vector<std::string> &options);
     void addShareMount(const std::string &name, const std::string &content, const std::string &dest, const std::vector<std::string> &options);
+    void createUpperdirFile(const std::string &filename, const std::string &content);
 
     void setupOverlayfs(const std::string &base, const std::string &runtime, const std::string &upper, const std::string &workdir, const std::vector<std::string> &depends);
-    void addOverlayfs(const std::string &lowerdir, const std::string &upperdir, const std::string &workdir, const std::string &mergedir);
+    // void addOverlayfs(const std::string &lowerdir, const std::string &upperdir, const std::string &workdir, const std::string &mergedir);
     void setupBase(const std::shared_ptr<KMDeploy> &baseDeploy);
     void setupRuntime(const std::shared_ptr<KMDeploy> &runtimeDeploy);
     void setupAppDataDir(const std::string &id);
@@ -60,7 +63,8 @@ public:
     bool run();
 
 protected:
-    static void dupUpperDirTree(const std::string &src, const std::string &dest);
+    // static void dupUpperDirTree(const std::string &src, const std::string &dest);
+    static bool isOverlayFsIndexOff();
 
     void mountBase();
     void setupTZData();
@@ -81,6 +85,9 @@ protected:
     void setupGssproxy();
     void setupResolved();
     void setupJournal();
+    void mountXdgOpen();
+    void setupNetWork();
+    void setupBluetooth();
 
 private:
     static const std::map<std::string, std::string> m_defalutEnvs;

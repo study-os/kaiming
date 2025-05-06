@@ -34,13 +34,33 @@ bool KMRunnerOnce::isAlreadyRun(const std::string &appId, std::string &container
     for (const auto &item : items)
     {
         std::vector<std::string> argsAppid = { "state", item.id };
-        State itemAppid;
-        if (!KMCrun::exec<State>(argsAppid, itemAppid))
+        State appState;
+        if (!KMCrun::exec<State>(argsAppid, appState))
         {
             continue;
         }
 
-        if (itemAppid.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"] == appId)
+        if (appState.status == Status::Stopped)
+        {
+            std::string crunDir;
+            if (getuid() == 0)
+            {
+                crunDir = std::string("/run/crun/") + appState.id;
+            }
+            else
+            {
+                crunDir = std::string("/run/user/") + to_string(getuid()) + "/crun/" + appState.id;
+            }
+            if (fs::exists(crunDir))
+            {
+                std::error_code ec;
+                fs::remove_all(crunDir, ec);
+            }
+
+            continue;
+        }
+
+        if (appState.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"] == appId)
         {
             containerid = item.id;
             return true;

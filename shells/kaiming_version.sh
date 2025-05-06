@@ -22,6 +22,10 @@ if [ -z "$VERSION_NUMBER" ]; then
     exit 1
 fi
 
+if [ ! -e /run/dbus/system_bus_socket ]; then 
+    exit 0
+fi
+
 # 获取活动用户
 if command -v loginctl >/dev/null; then
     # 更精确的过滤逻辑：包含 seat 且状态为 active

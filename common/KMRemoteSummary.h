@@ -120,12 +120,7 @@ public:
     KMRemoteSummary();
     ~KMRemoteSummary();
 
-    static bool curlCmdDownload(string url, string outputFile);
-    static bool curlApiDownload(string url, string outputFile);
-    static bool curlApiDownloadBinaryGZFile(const string &url, const string &outputFileName);
-    static bool decompressGzFile(const std::string &gzFileName, const std::string &outputFileName);
-    static bool getIndexFromParseSummaryIdxBinaryFile(string filename, int startPos, int len, string &outIndex);
-    static size_t WriteCallback(void *contents, size_t size, size_t nmemb, string *buffer);
+    static bool curlCmdDownload();
 
 private:
     class Private;
