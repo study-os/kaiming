@@ -1,3 +1,84 @@
+kaiming (1.0.0-ok1k0.6) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修复快捷方式启动开明应用的问题
+                  2.app间调用
+                  3.v10sp1适配
+                  4.处理服务类应用文件路径
+                  5.处理网页应用图标
+                  6.修复gsettings获取值错误问题
+  * 其他改动影响域: 构建、安装、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Sun, 04 May 2025 19:23:02 +0800
+
+kaiming (1.0.0-ok1k0.5) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.兼容depends列表中包含空串的场景
+                  2.crun分离及删除应用结束后的目录
+                  3.增加xdgopen、网络、蓝牙权限到构建环境
+                  4.增加polkit配置，以方便构建时安装依赖
+                  5.kaiming build-init时安装依赖的方式替换
+                  6.kaiming run分离引起构建问题修改
+  * 其他改动影响域: 构建、运行 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 28 Apr 2025 17:02:40 +0800
+
+kaiming (1.0.0-ok1k0.4) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明:
+    修改计算包大小的方式;更换md5sum的方案;修复/opt/kaiming为空时，update报段错误的问题;处理默认版本解析错误
+  * 其他改动影响域: kaiming build-export 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 22 Apr 2025 16:11:31 +0800
+
+kaiming (1.0.0-ok1k0.3) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 优化kaiming run启动时间；修复kaiming which问题
+  * 其他改动影响域: kaiming which; kaiming run; 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 16 Apr 2025 16:35:16 +0800
+
+kaiming (1.0.0-ok1k0.2) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 修改下载源时curl设置的链接超时
+  * 其他改动影响域: 无 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 17:28:13 +0800
+
+kaiming (1.0.0-ok1k0.1) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: CI构建，版本增加规则
+  * 其他改动影响域: 无 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 22:20:26 +0800
+
+kaiming (1.0.0-ok1k0.0) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 准备发布，初始化版本号
+  * 其他改动影响域: 无
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 21:33:24 +0800
+
 kaiming (0.90.1-ok0.2k0.37) v11-2603-preview; urgency=medium
 
   * BUG: 无
