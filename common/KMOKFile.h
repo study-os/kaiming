@@ -48,7 +48,7 @@ public:
      * 
      */
     void closeOKFile();
-    
+
     /**
      * @brief 读取 ok 文件中的 header section
      * 
@@ -71,9 +71,9 @@ public:
      * @param mountPoint 挂载点, 例如 /data/ok
      * @return std::string 挂载点路径
      */
-    std::string setMountPoint(const std::string &mountPoint);
+    bool setMountPoint(const std::string &mountPoint);
 
-    std::string setOKFilePath(const std::string &filePath);
+    void setOKFilePath(const std::string &filePath);
 
     /**
      * @brief 得到 section 偏移量
@@ -89,7 +89,7 @@ public:
      * @return true 挂载成功
      * @return false 挂载失败
      */
-    bool mountOK();
+    bool mountOK(const std::string &strMountPath);
 
     /**
      * @brief  卸载 ok 的 bundle 镜像挂载路径

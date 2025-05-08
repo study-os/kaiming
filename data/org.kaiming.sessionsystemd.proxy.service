@@ -4,7 +4,7 @@ Description=org-kaiming-proxy dbus daemon
 [Service]
 Type=dbus
 BusName=org.kaiming.proxy
-ExecStart=/usr/bin/kaiming-sessionproxy-dbus
+ExecStart=/opt/kaiming-tools/bin/kaiming-sessionproxy-dbus
 Restart=on-failure
 RestartSec=3
 Environment=DISPLAY=:0 

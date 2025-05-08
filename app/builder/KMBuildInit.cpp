@@ -30,6 +30,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     void preParseHook() override;
     void postParseHook() override;
@@ -135,6 +137,8 @@ public:
     KMStorageDir m_runtimeDir;
     std::optional<KMRef> m_originalBaseRef;
     std::optional<KMRef> m_originalRuntimeRef;
+    std::string m_baseFiles;
+    std::string m_runtimeFiles;
     KMRef m_baseRef;
     KMRef m_runtimeRef;
 
@@ -195,10 +199,10 @@ KMBuildInit::KMBuildInit()
 
 KMBuildInit::~KMBuildInit()
 {
-    if (d->m_disableKysec)
-    {
-        enableKysec();
-    }
+    // if (d->m_disableKysec)
+    // {
+    //     enableKysec();
+    // }
 }
 
 int KMBuildInit::dispose(int argc, char **argv)
@@ -213,72 +217,97 @@ int KMBuildInit::dispose(int argc, char **argv)
     return ret;
 }
 
-void KMBuildInit::disableKysec()
-{
-    std::vector<std::string> args;
-    args.push_back("disable");
+// void KMBuildInit::disableKysec()
+// {
+//     std::vector<std::string> args;
+//     args.push_back("disable");
 
-    KMProcessUtils::spawn("setstatus", args);
-}
+//     KMProcessUtils::spawn("setstatus", args);
+// }
 
-void KMBuildInit::enableKysec()
-{
-    std::vector<std::string> args;
-    args.push_back("enable");
+// void KMBuildInit::enableKysec()
+// {
+//     std::vector<std::string> args;
+//     args.push_back("enable");
 
-    KMProcessUtils::spawn("setstatus", args);
-}
+//     KMProcessUtils::spawn("setstatus", args);
+// }
 
-bool KMBuildInit::hasKysecAttr(const std::string& path, const std::string& attrName)
-{
-    std::vector<std::string> args;
-    args.push_back("-m");
-    args.push_back(attrName);
-    args.push_back("-d");
-    args.push_back(path);
+// bool KMBuildInit::hasKysecAttr(const std::string& path, const std::string& attrName)
+// {
+//     std::vector<std::string> args;
+//     args.push_back("-m");
+//     args.push_back(attrName);
+//     args.push_back("-d");
+//     args.push_back(path);
 
-    std::string result;
-    KMProcessUtils::spawn("getfattr", args, result);
+//     std::string result;
+//     KMProcessUtils::spawn("getfattr", args, result);
 
-    return KMStringUtils::contains(result, attrName);
-}
+//     return KMStringUtils::contains(result, attrName);
+// }
 
-bool KMBuildInit::isV10Sp1()
-{
-    std::ifstream file("/etc/os-release");
+// void KMBuildInit::unsetFilesSecurityAttr(const std::string& path, const std::string& attrName)
+// {
+//     // 例：find . -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
+//     std::string cmd("find ");
+//     cmd += path;
+//     cmd += " -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
+//     cmd += attrName;
+//     cmd += " {} ";
+
+//     KMProcessUtils::spawn("bash", path, { "-c", cmd });
+// }
+
+// void KMBuildInit::unsetDirsSecurityAttr(const std::string& path, const std::string& attrName)
+// {
+//     // 例：find . -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
+//     std::string cmd("find ");
+//     cmd += path;
+//     cmd += " -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
+//     cmd += attrName;
+//     cmd += " {} ";
+
+//     KMProcessUtils::spawn("bash", path, { "-c", cmd });
+// }
+
+// bool KMBuildInit::isV10Sp1()
+// {
+//     std::ifstream file("/etc/os-release");
     
-    bool isV10Sp1 = false;
-    if (file.is_open())
-    {
-        std::string line;
-        while (std::getline(file, line))
-        {
-            if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
-            {
-                isV10Sp1 = true;
-                break;
-            }
-        }
-    }
+//     bool isV10Sp1 = false;
+//     if (file.is_open())
+//     {
+//         std::string line;
+//         while (std::getline(file, line))
+//         {
+//             if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
+//             {
+//                 isV10Sp1 = true;
+//                 break;
+//             }
+//         }
+//     }
 
-    return isV10Sp1;
-}
+//     return isV10Sp1;
+// }
 
 void KMBuildInit::init(int argc, char **argv)
 {
     KMTrace("KMBuildInit::init invoke begin");
 
+    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
 
     // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
-    if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
-    {
-        if (hasKysecAttr("/usr/bin", "security.ksip"))
-        {
-            disableKysec();
-            d->m_disableKysec = true;
-        }
-    }
+    // if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
+    // {
+    //     if (hasKysecAttr("/usr/bin", "security.ksip"))
+    //     {
+    //         disableKysec();
+    //         d->m_disableKysec = true;
+    //     }
+    // }
 
     // 解析base、runtime，并校验是否已经安装
     d->m_originalBaseRef = KMBuildInit::parsePref(d->m_kmOptions->m_base);
@@ -323,6 +352,8 @@ void KMBuildInit::init(int argc, char **argv)
                      .query(KMInstalledAppQuery::All);           
     }
     d->m_baseRef = bases.at(0);
+    std::string baseDeployPath = KMStorageDir::getDeployedDir(d->m_baseRef);
+    d->m_baseFiles = KMStringUtils::buildFilename(baseDeployPath, "files");
 
     // 解析runtime，并校验是否已经安装
     if (!d->m_kmOptions->m_runtime.empty())
@@ -377,6 +408,7 @@ void KMBuildInit::init(int argc, char **argv)
         {
             throw KMException("The appBase and the runtimeBase is not matched");
         }
+        d->m_runtimeFiles = KMStringUtils::buildFilename(runtimeDeployPath, "files");
     }
 
     d->m_filesDir = d->m_kmOptions->m_buildDir + "/files";
@@ -386,6 +418,28 @@ void KMBuildInit::init(int argc, char **argv)
     {
         throw KMException(std::string(_("Build directory already initialized : ")) + d->m_kmOptions->m_buildDir);
     }
+
+    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
+    // if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
+    // {
+    //     KMInfo("Checking kysec xattr, please wait ... ...");
+    //     bool disable = false;
+    //     if (hasKysecAttr(d->m_baseFiles + "/usr", "security.ksip"))
+    //     {
+    //         // unsetFilesSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
+    //         // unsetFilesSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
+    //         unsetDirsSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
+    //         unsetDirsSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
+    //     }
+
+    //     if (!d->m_runtimeFiles.empty() && hasKysecAttr(d->m_baseFiles + "/usr", "security.ksip"))
+    //     {
+    //         // unsetFilesSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
+    //         // unsetFilesSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
+    //         unsetDirsSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
+    //         unsetDirsSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
+    //     }
+    // }
 
     KMTrace("KMBuildInit::init invoke end");
 }
@@ -658,4 +712,43 @@ bool KMBuildInit::installDev(KMDbusClient& client, const std::string& name, cons
     eventLoopThread.join();
 
     return installSuccess;
+}
+
+void KMBuildInit::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--arch",
+        "--runtime",
+        "--base",
+        "--kind",
+        "--channel",
+        "--depend",
+        "--version",
+        "--kylin-privilege",
+        "--kylin-sysapp",
+        "cacheDir"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming build-init --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

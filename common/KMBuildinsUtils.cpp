@@ -29,30 +29,32 @@ bool KMBuildinsUtils::isValidAppName(const std::string &appName, std::string &er
         return false;
     }
 
-    std::regex regexStr("(\\w+\\.)+(\\w+\\.)+([\\w-]+)$");
+    // std::regex regexStr("(\\w+\\.)+(\\w+\\.)+([\\w-]+)$");
+    std::regex regexStr("([\\w-]+\\.)+([\\w-]+\\.)+([\\w-]+)$");
     std::smatch matchResult;
     if (std::regex_match(appName, matchResult, regexStr))
     {
-        std::regex regexDigit("^\\d.*");
-        std::smatch matchDigit;
-        for (auto element : matchResult)
-        {
-            std::string str = element.str();
-            if (std::regex_match(str, matchDigit, regexDigit))
-            {
-                errMsg = _("Id is wrong! Elements may not begin with a digit.");
-                return false;
-            }
-        }
+        // std::regex regexDigit("^\\d.*");
+        // std::smatch matchDigit;
+        // for (auto element : matchResult)
+        // {
+        //     std::string str = element.str();
+        //     if (std::regex_match(str, matchDigit, regexDigit))
+        //     {
+        //         errMsg = _("Id is wrong! Elements may not begin with a digit.");
+        //         return false;
+        //     }
+        // }
     }
     else
     {
         errMsg = _("Id is wrong! Notes:\n"
-                   "    a）Ids are composed of 3 or more elements separated by a period('.') character.\n"
-                   "    b) All elements must contain at least one character.\n"
-                   "    c) Each element must only contain the ASCII characters '[A-Z][a-z][0-9]_-'.\n"
-                   "       Elements may not begin with a digit.\n"
-                   "       Additionally '-' is only allowed in the last element.");
+            "    a) Ids are composed of 3 or more elements separated by a period('.') character.\n"
+            "    b) Each element must only contain the ASCII characters '[A-Z][a-z][0-9]_-'.\n"
+        //    "    c) All elements must contain at least one character.\n"
+        //    "       Elements may not begin with a digit.\n"
+        //    "       Additionally '-' is only allowed in the last element."
+        );
         return false;
     }
 

@@ -20,6 +20,8 @@ public:
     KMRunnerOptions();
     ~KMRunnerOptions() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
     /**
      * @brief 获取启动命令
      * @return string 返回启动命令

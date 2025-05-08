@@ -1403,5 +1403,14 @@ bool KMFileUtils::isV11()
 
 bool KMFileUtils::isExecutableFile(const fs::path& path) {
     struct stat st;
-    return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & S_IXUSR);
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || !(st.st_mode & S_IXUSR)) {
+        return false;
+    }
+
+    std::string filename = path.filename().string();
+    if (filename.find(".so") != std::string::npos) {
+        return false;
+    }
+
+    return true;
 }

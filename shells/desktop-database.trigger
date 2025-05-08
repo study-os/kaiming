@@ -8,8 +8,9 @@
 # See the LICENSE file for more details.
 #
 
-. /etc/profile.d/kaiming.sh
+etc_path="/etc"
 
+. $etc_path/profile.d/kaiming.sh
 if command -v update-desktop-database >/dev/null && test -d "$1/exports/share/applications"; then
     exec update-desktop-database -q "$1/exports/share/applications"
 fi

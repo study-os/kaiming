@@ -29,6 +29,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -78,45 +80,25 @@ void KMUpdate::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming update [options] [quote…] - upgrade package description\n"));
     //帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display Help Options"));
+    addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display Help Options"));
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     addOption("upgradable", "", KMOption::value<bool>(&m_upgradable)->defaultValue(false), _("List all upgradable applications"));
 
     //应用选项
-    addOption("arch","",KMOption::value<std::string>(&m_arch),_("specify architecture"));
+    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     //位置选项
-    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs),-1, _("specify the application REF"));
+    addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
 }
 
 class KMUpdate::Private
 {
 public:
     std::shared_ptr<Options> m_options;
-    std::shared_ptr<KMFolder> m_folder;
-    std::shared_ptr<KMUtil> m_util;
-    std::shared_ptr<KMEnv> m_env;
-    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
     std::shared_ptr<KMPackageManager> m_packageManager;
-
-    bool m_isYes = false;
     std::string m_arch;
-    std::string m_remoteRepoName;
-    std::string m_repoIndexUrl;
-    std::string m_repoIndexLocalGzPath;
-    std::string m_repoIndexLocalSubPath;
-
-    map<string, string> m_localRefs; // 本地安装的软件包列表
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(update, KMUpdate)
-
-static UpdateCallBack g_updateProgressCallback;                      // 回调函数
-static UpdateProgressStatus updateProgressStatus = { "", 0, "", 5 }; // 安装进度回调函数参数
-static string updateProgressJson = "";
-
-static string lastOutput; // 保存最后一次进度条输出
-static string globalLastId;
-static string preRemaining = ""; // 保存先前的剩余时间
 
 KMUpdate::KMUpdate()
     : d(std::make_unique<Private>())
@@ -128,6 +110,7 @@ KMUpdate::~KMUpdate() = default;
 
 int KMUpdate::dispose(int argc, char **argv)
 {
+    d->m_options->checkUnknownOptions(argc, argv); 
     vector<string> vecUpdate;
     for (int i = 1; i < argc; i++)
     {
@@ -141,8 +124,6 @@ int KMUpdate::dispose(int argc, char **argv)
             return KM_ERROR_INVALID_ARGS;
         }
     }
-
-    init();
 
     // 参数解析
     d->m_options->parseCommandLine(argc, argv);
@@ -161,7 +142,7 @@ int KMUpdate::dispose(int argc, char **argv)
 int KMUpdate::start(const vector<string> &vecName)
 {
     int ret = 0;
-    if(vecName.empty())
+    if (vecName.empty())
     {
         std::cout << _("Search matching packages... ") << std::endl;
         KMList listIds;
@@ -190,10 +171,37 @@ int KMUpdate::start(const vector<string> &vecName)
 void KMUpdate::init()
 {
     d->m_options = std::make_shared<Options>();
-    d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
-    d->m_util = std::make_shared<KMUtil>();
-    d->m_env = std::make_shared<KMEnv>();
-    fs::path repoPath = d->m_folder->getRepoPath();
-    d->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(d->m_folder->getRepoPath());
     d->m_packageManager = std::make_shared<KMPackageManager>();
+}
+
+void KMUpdate::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--assumeyes", "-y",
+        "--upgradable",
+        "--arch"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming update --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

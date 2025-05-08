@@ -50,6 +50,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     void preParseHook() override;
     void postParseHook() override;
@@ -197,6 +199,7 @@ void KMBuild::init(int argc, char **argv)
 {
     KMTrace("KMBuild::init invoke begin");
 
+    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
     parseOptionsToContext();
 
@@ -316,7 +319,7 @@ void KMBuild::init(int argc, char **argv)
             throw KMException(d->m_upperdir + _(" create failed, error: ") + ec.message());
         }
 
-        if (!isV10Sp1())
+        // if (!isV10Sp1())
         {
             // 创建软连接：upperdir/usr/bin --> build/files，以简化构建清单编写
             std::vector<std::string> args;
@@ -341,113 +344,11 @@ void KMBuild::init(int argc, char **argv)
         }
     }
 
-    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
-    if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
-    {
-        KMInfo("Checking kysec xattr, please wait ... ...");
-        bool disable = false;
-        if (hasKysecAttr(d->m_baseFiles, "security.ksip"))
-        {
-            disableKysec();
-            disable = true;
-
-            unsetFilesSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
-            unsetFilesSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
-            unsetDirsSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
-            unsetDirsSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
-        }
-
-        if (!d->m_runtimeFiles.empty() && hasKysecAttr(d->m_baseFiles, "security.ksip"))
-        {
-            if (!disable)
-            {
-                disableKysec();
-                disable = true;
-            }
-
-            unsetFilesSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
-            unsetFilesSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
-            unsetDirsSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
-            unsetDirsSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
-        }
-
-        std::string dependsPath = KMStringUtils::buildFilename(d->m_kmOptions->m_directory, "depends");
-        if (fs::exists(dependsPath) && hasKysecAttr(dependsPath, "security.ksip"))
-        {
-            if (!disable)
-            {
-                disableKysec();
-                disable = true;
-            }
-
-            unsetDirsSecurityAttr(dependsPath + "/etc", "security.ksip");
-        }
-
-        if (disable)
-        {
-            enableKysec();
-        }
-    }
-
     // TODO : 预留。1、从base和runtime继承权限？2、主机文件系统读写权限？3、从命令行传入的权限？
     d->m_appContext = std::make_shared<KMContext>();
     d->m_appContext->merge(*d->m_argContext);
 
     KMTrace("KMBuild::init invoke end");
-}
-
-void KMBuild::disableKysec()
-{
-    std::vector<std::string> args;
-    args.push_back("disable");
-
-    KMProcessUtils::spawn("setstatus", args);
-}
-
-void KMBuild::enableKysec()
-{
-    std::vector<std::string> args;
-    args.push_back("enable");
-
-    KMProcessUtils::spawn("setstatus", args);
-}
-
-bool KMBuild::hasKysecAttr(const std::string& path, const std::string& attrName)
-{
-    std::vector<std::string> args;
-    args.push_back("-m");
-    args.push_back(attrName);
-    args.push_back("-d");
-    args.push_back(path);
-
-    std::string result;
-    KMProcessUtils::spawn("getfattr", args, result);
-
-    return KMStringUtils::contains(result, attrName);
-}
-
-void KMBuild::unsetFilesSecurityAttr(const std::string& path, const std::string& attrName)
-{
-    // 例：find . -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
-    std::string cmd("find ");
-    cmd += path;
-    cmd += " -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
-    cmd += attrName;
-    cmd += " {} ";
-
-    KMProcessUtils::spawn("bash", path, { "-c", cmd });
-}
-
-void KMBuild::unsetDirsSecurityAttr(const std::string& path, const std::string& attrName)
-{
-    // 例：find . -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
-    std::string cmd("find ");
-    cmd += path;
-    cmd += " -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
-    cmd += attrName;
-    cmd += " {} ";
-
-    KMProcessUtils::spawn("bash", path, { "-c", cmd });
 }
 
 bool KMBuild::isV10Sp1()
@@ -660,4 +561,38 @@ void KMBuild::cleanup() const
     }
 
     KMTrace("KMBuild::cleanup invoke end");
+}
+
+void KMBuild::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--bind-mount",
+        "--build-dir",
+        "--debug",
+        "--env",
+        "--unset-env"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming build --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

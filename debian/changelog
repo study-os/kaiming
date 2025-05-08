@@ -1,3 +1,17 @@
+kaiming (1.0.0-ok1k0.7) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.处理打印信息
+                  2.解决批量安装时只umount一次问题
+                  3.xdg功能 dbus v11/no v11路径适配
+                  4.处理服务类应用字段
+                  5.id命名规则放宽松
+  * 其他改动影响域: 安装、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 07 May 2025 10:23:16 +0800
+
 kaiming (1.0.0-ok1k0.6) v11-2603-preview; urgency=medium
 
   * BUG: 无
@@ -78,67 +92,6 @@ kaiming (1.0.0-ok1k0.0) v11-2603-preview; urgency=medium
   * 其他改动影响域: 无
 
  -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 21:33:24 +0800
-
-kaiming (0.90.1-ok0.2k0.37) v11-2603-preview; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明:
-    修改计算包大小的方式;更换md5sum的方案;修复/opt/kaiming为空时，update报段错误的问题;处理默认版本解析错误
-  * 其他改动影响域: kaiming build-export 
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 22 Apr 2025 16:11:31 +0800
-
-kaiming (0.90.1-ok0.2k0.36) v11-2603-preview; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明: 优化kaiming run启动时间；修复kaiming which问题
-  * 其他改动影响域: kaiming which; kaiming run; 
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 16 Apr 2025 16:35:16 +0800
-
-kaiming (0.90.1-ok0.2k0.35) v11-2603-preview; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明: 修改下载源时curl设置的链接超时
-  * 其他改动影响域: 无 
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 17:28:13 +0800
-
-kaiming (0.90.1-ok0.2k0.34) v11-2603-preview; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明: CI构建，版本增加规则
-  * 其他改动影响域: 无 
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 22:20:26 +0800
-
-kaiming (0.90.1-ok0.2k0.33) v11-2603-preview; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明: 准备发布，初始化版本号
-  * 其他改动影响域: 无
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 21:33:24 +0800
-
-kaiming (0.90.1-ok0.2k0.32) v11-2503; urgency=medium
-
-  * BUG: 无
-  * 任务: 无
-  * 需求: 无
-  * 其他改动说明: 修改下载源时curl设置的链接超时
-  * 其他改动影响域: kaiming install/search 
-
- -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 14 Apr 2025 17:38:23 +0800
 
 kaiming (0.90.1-ok0.2k0.31) v11-2503; urgency=medium
 

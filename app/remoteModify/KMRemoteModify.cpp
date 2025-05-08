@@ -7,8 +7,9 @@
  * See the LICENSE file for more details.
  */
 
- #include "KMRemoteModify.h"
- #include "common/KMError.h"
+ #include <set>
+#include "KMRemoteModify.h"
+#include "common/KMError.h"
 #include "common/KMLogger.h"
 #include "common/kmtranslation.h"
 
@@ -19,6 +20,8 @@ class KMRemoteModify::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
+
+    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     /**
@@ -96,6 +99,7 @@ KMRemoteModify::~KMRemoteModify() = default;
 
 int KMRemoteModify::dispose(int argc, char **argv) 
 {
+    d->m_options->checkUnknownOptions(argc, argv);
     d->m_options->parseCommandLine(argc, argv);
 
      // 环境校验
@@ -172,4 +176,34 @@ int KMRemoteModify::dispose(int argc, char **argv)
     }
 
     return KM_ERROR_NO;
+}
+
+void KMRemoteModify::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--repo"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming remote-modify --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

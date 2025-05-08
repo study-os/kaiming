@@ -239,6 +239,11 @@ public:
      */
     static std::string removeLastPartWithDelimiter(const std::string &ref);
 
+    /**
+     * @description: 从路径中提取ID
+     * @param {string&} path 路径
+     * @return {*}: 返回ID
+     */
     static std::string extractPackageId(const std::string& path);
 };
 

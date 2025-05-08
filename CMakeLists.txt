@@ -225,7 +225,8 @@ target_link_libraries(kaiming-systemproxy-dbus PRIVATE
     ${GLIB_LIBRARIES}
 )
 
-set(ETC_PATH "/opt/system/conf")
+# set(ETC_PATH "/opt/system/conf")
+set(ETC_PATH "/etc")
 set(LIB_PATH "/opt/system/lib")
 set(USR_SHARE_PATH "/opt/system/resource")
 execute_process(COMMAND dbusxx-xml2cpp ${CMAKE_CURRENT_SOURCE_DIR}/data/org.freedesktop.kaiming.xml --proxy=${CMAKE_CURRENT_SOURCE_DIR}/common/KMDbusProxy.h --adaptor=${CMAKE_CURRENT_SOURCE_DIR}/common/KMDbusAdptor.h)
@@ -336,6 +337,10 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/doc/kaiming-custom.xml
 
 # 安装 kaiming 版本检查脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming_version.sh
+        DESTINATION /opt/kaiming-tools/bin
+)
+
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/install_files.sh
         DESTINATION /opt/kaiming-tools/bin
 )
 

@@ -23,6 +23,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -114,11 +116,14 @@ int KMUninstall::dispose(int argc, char **argv)
     vector<string> vecUninstall;
 
     init();
+    m_dPtr->m_options->checkUnknownOptions(argc, argv); 
     m_dPtr->m_options->parseCommandLine(argc, argv);
 
     if (m_dPtr->m_options->m_vecRefs.size() < 1)
     {
         kmlogger.error("Args error");
+        KMError(_("Missing required argument REFS"));
+        std::cerr << _("Use ") << ("'kaiming uninstall --help'") << _(" for usage.") << std::endl;
         return KM_ERROR_INVALID_ARGS;
     }
 
@@ -151,4 +156,37 @@ void KMUninstall::init()
     m_dPtr->m_options = std::make_shared<Options>();
     m_dPtr->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
     m_dPtr->m_packageManager = std::make_shared<KMPackageManager>();
+}
+
+void KMUninstall::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--assumeyes", "-y",
+        "--delete-data",
+        "--unused",
+        "--arch"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming uninstall --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

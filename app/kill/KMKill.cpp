@@ -23,6 +23,9 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -131,6 +134,7 @@ bool KMKill::clearRunDir(const std::string &dir)
  */
 int KMKill::dispose(int argc, char **argv)
 {
+    m_dPtr->options->checkUnknownOptions(argc, argv);
     m_dPtr->options->parseCommandLine(argc, argv);
     string app = m_dPtr->options->args;
 
@@ -182,4 +186,33 @@ int KMKill::dispose(int argc, char **argv)
     }
 
     return EXIT_SUCCESS;
+}
+
+void KMKill::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming kill --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

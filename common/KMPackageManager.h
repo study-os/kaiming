@@ -161,7 +161,7 @@ public:
      * 
      * @return int 
      */
-    int installFromOK(const string &name, vector<string> &onlinePackageIds, PackageManagerOptions pmOptions, std::map<string, string> &mountMap);
+    int installFromOK(const string &name, vector<string> &onlinePackageIds, PackageManagerOptions pmOptions, std::map<string, string> &mountMap, bool &canNotInstall);
 
     /**
      * @brief 卸载软件包

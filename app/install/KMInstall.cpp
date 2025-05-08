@@ -30,6 +30,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -103,11 +105,7 @@ class KMInstall::Private
 {
 public:
     std::shared_ptr<Options> m_options;
-    std::shared_ptr<KMFolder> m_folder;
     std::shared_ptr<KMPackageManager> m_packageManager;
-
-    bool m_isYes = false;
-    bool m_isOfflinePackage = false; // 区分离线包和在线包。 true: 离线包 false: 在线包
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(install, KMInstall)
@@ -130,11 +128,14 @@ int KMInstall::dispose(int argc, char **argv)
 {
     vector<string> vecInstall;
 
-    d->m_options->parseCommandLine(argc, argv);
+    d->m_options->checkUnknownOptions(argc, argv);  // 检查未知选项
+    d->m_options->parseCommandLine(argc, argv);     // 正常解析已知选项
 
-    if (d->m_options->m_vecRefs.size() < 1)
+    if (d->m_options->m_vecRefs.empty())
     {
         kmlogger.error("Args error");
+        KMError(_("Missing required argument REFS"));
+        std::cerr << _("Use ") << ("'kaiming install --help'") << _(" for usage.") << std::endl;
         return KM_ERROR_INVALID_ARGS;
     }
 
@@ -174,6 +175,39 @@ int KMInstall::start(const vector<string> &vectorAppIds)
 void KMInstall::init()
 {
     d->m_options = make_shared<Options>();
-    d->m_folder = make_shared<KMFolder>("/opt/kaiming", false);
     d->m_packageManager = make_shared<KMPackageManager>();
+}
+
+void KMInstall::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--assumeyes", "-y",
+        "--force", "-i",
+        "--skip-signature-verification",
+        "--arch",
+        "--kind"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming install --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

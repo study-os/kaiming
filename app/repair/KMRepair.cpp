@@ -28,6 +28,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -128,11 +130,14 @@ int KMRepair::dispose(int argc, char **argv)
 {
     vector<string> vecRepair;
 
+    d->m_options->checkUnknownOptions(argc, argv); 
     d->m_options->parseCommandLine(argc, argv);
 
     if (d->m_options->m_vecRefs.size() < 1)
     {
         kmlogger.error("Args error");
+        KMError(_("Missing required argument REFS"));
+        std::cerr << _("Use ") << ("'kaiming repair --help'") << _(" for usage.") << std::endl;
         return KM_ERROR_INVALID_ARGS;
     }
 
@@ -172,3 +177,32 @@ void KMRepair::init()
     d->m_packageManager = std::make_shared<KMPackageManager>();
 }
 
+void KMRepair::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--arch"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming repair --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+}

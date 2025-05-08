@@ -540,3 +540,30 @@ msgstr "删除临时目录失败"
 
 msgid "Verify file MD5 checksum "
 msgstr "校验文件MD5值 "
+
+msgid "Unrecognized option “"
+msgstr "无法识别的选项 “"
+
+msgid "Please use "
+msgstr "请使用 "
+
+msgid " to see available options."
+msgstr " 查看可用选项。"
+
+msgid "Missing required argument REFS"
+msgstr "缺少参数 REFS"
+
+msgid "Missing required argument PATH"
+msgstr "缺少参数 PATH"
+
+msgid "Use "
+msgstr "可使用 "
+
+msgid " for usage."
+msgstr " 查看使用说明。"
+
+msgid "Missing required argument NAME. Use 'kaiming info --help' for usage."
+msgstr "缺少应用名称参数 NAME，可使用 'kaiming info --help' 查看使用说明。"
+
+msgid "Args error: No references provided"
+msgstr ""

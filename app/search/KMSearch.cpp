@@ -32,6 +32,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -123,6 +125,7 @@ int KMSearch::dispose(int argc, char **argv)
 {
     vector<string> vecSearch;
 
+    d->m_options->checkUnknownOptions(argc, argv);
     d->m_options->parseCommandLine(argc, argv);
 
     for (const auto &ref : d->m_options->m_vecRefs)
@@ -226,4 +229,36 @@ void KMSearch::init()
     d->m_options = std::make_shared<Options>();
     d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
     d->m_packageManager = std::make_shared<KMPackageManager>();
+}
+
+void KMSearch::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--arch",
+        "--kind",
+        "--module"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming search --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

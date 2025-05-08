@@ -329,11 +329,13 @@ public:
      * @brief 设置Linux的capabilities的权限能力
      * @param ids 权限 ID 的列表
      */
+
     void setLinuxCapabilities(const std::vector<int> &ids);
     /**
      * @brief 设置process的capabilities的bounding的权限能力
      * @param ids 权限 ID 的列表
      */
+
     void setProcessBoundingCapabilities(const std::vector<int> &ids);
 
     /**

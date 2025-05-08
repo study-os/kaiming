@@ -146,6 +146,7 @@ int KMRunner::dispose(int argc, char **argv)
  */
 bool KMRunner::parseArgs(int argc, char **argv)
 {
+    d_ptr->options->checkUnknownOptions(argc, argv);
     // 参数解析
     d_ptr->options->parseCommandLine(argc, argv);
 

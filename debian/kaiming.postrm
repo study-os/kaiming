@@ -6,7 +6,8 @@ usr_share_ln="/usr/share"
 bin_ln_V11="/opt/system/bin"
 bin_ln_not_V11="/usr/bin"
 
-etc_path="/opt/system/conf"
+# etc_path="/opt/system/conf"
+etc_path="/etc"
 lib_path="/opt/system/lib"
 usr_share="/opt/system/resource"
 bin_path="/opt/kaiming-tools/bin"
@@ -27,60 +28,24 @@ fi
 
 if [ $is_V11 -eq 0 ]; then
 
-    # 安装 run 运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$etc_path_ln/systemd/system-environment-generators/60-kaiming" ]; then
-        rm "$etc_path_ln/systemd/system-environment-generators/60-kaiming" 
-    fi
-
-    # 安装 system dbus 运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$etc_path_ln/dbus-1/system.d/org.kylin.kaiming.conf" ]; then
-        rm "$etc_path_ln/dbus-1/system.d/org.kylin.kaiming.conf"
-    fi
-
     # 安装 system dbus 运行所需文件，没有则会开启 dbus 失败
     if [ -L "$lib_path_ln/systemd/system/org.kylin.kaiming.service" ]; then
         rm "$lib_path_ln/systemd/system/org.kylin.kaiming.service"
     fi
 
+    # 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
+    if [ -L "$lib_path_ln/systemd/user/org.kaiming.sessionsystemd.proxy.service" ]; then
+        rm "$lib_path_ln/systemd/user/org.kaiming.sessionsystemd.proxy.service"
+    fi
+
     # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$etc_path_ln/dbus-1/session.d/org.kylin.kaimingsession.conf" ]; then
-        rm "$etc_path_ln/dbus-1/session.d/org.kylin.kaimingsession.conf"
+    if [ -L "$usr_share_ln/dbus-1/services/org.kaiming.session.proxy.service" ]; then
+        rm "$usr_share_ln/dbus-1/services/org.kaiming.session.proxy.service"
     fi
 
     # 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$lib_path_ln/systemd/user/org.kylin.kaimingsession.service" ]; then
-        rm "$lib_path_ln/systemd/user/org.kylin.kaimingsession.service"
-    fi
-
-    # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$usr_share_ln/dbus-1/services/org.kylin.kaimingsessiondbus.service" ]; then
-        rm "$usr_share_ln/dbus-1/services/org.kylin.kaimingsessiondbus.service"
-    fi
-
-    # 安装 XDG_DATA_DIRS 环境变量设置脚本
-    if [ -L "$etc_path_ln/X11/Xsession.d/20kaiming" ]; then
-        rm "$etc_path_ln/X11/Xsession.d/20kaiming"
-    fi
-
-    if [ -L "$etc_path_ln/profile.d/kaiming.sh" ]; then
-        rm "$etc_path_ln/profile.d/kaiming.sh"
-    fi
-
-    if [ -L "$etc_path_ln/ostree/ostree.conf.d/60-kaimingenv.conf" ]; then
-        rm "$etc_path_ln/ostree/ostree.conf.d/60-kaimingenv.conf"
-    fi
-
-    if [ -L "$etc_path_ln/systemd/system.conf.d/kaiming-system-systemd.conf" ]; then
-        rm "$etc_path_ln/systemd/system.conf.d/kaiming-system-systemd.conf"
-    fi
-
-    if [ -L "$etc_path_ln/systemd/user.conf.d/kaiming-user-systemd.conf" ]; then
-        rm "$etc_path_ln/systemd/user.conf.d/kaiming-user-systemd.conf" 
-    fi
-
-    # 安装 kaiming 命令补全脚本
-    if [ -L "$etc_path_ln/bash_completion.d/kaiming_completion.sh" ]; then
-        rm "$etc_path_ln/bash_completion.d/kaiming_completion.sh" 
+    if [ -L "$lib_path_ln/systemd/system/org.kaiming.systemproxy.service" ]; then
+        rm "$lib_path_ln/systemd/org.kaiming.systemproxy.service"
     fi
 
     # 安装 kaiming-custom.xml

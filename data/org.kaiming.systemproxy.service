@@ -7,6 +7,7 @@ BusName=org.kaiming.proxy
 ExecStart=/opt/kaiming-tools/bin/kaiming-systemproxy-dbus
 Restart=always
 RestartSec=3
+StartLimitIntervalSec=0
 
 [Install]
 WantedBy=multi-user.target

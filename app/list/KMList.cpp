@@ -26,6 +26,8 @@ class KMList::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
+    
+    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     /**
@@ -89,13 +91,7 @@ class KMList::Private
 public:
     std::shared_ptr<Options> m_options;
     std::shared_ptr<KMFolder> m_folder;
-    std::shared_ptr<KMUtil> m_util;
-    std::shared_ptr<KMEnv> m_env;
-    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
     std::shared_ptr<KMFormatter> m_formatter; // 格式化输出
-
-    map<string, KMRef> m_localRefs;        // 本地安装的软件包列表
-    list<KMLocalInfoList> m_localInfoList; // 所有显示的本地信息
     std::map<std::string, std::string> m_localAppsInfo;
 };
 
@@ -123,6 +119,8 @@ KMList::~KMList() = default;
  */
 int KMList::dispose(int argc, char **argv)
 {
+    d->m_options->checkUnknownOptions(argc, argv); // 检查未知选项
+
     vector<string> vecList;
     for (int i = 1; i < argc; i++)
     {
@@ -137,8 +135,6 @@ int KMList::dispose(int argc, char **argv)
             return KM_ERROR_INVALID_ARGS;
         }
     }
-
-    init();
 
     d->m_options->parseCommandLine(argc, argv);
 
@@ -198,8 +194,6 @@ void KMList::init()
 {
     d->m_options = std::make_shared<Options>();
     d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
-    d->m_util = std::make_shared<KMUtil>();
-    d->m_env = std::make_shared<KMEnv>();
     d->m_formatter = std::make_shared<KMFormatter>();
 }
 
@@ -314,8 +308,8 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
         }
     }
 }
-const std::map<std::string, std::string>& KMList::getLocalAppIds(const bool &isPrint) 
-{   
+const std::map<std::string, std::string> &KMList::getLocalAppIds(const bool &isPrint)
+{
     auto layersPath = d->m_folder->getLayersPath();
     auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
     if (fs::exists(layersPath))
@@ -327,4 +321,34 @@ const std::map<std::string, std::string>& KMList::getLocalAppIds(const bool &isP
         findInfoJsonFiles(develPath, "info.json", develPath, isPrint);
     }
     return d->m_localAppsInfo;
+}
+
+void KMList::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--arch",
+        "--kind",
+        "--module"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+                opt = opt.substr(0, eq_pos);
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                std::cerr << "\033[1;31m" << _("E:") << "\033[0m " << _("Unrecognized option “") << arg << "”" << std::endl;
+                std::cerr << _("Please use ") << ("'kaiming list --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

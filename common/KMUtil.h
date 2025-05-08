@@ -410,7 +410,6 @@ public:
         return "\"" + str + "\"";
     }
 
-    static std::string extractPackageId(const std::string& path);
 };
 
 #endif // KMUTIL_H

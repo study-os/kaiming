@@ -35,6 +35,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -82,7 +84,7 @@ void KMUpgrade::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming upgrade - upgrade all packages\n"));
     //帮助选项
-    addOption("help","h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display Help Options"));
+    addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display Help Options"));
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
 }
 
@@ -90,18 +92,9 @@ class KMUpgrade::Private
 {
 public:
     std::shared_ptr<Options> m_options;
-    std::shared_ptr<KMFolder> m_folder;
-    std::shared_ptr<KMUtil> m_util;
-    std::shared_ptr<KMEnv> m_env;
-    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
     std::shared_ptr<KMPackageManager> m_packageManager;
     std::shared_ptr<KMList> m_list;
-    std::shared_ptr<KMSearch> m_search;
-
-    bool m_isYes = false;
     std::string m_arch;
-
-    map<string, string> m_localRefs; // 本地安装的软件包列表
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(upgrade, KMUpgrade)
@@ -115,7 +108,8 @@ KMUpgrade::KMUpgrade()
 KMUpgrade::~KMUpgrade() = default;
 
 int KMUpgrade::dispose(int argc, char **argv)
-{   
+{
+    d->m_options->checkUnknownOptions(argc, argv); 
     vector<string> vecUpgrade;
     for (int i = 1; i < argc; i++)
     {
@@ -129,8 +123,6 @@ int KMUpgrade::dispose(int argc, char **argv)
             return KM_ERROR_INVALID_ARGS;
         }
     }
-
-    init();
 
     // 参数解析
     d->m_options->parseCommandLine(argc, argv);
@@ -167,14 +159,8 @@ int KMUpgrade::start(const vector<string> &vecName)
 void KMUpgrade::init()
 {
     d->m_options = std::make_shared<Options>();
-    d->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
-    d->m_util = std::make_shared<KMUtil>();
-    d->m_env = std::make_shared<KMEnv>();
-    fs::path repoPath = d->m_folder->getRepoPath();
-    d->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(d->m_folder->getRepoPath());
     d->m_packageManager = std::make_shared<KMPackageManager>();
     d->m_list = std::make_shared<KMList>();
-    d->m_search = std::make_shared<KMSearch>();
 }
 
 std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions pmOptions)
@@ -182,30 +168,33 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
     std::map<std::string, std::string> localAppsInfo = d->m_list->getLocalAppIds(false);
     vector<string> vectorIds;
 
-    for (const auto& ids : localAppsInfo) 
+    for (const auto &ids : localAppsInfo)
     {
         // 下载和解析清单依赖文件 summary.json
         string completePath;
         int errCode = d->m_packageManager->searchInfo(ids.first, pmOptions, completePath);
-        if(errCode != KM_ERROR_NO) {
+        if (errCode != KM_ERROR_NO)
+        {
             kmlogger.error("KMUpgrade searchInfo failed");
-        } else {
+        }
+        else
+        {
             kmlogger.info("Currently installed app %s , completePath is : %s", ids.first.c_str(), completePath.c_str());
         }
 
         std::vector<std::string> splitPath;
         std::istringstream iss(completePath);
         std::string token;
-        while (std::getline(iss, token, '/')) 
+        while (std::getline(iss, token, '/'))
         {
-            if (!token.empty()) 
+            if (!token.empty())
             {
                 splitPath.push_back(token);
             }
         }
 
         std::string remoteId, remoteVersion;
-        if (splitPath.size() >= 8) 
+        if (splitPath.size() >= 8)
         {
             remoteId = splitPath[3];
             remoteVersion = splitPath[5];
@@ -215,12 +204,41 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
         {
             KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
             KMVersion appVersion = KMVersion::parse(ids.second, true);
-            if (!remoteId.empty() && appVersion < parseVersion) 
+            if (!remoteId.empty() && appVersion < parseVersion)
             {
                 vectorIds.push_back(remoteId);
             }
         }
-       
     }
     return vectorIds;
+}
+
+void KMUpgrade::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--assumeyes", "-y",
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming upgrade --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

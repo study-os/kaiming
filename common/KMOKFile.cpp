@@ -22,22 +22,21 @@ class KMOKFile::Private
 public:
     std::shared_ptr<KMOABMetadata> m_okMetadata; // ok 文件meta节处理
 
-    std::string filePath; // 解析的 ok 文件名
-    std::string mountPoint; // 挂载点，即解压目录
-    int fd = -1; // 打开的 ok 文件句柄
-    Elf *elf = nullptr; // Elf 指针
+    std::string m_strFilePath;                // 解析的 ok 文件名
+    std::vector<std::string> m_vecMountPoint; // 挂载点，即解压目录
+    int fd = -1;                              // 打开的 ok 文件句柄
+    Elf *elf = nullptr;                       // Elf 指针
 };
-
 
 KMOKFile::KMOKFile()
     : d(std::make_unique<Private>())
 {
-    d->m_okMetadata = std::shared_ptr<KMOABMetadata>(new KMOABMetadata()); // ok 文件meta节处理
+    d->m_okMetadata = std::make_shared<KMOABMetadata>(); // ok 文件meta节处理
 }
 
 KMOKFile::~KMOKFile()
-{}
-
+{
+}
 
 bool KMOKFile::loadOKFile(const std::string &filePath)
 {
@@ -50,10 +49,10 @@ bool KMOKFile::loadOKFile(const std::string &filePath)
         return false;
     }
 
-    d->fd = ::open(d->filePath.c_str(), O_RDONLY);
+    d->fd = ::open(d->m_strFilePath.c_str(), O_RDONLY);
     if (d->fd < 0)
     {
-        KMError("Failed to open file: " + d->filePath);
+        KMError("Failed to open file: " + d->m_strFilePath);
         return false;
     }
 
@@ -83,11 +82,11 @@ void KMOKFile::closeOKFile()
     }
 }
 
-Elf_Scn* KMOKFile::getHeaderSection(const std::string &sectionName)
+Elf_Scn *KMOKFile::getHeaderSection(const std::string &sectionName)
 {
     if (!d->elf)
     {
-        KMError("ELF file : " + d->filePath + " not opened.");
+        KMError("ELF file : " + d->m_strFilePath + " not opened.");
         return nullptr;
     }
 
@@ -137,32 +136,29 @@ std::string KMOKFile::getMetaInfo(Elf_Scn *section)
     return std::string(static_cast<char *>(data->d_buf), data->d_size);
 }
 
-std::string KMOKFile::setMountPoint(const std::string &mountPoint)
+bool KMOKFile::setMountPoint(const std::string &mountPoint)
 {
-    fs::path path = mountPoint;
-    d->mountPoint = fs::absolute(path).string();
-
-    if (!fs::exists(d->mountPoint))
+    if (!fs::exists(mountPoint))
     {
         // 创建挂载点目录。
         {
             std::error_code ec;
-            fs::create_directories(d->mountPoint, ec);
+            fs::create_directories(mountPoint, ec);
             if (ec)
             {
-                KMError("Failed to create mount point directory: " + d->mountPoint);
-                return "";
+                KMError("Failed to create mount point directory: " + mountPoint);
+                return false;
             }
         }
     }
 
     // 检查挂载点是否为空。
-    if (!fs::is_empty(d->mountPoint))
+    if (!fs::is_empty(mountPoint))
     {
         // std::cout << "Mount point directory is not empty, need umount first: " << d->mountPoint << std::endl;
 
         // 若挂载点为空，则使用 mount 命令卸载挂载点
-        std::string mountCmd = "umount " + KMUtil::escapePath(d->mountPoint);
+        std::string mountCmd = "umount " + KMUtil::escapePath(mountPoint);
 
         int ret = system(mountCmd.c_str());
         if (ret != 0)
@@ -172,15 +168,13 @@ std::string KMOKFile::setMountPoint(const std::string &mountPoint)
         }
     }
 
-    return d->mountPoint;
+    d->m_vecMountPoint.push_back(mountPoint);
+    return true;
 }
 
-std::string KMOKFile::setOKFilePath(const std::string &filePath)
+void KMOKFile::setOKFilePath(const std::string &filePath)
 {
-    fs::path path = filePath;
-    d->filePath = fs::absolute(path).string();
-
-    return d->filePath;
+    d->m_strFilePath = filePath;
 }
 
 Elf64_Off KMOKFile::getSectionOffset(Elf_Scn *section)
@@ -193,7 +187,7 @@ Elf64_Off KMOKFile::getSectionOffset(Elf_Scn *section)
     return shdr.sh_offset;
 }
 
-bool KMOKFile::mountOK()
+bool KMOKFile::mountOK(const std::string &strMountPath)
 {
     // std::cout << "Mounting ok file: " << d->filePath << std::endl;
 
@@ -238,7 +232,7 @@ bool KMOKFile::mountOK()
         offset = getSectionOffset(scn);
 
         // 拼接 erofsfuse 挂载命令。
-        std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + KMUtil::escapePath(d->filePath) + " " + KMUtil::escapePath(d->mountPoint);
+        std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + KMUtil::escapePath(d->m_strFilePath) + " " + KMUtil::escapePath(strMountPath);
         // std::cout << "Mount command: " << erofsCmd << std::endl;
 
         // 执行 erofsfuse 挂载命令。
@@ -267,8 +261,8 @@ bool KMOKFile::mountOK()
         args.push_back("loop,offset=" + std::to_string(offset));
         args.push_back("-t");
         args.push_back("squashfs");
-        args.push_back(d->filePath);
-        args.push_back(d->mountPoint);
+        args.push_back(d->m_strFilePath);
+        args.push_back(strMountPath);
 
         // 只能 root 权限进行挂载
         if (!KMProcessUtils::spawn("mount", args))
@@ -278,29 +272,24 @@ bool KMOKFile::mountOK()
         }
     }
 
-
     return true;
 }
 
 int KMOKFile::umountOK()
 {
-    fs::path path = d->mountPoint;
-    std::string fullMountPoint = fs::absolute(path).string();
-    if (!fs::exists(fullMountPoint) || fs::is_empty(fullMountPoint))
+    for (auto &mountPoint : d->m_vecMountPoint)
     {
-        return 0;
-    }
+        // 拼接 umount 挂载命令。
+        std::string umountCmd = "umount " + KMUtil::escapePath(mountPoint);
+        // std::cout << "Umount command: " << umountCmd << std::endl;
 
-    // 拼接 umount 挂载命令。
-    std::string umountCmd = "umount " + KMUtil::escapePath(d->mountPoint);
-    // std::cout << "Umount command: " << umountCmd << std::endl;
-
-    // 执行 umount 挂载命令。
-    int ret = system(umountCmd.c_str());
-    if (ret != 0)
-    {
-        KMError("Failed to umount ok file: " + d->mountPoint);
-        return -1;
+        // 执行 umount 挂载命令。
+        int ret = system(umountCmd.c_str());
+        if (ret != 0)
+        {
+            KMError("Failed to umount ok file: " + mountPoint);
+            return -1;
+        }
     }
 
     return 0;

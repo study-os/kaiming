@@ -16,7 +16,7 @@ _kaiming() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 	case $COMP_CWORD in 
 	1)
-    opts="install repair uninstall update upgrade list info enter export run ps kill search which build build-init build-finish build-export --help --version -h -v "
+    opts="install repair uninstall update upgrade list info enter export run ps kill search which build build-init build-finish build-export remote-modify --help --version -h -v "
     ;;	
 	2)
 		if [[ ${COMP_WORDS[1]} == "run" ]];then
@@ -81,7 +81,7 @@ _kaiming() {
                 -path '*/extension/*' -o \
                 -path '*/depend/*' 2>/dev/null | \
                 xargs -I {} basename {} | sort | uniq ) \
-                --help --verbose -h -v -L --listfiles"
+                --help --verbose -h -v -L --listfiles --arch"
     fi
   fi
   if [[ ${COMP_WORDS[1]} == "uninstall" ]];then
@@ -130,9 +130,9 @@ _kaiming() {
   fi
   if [[ ${COMP_WORDS[1]} == "install" ]];then
       if [[ -f /opt/kaiming/packages ]]; then
-        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v"
+        opts="$(cat /opt/kaiming/packages | sort | uniq | tr '\n' ' ') --help --verbose --assumeyes --arch -h -y -v --kind --force -i --skip-signature-verification"
       else
-        opts="--help --verbose --assumeyes --arch -h -y -v"
+        opts="--help --verbose --assumeyes --arch -h -y -v --kind --force -i --skip-signature-verification"
       fi
   fi
   if [[ ${COMP_WORDS[1]} == "repair" ]];then
@@ -165,6 +165,9 @@ _kaiming() {
   fi
   if [[ ${COMP_WORDS[1]} == "which" ]];then
         opts="--help -h -v"
+  fi
+  if [[ ${COMP_WORDS[1]} == "remote-modify" ]];then
+        opts="--help -h --repo"
   fi
   if [[ ${COMP_WORDS[1]} == "install" || ${COMP_WORDS[1]} == "which" ]]; then
     COMPREPLY=( $(compgen -f -W "${opts}" -- ${cur}) )

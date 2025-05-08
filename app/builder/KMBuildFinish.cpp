@@ -30,6 +30,7 @@ class KMBuildFinish::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
+    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     void preParseHook() override;
@@ -152,6 +153,7 @@ void KMBuildFinish::init(int argc, char **argv)
 {
     KMTrace("KMBuildFinish::init invoke begin");
 
+    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
 
     d->m_baseDir = d->m_kmOptions->m_directory;
@@ -554,4 +556,33 @@ void KMBuildFinish::updateMetadata()
     d->m_infoJson->saveFile(d->m_metadataFile);
 
     KMTrace("KMBuildFinish::updateMetadata invoke end");
+}
+
+void KMBuildFinish::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+            {
+                opt = opt.substr(0, eq_pos);
+            }
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                KMError(_("Unrecognized option “") + arg + "”");
+                std::cerr << _("Please use ") << ("'kaiming build-finish --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
 }

@@ -29,12 +29,6 @@ private:
     void init(int argc, char **argv);
     int run();
 
-    void unsetFilesSecurityAttr(const std::string& path, const std::string& attrName);
-    void unsetDirsSecurityAttr(const std::string& path, const std::string& attrName);
-    void disableKysec();
-    void enableKysec();
-    bool hasKysecAttr(const std::string& path, const std::string& attrName);
-
     void setOptionEnvContext();
 
     void setupAppInfo();

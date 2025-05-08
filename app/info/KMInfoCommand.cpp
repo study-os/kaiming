@@ -37,6 +37,8 @@ public:
     Options() = default;
     ~Options() override = default;
 
+    void checkUnknownOptions(int argc, char** argv);
+
 protected:
     /**
      * @brief 命令行参数解析后操作
@@ -132,12 +134,13 @@ KMInfoCommand::~KMInfoCommand() = default;
  */
 int KMInfoCommand::dispose(int argc, char **argv)
 {
+    d->m_options->checkUnknownOptions(argc, argv); 
     // 参数解析
     d->m_options->parseCommandLine(argc, argv);
 
     if (d->m_options->m_name.empty())
     {
-        KMError("NAME or REF must be input!");
+        KMError(_("Missing required argument NAME. Use 'kaiming info --help' for usage."));
         return KM_ERROR_INVALID_ARGS;
     }
 
@@ -548,5 +551,34 @@ void KMInfoCommand::fileInListFile(const fs::path &listFilePath)
     while (std::getline(file, line))
     {
         std::cout << line << '\n';
+    }
+}
+
+void KMInfoCommand::Options::checkUnknownOptions(int argc, char** argv)
+{
+    std::set<std::string> validOptions = {
+        "--help", "-h",
+        "--listfiles", "-L",
+        "--arch"
+    };
+
+    for (int i = 1; i < argc; ++i) 
+    {
+        std::string arg(argv[i]);
+
+        if (arg.size() >= 1 && arg[0] == '-') 
+        {
+            std::string opt = arg;
+            auto eq_pos = opt.find('=');
+            if (eq_pos != std::string::npos)
+                opt = opt.substr(0, eq_pos);
+
+            if (validOptions.find(opt) == validOptions.end()) 
+            {
+                std::cerr << "\033[1;31m" << _("E:") << "\033[0m " << _("Unrecognized option “") << arg << "”" << std::endl;
+                std::cerr << _("Please use ") << ("'kaiming info --help'") << _(" to see available options.") << std::endl;
+                exit(EXIT_FAILURE);
+            }
+        }
     }
 }
