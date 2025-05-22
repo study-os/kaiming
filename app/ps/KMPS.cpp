@@ -9,6 +9,7 @@
 #include "KMPS.h"
 
 #include <map>
+#include <unordered_set>
 
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
@@ -24,9 +25,9 @@ class KMPS::Options : public KMOption::Options
 {
 public:
     Options() = default;
-    ~Options() override= default;
+    ~Options() override = default;
 
-    void checkUnknownOptions(int argc, char** argv);
+    void checkUnknownOptions(int argc, char **argv);
 
 protected:
     /**
@@ -72,7 +73,7 @@ void KMPS::Options::postParseHook()
 void KMPS::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming ps [options]  - list the running container applications\n"));
-    addOption("help","h",KMOption::value<bool>(&m_bHelp),_("display help options"));
+    addOption("help", "h", KMOption::value<bool>(&m_bHelp), _("display help options"));
 }
 
 class KMPS::Private
@@ -128,6 +129,18 @@ int KMPS::dispose(int argc, char **argv)
             continue;
         }
 
+        if (itemAppid.status == Status::Stopped)
+        {
+            uid_t uid = getuid();
+            std::string crunDir = (uid == 0) ? std::string("/run/crun/") + itemAppid.id : std::string("/run/user/") + std::to_string(uid) + "/crun/" + itemAppid.id;
+            if (fs::exists(crunDir))
+            {
+                std::error_code ec;
+                fs::remove_all(crunDir, ec);
+            }
+            continue;
+        }
+
         psInfo.appid = itemAppid.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"];
         psInfos.emplace_back(psInfo);
     }
@@ -148,7 +161,7 @@ void KMPS::init()
 void KMPS::printAppInfo(const vector<KMPSInfoList> &psInfos) const
 {
     // 打印表头
-    printf("%-30s %-40s %-10s %-80s\n",_("appid"),_("containerid"), _("pid"),_("path"));
+    printf("%-30s %-40s %-10s %-80s\n", _("appid"), _("containerid"), _("pid"), _("path"));
 
     // 遍历数组并打印每个元素
     for (const auto &psInfo : psInfos)
@@ -161,17 +174,19 @@ void KMPS::printAppInfo(const vector<KMPSInfoList> &psInfos) const
     }
 }
 
-void KMPS::Options::checkUnknownOptions(int argc, char** argv)
+void KMPS::Options::checkUnknownOptions(int argc, char **argv)
 {
-    std::set<std::string> validOptions = {
-        "--help", "-h"
+    std::unordered_set<std::string> validOptions = {
+        "--help", "-h",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
-    for (int i = 1; i < argc; ++i) 
+    for (int i = 1; i < argc; ++i)
     {
         std::string arg(argv[i]);
 
-        if (arg.size() >= 1 && arg[0] == '-') 
+        if (arg.size() >= 1 && arg[0] == '-')
         {
             std::string opt = arg;
             auto eq_pos = opt.find('=');
@@ -180,7 +195,7 @@ void KMPS::Options::checkUnknownOptions(int argc, char** argv)
                 opt = opt.substr(0, eq_pos);
             }
 
-            if (validOptions.find(opt) == validOptions.end()) 
+            if (validOptions.find(opt) == validOptions.end())
             {
                 KMError(_("Unrecognized option “") + arg + "”");
                 std::cerr << _("Please use ") << ("'kaiming ps --help'") << _(" to see available options.") << std::endl;

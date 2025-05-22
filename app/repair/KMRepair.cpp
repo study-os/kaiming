@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
+#include <unordered_set>
 
 #include "common/KMError.h"
 #include "common/KMLogger.h"
@@ -179,9 +180,11 @@ void KMRepair::init()
 
 void KMRepair::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
-        "--arch"
+        "--arch",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

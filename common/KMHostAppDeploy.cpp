@@ -13,6 +13,7 @@
 #include <sstream>
 #include <fstream>
 #include <stdexcept>
+#include <dirent.h>
 
 class KMHostAppDeploy::Private
 {
@@ -23,9 +24,16 @@ public:
     std::set<std::string> m_SynchronizedFiles;
     std::vector<std::string> m_vecService;
     std::vector<std::string> m_vecSysGroup;
+    std::vector<std::string> m_vecDesktops;
+    std::vector<std::string> m_vecAutostart;
+    std::vector<std::string> m_vecChmods;
+    std::vector<std::string> m_vecInstallkills;
+    std::vector<std::string> m_vecUninstallkills;
+    std::vector<std::string> m_vecStopservices;
+    std::vector<std::string> m_vecRmdir;
 };
 
-KMHostAppDeploy::KMHostAppDeploy(const std::string& infoPath)
+KMHostAppDeploy::KMHostAppDeploy(const std::string &infoPath)
     : d(std::make_unique<Private>())
 {
     d->m_infoPath = infoPath;
@@ -37,18 +45,29 @@ KMHostAppDeploy::~KMHostAppDeploy()
 
 bool KMHostAppDeploy::loadHostAppInfo()
 {
-    fs::path infoFile = d->m_versionDataPath / "info.json";
+    const fs::path infoFile = d->m_versionDataPath / "info.json";
     if (!fs::exists(infoFile))
     {
-        kmlogger.info("can't find app info file: %s", infoFile.string().c_str());
+        kmlogger.debug("can't find app info file: %s", infoFile.string().c_str());
         return false;
     }
 
     KMInfoJson infoJson;
     infoJson.loadFile(infoFile);
-    d->m_vecService = infoJson.getAnnotations().service;
-    d->m_vecSysGroup = infoJson.getAnnotations().sysgroup;
-    return infoJson.getAnnotations().hostapp;
+
+    const auto &annotations = infoJson.getAnnotations();
+
+    d->m_vecService = annotations.service;
+    d->m_vecSysGroup = annotations.sysgroup;
+    d->m_vecDesktops = annotations.desktops;
+    d->m_vecAutostart = annotations.autostart;
+    d->m_vecChmods = annotations.chmods;
+    d->m_vecInstallkills = annotations.installkills;
+    d->m_vecUninstallkills = annotations.uninstallkills;
+    d->m_vecStopservices = annotations.stopservices;
+    d->m_vecRmdir = annotations.rmdir;
+
+    return annotations.hostapp;
 }
 
 void KMHostAppDeploy::setHostAppConfig(const fs::path &versionPath, const std::string &refID)
@@ -93,7 +112,8 @@ bool KMHostAppDeploy::checkFileConflicts()
     return conflictFound;
 }
 
-std::set<std::string> KMHostAppDeploy::getSynchronizedFiles() {
+std::set<std::string> KMHostAppDeploy::getSynchronizedFiles()
+{
     return d->m_SynchronizedFiles;
 }
 
@@ -144,6 +164,11 @@ void KMHostAppDeploy::synchronizeFiles()
         }
     }
 
+    handleInstallKills();
+    handleAutoStart();
+    handleDesktopFiles();
+    handleChmods();
+
     writeSynchronizedFileList();
     fs::remove_all(m_sourcePath); // delete files
 
@@ -164,10 +189,262 @@ void KMHostAppDeploy::handleSchemaCompilation()
     system(schemaCommand.str().c_str());
 }
 
+void KMHostAppDeploy::handleAutoStart()
+{
+    fs::path autostartDir = "/etc/xdg/autostart";
+    if (!fs::exists(autostartDir))
+    {
+        fs::create_directories(autostartDir);
+    }
+
+    for (const auto &autostartFile : d->m_vecAutostart)
+    {
+        if (autostartFile.empty())
+        {
+            kmlogger.debug("Empty autostart file path found, skipping...");
+            continue;
+        }
+
+        fs::path sourceFile = autostartFile;
+        fs::path targetFile = autostartDir / fs::path(autostartFile).filename();
+
+        try
+        {
+            if (fs::exists(sourceFile))
+            {
+                fs::copy_file(sourceFile, targetFile, fs::copy_options::overwrite_existing);
+                kmlogger.info("Copied autostart file: %s", autostartFile.c_str());
+            }
+            else
+            {
+                kmlogger.error("Autostart file not found: %s", sourceFile.string().c_str());
+            }
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Failed to copy autostart file: %s : %s",  autostartFile.c_str(), e.what());
+        }
+    }
+}
+
+void KMHostAppDeploy::handleDesktopFiles()
+{
+    // 获取所有用户的桌面路径
+    std::vector<fs::path> userDesktopDirs;
+    DIR *dir = opendir("/home");
+    if (dir)
+    {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr)
+        {
+            if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+            {
+                fs::path desktopPath = fs::path("/home") / entry->d_name / "桌面";
+                if (fs::exists(desktopPath))
+                {
+                    userDesktopDirs.push_back(desktopPath);
+                }
+            }
+        }
+        closedir(dir);
+    }
+
+    for (const auto &desktopFile : d->m_vecDesktops)
+    {
+        if (desktopFile.empty())
+        {
+            kmlogger.debug("Empty desktop file path found, skipping...");
+            continue;
+        }
+
+        fs::path sourceFile = desktopFile;
+        fs::path fileName = fs::path(desktopFile).filename();
+
+        // 拷贝到所有用户桌面
+        for (const auto &userDesktop : userDesktopDirs)
+        {
+            fs::path userTargetFile = userDesktop / fileName;
+            try
+            {
+                if (fs::exists(sourceFile))
+                {
+                    fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
+                    chmod(userTargetFile.c_str(), 0755);
+                    d->m_SynchronizedFiles.insert(userTargetFile.string());
+                    kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
+                }
+            }
+            catch (const std::exception &e)
+            {
+                kmlogger.error("Failed to copy desktop file to user desktop: %s : %s", userTargetFile.string().c_str(), e.what());
+            }
+        }
+    }
+}
+
+void KMHostAppDeploy::handleChmods()
+{
+    for (const auto &chmodEntry : d->m_vecChmods)
+    {
+        if (chmodEntry.empty())
+        {
+            kmlogger.debug("Empty chmod entry found, skipping...");
+            continue;
+        }
+
+        std::istringstream iss(chmodEntry);
+        std::string modeStr, filePath;
+        iss >> modeStr >> filePath;
+
+        if (modeStr.empty() || filePath.empty())
+        {
+            kmlogger.error("Invalid chmod entry: %s", chmodEntry.c_str());
+            continue;
+        }
+
+        // 转换权限字符串为八进制
+        mode_t mode = static_cast<mode_t>(std::strtol(modeStr.c_str(), nullptr, 8));
+        int ret = chmod(filePath.c_str(), mode);
+        if (ret == 0)
+        {
+            kmlogger.info("Set permission %s for %s", modeStr.c_str(), filePath.c_str());
+        }
+        else
+        {
+            kmlogger.error("Failed to set permission %s for %s", modeStr.c_str(), filePath.c_str());
+        }
+    }
+}
+
+void KMHostAppDeploy::handleInstallKills()
+{
+   processKillList(d->m_vecInstallkills);
+}
+
+void KMHostAppDeploy::handleUninstallKills()
+{
+    processKillList(d->m_vecUninstallkills);
+}
+
+void KMHostAppDeploy::processKillList(const std::vector<std::string> &processes)
+{
+    for (const auto &procPath : processes)
+    {
+        if (procPath.empty())
+        {
+            kmlogger.debug("Empty process entry found, skipping...");
+            continue;
+        }
+
+        std::string command = "pkill -9 -f '" + procPath + "'";
+        int ret = system(command.c_str());
+        if (ret == 0 || ret == 9)
+        {
+            kmlogger.info("Successfully killed process: %s", procPath.c_str());
+        }
+        else
+        {
+            kmlogger.error("Failed to kill process: %s", procPath.c_str());
+        }
+    }
+}
+
+void KMHostAppDeploy::handleStopServices()
+{
+    for (const auto &service : d->m_vecStopservices)
+    {
+        if (service.empty())
+        {
+            kmlogger.debug("Empty stopservice entry found, skipping...");
+            continue;
+        }
+
+        std::ostringstream cmd;
+        cmd << "systemctl stop " << service;
+        int ret = system(cmd.str().c_str());
+        if (ret == 0)
+        {
+            kmlogger.info("Stopped service: %s", service.c_str());
+        }
+        else
+        {
+            kmlogger.error("Failed to stop service: %s", service.c_str());
+        }
+    }
+}
+
+void KMHostAppDeploy::handleRmdir()
+{
+    static const std::vector<std::string> protectedPrefixes = {
+        "/", "/home", "/usr", "/var", "/bin", "/lib", "/sbin", "/root", "/boot", "/dev", "/proc", "/sys", "/run"
+    };
+
+    // 检查是否为用户桌面目录
+    auto isUserDesktop = [](const fs::path& dir) -> bool {
+        std::string pathStr = dir.string();
+        size_t pos = pathStr.find("/home/");
+        if (pos == 0) {
+            auto rest = pathStr.substr(6);
+            auto slashPos = rest.find('/');
+            if (slashPos != std::string::npos) {
+                std::string subdir = rest.substr(slashPos + 1);
+                if (subdir == "桌面" || subdir == "Desktop") {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    for (const auto &dirPath : d->m_vecRmdir)
+    {
+        if (dirPath.empty())
+        {
+            kmlogger.debug("Empty rmdir entry found, skipping...");
+            continue;
+        }
+
+        fs::path dirToRemove = dirPath;
+        std::string dirStr = dirToRemove.string();
+
+        // 保护系统目录和用户桌面
+        bool isProtected = false;
+        for (const auto& prefix : protectedPrefixes) {
+            if (dirStr == prefix || (dirStr.size() > prefix.size() && dirStr.substr(0, prefix.size() + 1) == prefix + "/")) {
+                isProtected = true;
+                break;
+            }
+        }
+        if (isProtected || isUserDesktop(dirToRemove)) {
+            kmlogger.error("Refused to remove protected or desktop directory: %s", dirStr.c_str());
+            continue;
+        }
+
+        try
+        {
+            if (fs::exists(dirToRemove) && fs::is_directory(dirToRemove))
+            {
+                fs::remove_all(dirToRemove);
+                kmlogger.info("Removed directory: %s", dirStr.c_str());
+            }
+            else
+            {
+                kmlogger.debug("Directory does not exist or is not a directory: %s", dirStr.c_str());
+            }
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Failed to remove directory: %s : %s", dirStr.c_str(), e.what());
+        }
+    }
+}
+
 void KMHostAppDeploy::startServices()
 {
-    for(const auto &sysgroup : d->m_vecSysGroup) {
-        if(sysgroup.empty()) {
+    for (const auto &sysgroup : d->m_vecSysGroup)
+    {
+        if (sysgroup.empty())
+        {
             KMDebug("Empty system group found, skipping...");
             continue;
         }
@@ -253,7 +530,7 @@ void KMHostAppDeploy::uninstall()
         return;
     }
 
-    static const std::set<std::string> excludedDirs = {"/etc/", "/usr/", "/var/", "/lib"};
+    static const std::set<std::string> excludedDirs = {"/usr/", "/var/", "/lib"};
 
     for (const auto &file : installedFiles)
     {
@@ -282,6 +559,9 @@ void KMHostAppDeploy::uninstall()
     }
 
     removeEmptyDirs(installedFiles);
+    handleUninstallKills();
+    handleStopServices();
+    handleRmdir();
 
     try
     {

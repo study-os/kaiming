@@ -20,55 +20,48 @@ KMCurl::~KMCurl()
 
 }
 
-bool KMCurl::curlApiDownload(string url, string outputFile)
-{
-    // 初始化 libcurl
+bool KMCurl::curlApiDownload(const string& url, const string& outputFile) {
     CURL *curl = curl_easy_init();
-    if (!curl)
-    {
+    if (!curl) {
         kmlogger.error("Failed to initialize libcurl.");
         return false;
     }
 
-    // 打开文件用于保存下载的数据
     FILE *file = fopen(outputFile.c_str(), "wb");
-    if (!file)
-    {
-        kmlogger.error("Failed to open %s file for writing!", outputFile.c_str());
+    if (!file) {
+        kmlogger.error("Failed to open %s for writing.", outputFile.c_str());
         curl_easy_cleanup(curl);
         return false;
     }
 
-    // 设置 libcurl 参数
+    // 设置 CURL 选项
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, NULL);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L); // 设置超时时间为10秒
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, fwrite);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);    // 允许重定向
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);   // 连接超时 10s
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);          // 传输超时 30s
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "KMCurl/1.0");
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);    // 启用 HTTPS 验证
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
-    // 执行请求
     CURLcode res = curl_easy_perform(curl);
 
-    // 关闭文件
-    fclose(file);
-
-    // 校验下载结果
-    if (res != CURLE_OK)
-    {
-        // 检查是否因为超时而中断
-        if (res == CURLE_OPERATION_TIMEDOUT)
-        {
-            kmlogger.error("Failed to download file, Operation timed out.");
-        }
-        else
-        {
-            kmlogger.error("Failed to download file");
-        }
+    // 先检查文件关闭是否成功
+    if (fclose(file) != 0) {
+        kmlogger.error("Failed to close file: %s", outputFile.c_str());
+        curl_easy_cleanup(curl);
         return false;
     }
 
-    // 清理 libcurl
-    curl_easy_cleanup(curl);
+    // 再检查下载结果
+    if (res != CURLE_OK) {
+        kmlogger.error("Download failed: %s", curl_easy_strerror(res));
+        curl_easy_cleanup(curl);
+        return false;
+    }
 
+    curl_easy_cleanup(curl);
     return true;
 }
 

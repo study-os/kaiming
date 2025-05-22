@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
+#include <unordered_set>
 
 #include "common/KMInfoJson.h"
 #include "common/KMError.h"
@@ -325,11 +326,13 @@ const std::map<std::string, std::string> &KMList::getLocalAppIds(const bool &isP
 
 void KMList::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--arch",
         "--kind",
-        "--module"
+        "--module",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

@@ -13,6 +13,7 @@ adduser \
 	_kaiming
 
 kaimingdesktopdir="/opt/kaiming/share/applications"
+kaimingexportdir="/opt/kaiming/exports/share/applications"
 kaimingicondir="/opt/kaiming/share/icons"
 kaimingdir="/opt/kaiming"
 kaimingrepo="/opt/kaiming/repo"
@@ -28,6 +29,10 @@ fi
 
 if [ ! -d "${kaimingdesktopdir}" ]; then
 	mkdir -p "${kaimingdesktopdir}"
+fi
+
+if [ ! -d "${kaimingexportdir}" ]; then
+	mkdir -p "${kaimingexportdir}"
 fi
 
 if [ ! -d "${kaimingicondir}" ]; then

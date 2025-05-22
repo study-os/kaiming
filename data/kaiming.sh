@@ -25,12 +25,12 @@ if command -v kaiming > /dev/null; then
                     (*) kaiming_new_dirs=${kaiming_new_dirs:+${kaiming_new_dirs}:}$kaiming_share_path;;
                 esac
 
-                # kaiming_exports_share_path=/opt/kaiming/exports/share
-                # case ":$XDG_DATA_DIRS:" in
-                #     (*":$kaiming_exports_share_path/:"*) :;;
-                #     (*":$kaiming_exports_share_path:"*) :;;
-                #     (*) kaiming_new_dirs=${kaiming_new_dirs:+${kaiming_new_dirs}:}$kaiming_exports_share_path;;
-                # esac
+                kaiming_exports_share_path=/opt/kaiming/exports/share
+                case ":$XDG_DATA_DIRS:" in
+                    (*":$kaiming_exports_share_path/:"*) :;;
+                    (*":$kaiming_exports_share_path:"*) :;;
+                    (*) kaiming_new_dirs=${kaiming_new_dirs:+${kaiming_new_dirs}:}$kaiming_exports_share_path;;
+                esac
             done
             echo "$kaiming_new_dirs"
         )

@@ -8,12 +8,12 @@
 # See the LICENSE file for more details.
 #
 
-KAIMING_VERSION=$(dpkg-query -W -f='${Version}' kaiming 2>/dev/null) 
+KAIMING_VERSION=$(awk '/^Package: kaiming$/,/^$/ {if ($0 ~ /^Version:/) {print $2; exit}}' /var/lib/dpkg/status)
+
 
 if [ -z "$KAIMING_VERSION" ] || [ "$KAIMING_VERSION" = "(无)" ]; then  
     exit 1
 fi
-
  
 VERSION_NUMBER=$(echo "$KAIMING_VERSION" | awk -F'.' '{print $1}')  
 

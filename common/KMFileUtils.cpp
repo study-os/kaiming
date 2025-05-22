@@ -1352,7 +1352,7 @@ bool KMFileUtils::cpRfAllStar(const std::string &src,const std::string &dest)
     std::string cmd = "cp -rf --no-preserve=xattr ";
     cmd = cmd + src;
     cmd = cmd + " " + dest;
-    if (std::system(cmd.c_str()))
+    if (std::system(cmd.c_str()) == 0)
     {
         return true;
     }

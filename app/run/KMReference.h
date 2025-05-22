@@ -58,6 +58,20 @@ public:
     bool getCommands(std::vector<std::string> &commands);
 
     /**
+     * @brief 获取appId
+     * @param appid app名称
+     * @return true 成功，false 失败
+     */
+    bool getAppId(std::string &appid);
+
+    /**
+     * @brief 获取架构
+     * @param appid 架构名称
+     * @return true 成功，false 失败
+     */
+    bool getArch(std::string &arch);
+
+    /**
      * @brief 获取环境变量列表
      * @param envs 环境变量列表
      * @return true 成功，false 失败

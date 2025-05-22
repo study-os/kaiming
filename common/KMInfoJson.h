@@ -48,6 +48,13 @@ struct Annotations
     std::vector<std::string> service;
     std::vector<std::string> sysgroup;
     std::vector<std::string> dependApps;
+    std::vector<std::string> desktops;
+    std::vector<std::string> autostart;
+    std::vector<std::string> chmods;
+    std::vector<std::string> installkills;
+    std::vector<std::string> uninstallkills;
+    std::vector<std::string> stopservices;
+    std::vector<std::string> rmdir;
 };
 
 /**

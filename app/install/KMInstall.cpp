@@ -13,6 +13,7 @@
 #include <grp.h>
 #include <pwd.h>
 #include <nlohmann/json.hpp>
+#include <unordered_set>
 
 #include "common/KMError.h"
 #include "common/KMLogger.h"
@@ -180,13 +181,15 @@ void KMInstall::init()
 
 void KMInstall::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--assumeyes", "-y",
         "--force", "-i",
         "--skip-signature-verification",
         "--arch",
-        "--kind"
+        "--kind",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

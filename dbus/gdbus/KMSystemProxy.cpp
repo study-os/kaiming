@@ -21,6 +21,7 @@ struct StartBinaryTask
 {
     int userId;
     std::string command;
+    std::string pwd;
 };
 
 class KMSystemProxy
@@ -30,7 +31,7 @@ public:
     {
         auto *data = static_cast<StartBinaryTask *>(taskData);
         kmlogger.debug("[DBus] system uid: %d, command: %s", data->userId, data->command.c_str());
-        runGtaskCommand(data->command, task);
+        runGtaskCommand(data->command, data->pwd, task);
     }
 
     static void onStartBinaryDone(GObject *, GAsyncResult *res, gpointer userData)
@@ -51,9 +52,9 @@ public:
         }
     }
 
-    static gboolean onHandleStartBinaryAsUser(ProxySystem *, GDBusMethodInvocation *invocation, gint uid, const gchar *binary, gpointer userData)
+    static gboolean onHandleStartBinaryAsUser(ProxySystem *, GDBusMethodInvocation *invocation, gint uid, const gchar *binary, const gchar *pwd, gpointer userData)
     {
-        auto *data = new StartBinaryTask{ uid, binary };
+        auto *data = new StartBinaryTask{ uid, binary, pwd };
         auto *task = g_task_new(invocation, nullptr, onStartBinaryDone, userData);
         g_task_set_task_data(task, data, [](gpointer d) {
             delete static_cast<StartBinaryTask *>(d);

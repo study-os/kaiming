@@ -11,6 +11,7 @@
 
 #include <memory>
 #include <set>
+#include <nlohmann/json.hpp>
 
 #include "common/KMSingleton.h"
 

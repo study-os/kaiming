@@ -8,6 +8,8 @@
 
 #include "KMKill.h"
 
+#include <unordered_set>
+
 #include "common/KMFolder.h"
 #include "common/KMLogger.h"
 
@@ -190,8 +192,10 @@ int KMKill::dispose(int argc, char **argv)
 
 void KMKill::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

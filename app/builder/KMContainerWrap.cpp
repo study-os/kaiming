@@ -885,9 +885,19 @@ void KMContainerWrap::setupFileSystem()
         d->m_container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
+    if (fs::exists("/mnt"))
+    {
+        d->m_container->addMount(Mount{ .source = "/mnt", .destination = "/mnt", .type = "bind", .options = { { "rbind", "rprivate" } } });
+    }
+
     if (fs::exists("/media"))
     {
         d->m_container->addMount(Mount{ .source = "/media", .destination = "/media", .type = "bind", .options = { { "rbind", "rprivate" } } });
+    }
+
+    if (fs::exists("/run/media"))
+    {
+        d->m_container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = "bind", .options = { { "rbind", "rprivate" } } });
     }
 
     d->m_container->addMount(Mount{ .source = "/var/log", .destination = "/var/log", .type = "bind", .options = { { "rbind", "rprivate" } } });

@@ -8,6 +8,8 @@
 
 #include "KMRunnerOptions.h"
 
+#include <unordered_set>
+
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
 
@@ -155,37 +157,4 @@ bool KMRunnerOptions::isDetach() const
     }
     // 其他情况执行默认策略,终端运行则不分离,非终端运行则分离
     return (isatty(fileno(stdin)) == 0);
-}
-
-void KMRunnerOptions::checkUnknownOptions(int argc, char** argv)
-{
-    std::set<std::string> validOptions = {
-        "--help", "-h",
-        "--devel", "-d",
-        "--file-forwarding", "-f",
-        "--detach", "-s",
-        "--command", "-c"
-    };
-
-    for (int i = 1; i < argc; ++i) 
-    {
-        std::string arg(argv[i]);
-
-        if (arg.size() >= 1 && arg[0] == '-') 
-        {
-            std::string opt = arg;
-            auto eq_pos = opt.find('=');
-            if (eq_pos != std::string::npos)
-            {
-                opt = opt.substr(0, eq_pos);
-            }
-
-            if (validOptions.find(opt) == validOptions.end()) 
-            {
-                KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming run --help'") << _(" to see available options.") << std::endl;
-                exit(EXIT_FAILURE);
-            }
-        }
-    }
 }

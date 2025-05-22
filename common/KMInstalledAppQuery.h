@@ -88,6 +88,7 @@ public:
     std::unordered_map<std::string, std::string> getPackageMappingsFromExec(const std::string &execName);
 
 private:
+    friend class KMTestInstalledAppQuery;
     /**
      * childrenDir:
      * @brief : 列出指定目录的子目录名列表

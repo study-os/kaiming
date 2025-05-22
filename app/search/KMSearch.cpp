@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
+#include <unordered_set>
 
 #include "common/KMBuildinsUtils.h"
 #include "common/KMConfig.h"
@@ -233,11 +234,13 @@ void KMSearch::init()
 
 void KMSearch::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--arch",
         "--kind",
-        "--module"
+        "--module",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

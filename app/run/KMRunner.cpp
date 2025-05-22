@@ -31,6 +31,8 @@ REGISTER_SUBCOMMAND_DYNCREATE(run, KMRunner)
 class KMRunner::Private
 {
 public:
+    int configFlag;
+    int indexFlag;
     std::string appId;
     std::string appDir;
     std::string baseDir;
@@ -38,6 +40,9 @@ public:
     std::string appDataPath;
     std::string optionCommand;
     std::string runCommands;
+    std::string arch;
+    std::string runDir;
+    std::string containerId;
     std::vector<std::string> commandArgs;
     std::vector<std::string> infoCommands;
     std::map<std::string, std::string> infoEnvs;
@@ -45,10 +50,6 @@ public:
     std::unique_ptr<KMRunnerOptions> options;
     Permissions perms;
     Annotations annotations;
-    int configFlag;
-    int indexFlag;
-    std::string runDir;
-    std::string containerId;
 };
 
 static const std::vector<int> defCap = {
@@ -146,7 +147,6 @@ int KMRunner::dispose(int argc, char **argv)
  */
 bool KMRunner::parseArgs(int argc, char **argv)
 {
-    d_ptr->options->checkUnknownOptions(argc, argv);
     // 参数解析
     d_ptr->options->parseCommandLine(argc, argv);
 
@@ -243,7 +243,6 @@ bool KMRunner::start()
     // run函数参数是wait(true阻塞等待，false不阻塞),与detach相反
     if (!d_ptr->container->run(!d_ptr->options->isDetach()))
     {
-        KMError("run container failed");
         return false;
     }
 
@@ -260,6 +259,18 @@ bool KMRunner::getLayersDirs()
     if (!ref.getLayerDir(d_ptr->appId, d_ptr->options->isDevel()))
     {
         KMError("get layer dir failed");
+        return false;
+    }
+
+    if (!ref.getAppId(d_ptr->appId))
+    {
+        KMError("appid is empty");
+        return false;
+    }
+
+    if (!ref.getArch(d_ptr->arch))
+    {
+        KMError("get arch failed");
         return false;
     }
 
@@ -385,6 +396,13 @@ bool KMRunner::mountLayers()
         overlayDir(dir, false);
     }
 
+    // 解决v10sp1版本安全扩展属性导致不能创建apps目录问题
+    if (fs::exists(upperdir + "/opt"))
+    {
+        std::error_code ec;
+        fs::create_directories(upperdir + "/opt/apps", ec);
+    }
+
     // 按照标准规范绑定挂载目录
     if (!d_ptr->annotations.sysapp)
     {
@@ -467,26 +485,15 @@ bool KMRunner::setProcessCmd()
   */
 bool KMRunner::mountCleanDir()
 {
-    std::string src;
-    std::string dst = "/crun";
     string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string dst = "/crun";
     uid_t uid = getuid();
-
-    if (uid == 0)
-    {
-        src = "/run/crun";
-    }
-    else
-    {
-        src = "/run/user/" + to_string(uid) + "/crun";
-    }
+    std::string src = (uid == 0) ? std::string("/run/crun") : std::string("/run/user/") + to_string(uid) + "/crun";
     d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-
     dst = "/opt/apps/kaiming/bin/" + d_ptr->appId;
     src = "/opt/kaiming-tools/bin/start.sh";
     d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-
     return true;
 }
 
@@ -655,7 +662,7 @@ bool KMRunner::assembleProcEnv()
     newEnvs["XDG_CACHE_HOME"] = homeDir + string("/.cache");
     newEnvs["XDG_STATE_HOME"] = homeDir + string("/.local/state");
 
-    if (std::string appDesktopPath = "/opt/kaiming/share/applications/" + d_ptr->appId + ".desktop"; std::filesystem::exists(appDesktopPath))
+    if (std::string appDesktopPath = string("/opt/kaiming/exports/share/applications/") + d_ptr->appId + string(".desktop"); std::filesystem::exists(appDesktopPath))
     {
         newEnvs["PANSHI_APP_DESKTOP"] = appDesktopPath;
     }
@@ -722,13 +729,12 @@ bool KMRunner::assembleProcEnv()
         }
     }
     std::string pathEnv = string("/usr/bin:/usr/sbin:/bin:/sbin:/usr/local/bin:/usr/local/sbin:/opt/kaiming/bin");
-    if (!valueOfpath.empty())
+    std::string standardOptPath = string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/local/bin:");
+    std::string extendPath = valueOfpath.empty() ? "" : (valueOfpath + ":");
+    newEnvs["PATH"] = extendPath + pathEnv;
+    if (!d_ptr->annotations.sysapp)
     {
-        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + valueOfpath + ":" + pathEnv;
-    }
-    else
-    {
-        newEnvs["PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + pathEnv;
+        newEnvs["PATH"] = standardOptPath + extendPath + pathEnv;
     }
 
     // 设置LD_LIBRARY_PATH
@@ -740,14 +746,15 @@ bool KMRunner::assembleProcEnv()
             valueOfldlibrarypath = v;
         }
     }
-    std::string defLibraryPath = "/usr/local/lib:/usr/lib:/usr/lib64:/usr/lib32:/lib:/lib64:/lib32";
-    if (!valueOfldlibrarypath.empty())
+
+    std::string externLdPath = valueOfldlibrarypath.empty() ? "" : (valueOfldlibrarypath + string(":"));
+    std::string archLdPath = std::string("/usr/lib/") + d_ptr->arch + "-linux-gnu";
+    std::string defLibraryPath = std::string("/usr/lib:/lib:") + archLdPath + ":/usr/local/lib:/usr/lib64:/usr/lib32:/lib64:/lib32";
+    newEnvs["LD_LIBRARY_PATH"] = externLdPath + defLibraryPath;
+    if (!d_ptr->annotations.sysapp)
     {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + valueOfldlibrarypath + string(":") + defLibraryPath;
-    }
-    else
-    {
-        newEnvs["LD_LIBRARY_PATH"] = string("/opt/apps/") + d_ptr->appId + string("/files/local/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + defLibraryPath;
+        std::string standard = string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/local/lib:");
+        newEnvs["LD_LIBRARY_PATH"] = standard + externLdPath + defLibraryPath;
     }
 
     // 更新环境变量
@@ -1556,6 +1563,10 @@ bool KMRunner::mountShareData()
     {
         d_ptr->container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = type, .options = options });
     }
+    if (fs::exists("/run/media"))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = type, .options = options });
+    }
 
     return true;
 }
@@ -1686,23 +1697,26 @@ bool KMRunner::mountFileSystem()
         return false;
     }
 
+    std::string strHome = std::string(home);
+
     // 绑定userdir指定目录
-    if (getuid() != 0)
+    if (getuid() != 0 && fs::exists(std::string(strHome)))
     {
-        if (d_ptr->perms.all || d_ptr->perms.xdgUserDirs)
+        std::vector<std::string> options = { "rbind", "rprivate" };
+        std::string type = "bind";
+        if (d_ptr->perms.all)
         {
-            std::vector<std::string> options = { "rbind", "rprivate" };
-            std::string type = "bind";
-            if (fs::exists(string(home)))
+            d_ptr->container->addMount(Mount{ .source = strHome, .destination = strHome, .type = type, .options = options });
+        }
+        else if (d_ptr->perms.xdgUserDirs)
+        {
+            std::vector<std::string> userDirs = { "桌面", "视频", "音乐", "文档", "图片", "公共", "下载", "模板" };
+            for (auto const &subdir : userDirs)
             {
-                std::vector<std::string> userDirs = { "桌面", "视频", "音乐", "文档", "图片", "公共", "下载", "模板" };
-                for (auto const &subdir : userDirs)
+                std::string userdir = strHome + string("/") + subdir;
+                if (fs::exists(userdir))
                 {
-                    std::string userdir = string(home) + string("/") + subdir;
-                    if (fs::exists(userdir))
-                    {
-                        d_ptr->container->addMount(Mount{ .source = userdir, .destination = userdir, .type = type, .options = options });
-                    }
+                    d_ptr->container->addMount(Mount{ .source = userdir, .destination = userdir, .type = type, .options = options });
                 }
             }
         }
@@ -1716,7 +1730,14 @@ bool KMRunner::mountFileSystem()
 
         if (specdir[0] == '~')
         {
-            specdir = std::string(home) + specdir.substr(1);
+            if (specdir.length() > 1)
+            {
+                specdir = strHome + specdir.substr(1);
+            }
+            else
+            {
+                specdir = strHome;
+            }
         }
 
         if (!fs::exists(specdir))

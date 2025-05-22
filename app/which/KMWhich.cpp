@@ -10,6 +10,7 @@
  */
 
 #include "KMWhich.h"
+#include <unordered_set>
 #include "common/KMError.h"
 #include "common/KMLogger.h"
 /**
@@ -180,8 +181,10 @@ std::string KMWhich::normalizePath(const std::string &path)
 
 void KMWhich::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

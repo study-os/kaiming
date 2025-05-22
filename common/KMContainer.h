@@ -12,6 +12,9 @@
 #include "KMConfigData.h"
 
 #include <memory>
+#ifdef CPPUNIT_TEST
+#define private public
+#endif
 
 class KMContainer
 {
@@ -314,7 +317,7 @@ public:
      * @return true 成功，false 失败
     */
 
-    bool genRunDir(std::string &dir, std::string &uuid);
+    bool genRunDir(std::string &dir, std::string &uuid, bool isBuild=false);
 
     /**
      * @brief 清空容器运行目录

@@ -23,25 +23,24 @@ const std::string DEVEL = "devel";
 
 enum RefIdentify
 {
-    REFIDENTIFY_UNKNOWN,
-    REFIDENTIFY_ID,
-    REFIDENTIFY_VERSION,
-    REFIDENTIFY_MODULE,
-    REFIDENTIFY_CHANNEL,
-    REFIDENTIFY_MAX
+    REF_ID,
+    REF_VERSION,
+    REF_MODULE,
+    REF_CHANNEL,
+    REF_MAX
 };
 
 class KMReference::Private
 {
 public:
-    string id;
-    string channel;
-    string version;
-    string arch;
-    string module;
-    string dir;
-    string baseDir;
-    string runtimeDir;
+    std::string id;
+    std::string channel;
+    std::string version;
+    std::string arch;
+    std::string module;
+    std::string dir;
+    std::string baseDir;
+    std::string runtimeDir;
     std::vector<string> commands;
     std::map<std::string, std::string> envs;
     Permissions perms;
@@ -60,26 +59,39 @@ KMReference::KMReference()
  */
 bool KMReference::parse(const std::string &id)
 {
-    regex pattern(R"(^([^\/]*)(?:\/([^\/]*))?(?:\/([^\/]*))?(?:\/([^\/]*))?$)");
-    smatch matches{};
-    if (!regex_match(id, matches, pattern))
-        return false;
-
-    if (matches.size() < REFIDENTIFY_MAX)
-        return false;
-
-    if (!regex_match(id, matches, pattern))
-    {
-        KMError("appid does not match the rule");
-        return false;
-    }
-    d_ptr->id = matches[REFIDENTIFY_ID].str();
-    d_ptr->version = matches[REFIDENTIFY_VERSION].str();
-    d_ptr->module = matches[REFIDENTIFY_MODULE].str();
-    d_ptr->channel = matches[REFIDENTIFY_CHANNEL].str();
-
+    std::vector<std::string> splits = KMStringUtils::splitString(id, "/");
+    const size_t size = splits.size();
+    d_ptr->id = (size > REF_ID) ? std::string(splits[REF_ID]) : "";
+    d_ptr->version = (size > REF_VERSION) ? std::string(splits[REF_VERSION]) : "";
+    d_ptr->module = (size > REF_MODULE) ? std::string(splits[REF_MODULE]) : "";
+    d_ptr->channel = (size > REF_CHANNEL) ? std::string(splits[REF_CHANNEL]) : "";
     KMDebug("id: " + d_ptr->id + " version: " + d_ptr->version + " module:" + d_ptr->module + " channel:" + d_ptr->channel);
+    return true;
+}
 
+/**
+  * @brief 获取appId
+  * @param appid app名称
+  * @return true 成功，false 失败
+  */
+bool KMReference::getAppId(std::string &appid)
+{
+    if (d_ptr->id.empty())
+        return false;
+    appid = d_ptr->id;
+    return true;
+}
+
+/**
+ * @brief 获取架构
+ * @param appid 架构名称
+ * @return true 成功，false 失败
+ */
+bool KMReference::getArch(std::string &arch)
+{
+    if (d_ptr->arch.empty())
+        return false;
+    arch = d_ptr->arch;
     return true;
 }
 
@@ -106,7 +118,7 @@ bool KMReference::getLayerDir(const std::string &id, bool isDevel)
 
 /**
  * @brief 获取app, base, runtime的目录
- * @return true 成功，false 失败
+ * @return true 成功,false 失败
  */
 bool KMReference::getPackageDir(bool isDevel)
 {
@@ -135,6 +147,8 @@ bool KMReference::getPackageDir(bool isDevel)
         KMError("can't find app info file " + infofile);
         return false;
     }
+    // 保存当前架构
+    d_ptr->arch = ref.arch;
 
     // 若获取失败会抛出异常
     KMInfoJson info;
@@ -159,6 +173,7 @@ bool KMReference::getPackageDir(bool isDevel)
     {
         baseRef.module = DEVEL;
     }
+    baseRef.kind = "base";
     appQuery.ref(baseRef);
     refs.clear();
     if (isDevel)
@@ -198,6 +213,7 @@ bool KMReference::getPackageDir(bool isDevel)
         {
             runtimeRef.module = DEVEL;
         }
+        runtimeRef.kind = "runtime";
         appQuery.ref(runtimeRef);
         refs.clear();
         if (isDevel)

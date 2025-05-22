@@ -7,6 +7,7 @@
     <method name="startBinaryAsUser">
       <arg type="i" name="uid" direction="in"/>
       <arg type="s" name="binary" direction="in"/>
+      <arg type="s" name="pwd" direction="in"/>
       <arg type="s" name="output" direction="out"/>
     </method>
   </interface>

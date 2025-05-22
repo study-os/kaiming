@@ -12,8 +12,9 @@ set(CMAKE_BUILD_TYPE "debug")
 set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
 set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
 # 单元测试编译选项
-# set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
-# set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
+#add_definitions(-DCPPUNIT_TEST)
+#set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
+#set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
 set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
@@ -177,6 +178,7 @@ target_link_libraries(kaiming-common PUBLIC
     -lstdc++fs
     ${LIBELF_LIBRARIES}
     -lelf
+    -ldl
 )
 
 target_link_libraries(kaiming PRIVATE
@@ -193,6 +195,7 @@ target_link_libraries(kaiming PRIVATE
     -lstdc++fs 
     ${LIBELF_LIBRARIES}
     -lelf
+    -ldl
 )
 
 target_link_libraries(kaiming-system-dbus PRIVATE
@@ -209,6 +212,7 @@ target_link_libraries(kaiming-system-dbus PRIVATE
     -lstdc++fs
     ${LIBELF_LIBRARIES}
     -lelf
+    -ldl
     ${CMAKE_BINARY_DIR}/dbus/kmsysteminterface.a
     ${GLIB_LIBRARIES}
 )
@@ -434,4 +438,4 @@ install(
 
 add_subdirectory(dbus)
 add_subdirectory(ok)
-# add_subdirectory(test/cpptest)
+#add_subdirectory(test/cpptest)

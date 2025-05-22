@@ -8,7 +8,7 @@
 
 /**
  * 环境准备：
- * sudo apt install erofs erofsfuse
+ * sudo apt install erofs-tools erofsfuse
  * 安装：sudo kaiming install depend.openkylin.libzen-dev，top.openkylin.demo-x86_64-1.0.0-stable-binary-squashfs.ok
  * 将top.openkylin.demo-x86_64-1.0.0-stable-binary-squashfs-all.ok放到homepath/top.openkylin.demo/下
  */
@@ -177,7 +177,7 @@ TEST(KMTestBuildInit, test_builder_ok)
         const_cast<char*>("--kind=app"),
         const_cast<char*>("--channel=stable"),
         const_cast<char*>("--base=stable:top.openkylin.base/1.0.0"),
-        const_cast<char*>("--depend=depend.openkylin.libzen-dev"),
+        const_cast<char*>("--depend=depend.openkylin.zip"),
         const_cast<char*>("--version=0.0.1"),
         const_cast<char*>("--runtime=stable:top.openkylin.ukui/1.0.0"),
         const_cast<char*>(build_path_init.c_str()),

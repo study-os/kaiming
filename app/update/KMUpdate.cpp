@@ -12,6 +12,7 @@
 #include <sys/personality.h>
 #include <grp.h>
 #include <pwd.h>
+#include <unordered_set>
 
 #include "app/list/KMList.h"
 #include "common/KMPackageManager.h"
@@ -134,7 +135,7 @@ int KMUpdate::dispose(int argc, char **argv)
 }
 
 /**
- * @brief 开始对已获取的用户软件包列表执行安装
+ * @brief 开始对已获取的用户软件包列表执行更新
  *
  * @param vecName
  * @return int
@@ -176,11 +177,13 @@ void KMUpdate::init()
 
 void KMUpdate::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--assumeyes", "-y",
         "--upgradable",
-        "--arch"
+        "--arch",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

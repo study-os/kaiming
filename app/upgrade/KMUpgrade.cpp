@@ -14,6 +14,7 @@
 #include <pwd.h>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <unordered_set>
 
 #include "app/list/KMList.h"
 #include "app/search/KMSearch.h"
@@ -131,7 +132,7 @@ int KMUpgrade::dispose(int argc, char **argv)
 }
 
 /**
- * @brief 开始对已获取的用户软件包列表执行安装
+ * @brief 开始对已获取的用户软件包列表执行升级
  *
  * @param vecName
  * @return int
@@ -215,9 +216,11 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
 
 void KMUpgrade::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--assumeyes", "-y",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

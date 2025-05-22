@@ -164,7 +164,7 @@ bool KMOKFile::setMountPoint(const std::string &mountPoint)
         if (ret != 0)
         {
             KMError("Failed to mount ok file.");
-            return "";
+            return false;
         }
     }
 
@@ -288,7 +288,6 @@ int KMOKFile::umountOK()
         if (ret != 0)
         {
             KMError("Failed to umount ok file: " + mountPoint);
-            return -1;
         }
     }
 

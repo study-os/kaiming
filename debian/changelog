@@ -1,3 +1,65 @@
+kaiming (1.0.0-ok1k0.10.2) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.允许多次build-finish
+                  2.修复sysapp不同状态下的LD_LIBRARY_PATH环境变量路径
+  * 其他改动影响域: 构建、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 21 May 2025 15:44:38 +0800
+
+kaiming (1.0.0-ok1k0.10) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.删除enter与run的参数校验
+                  2.修复v10sp1创建/opt/apps/kaiming无权限问题
+                  3.kaiming.service服务修改
+                  4.处理日志打印错误
+                  5.执行控制标记只设置app
+                  6.修复磐石架构环境变量
+                  7.增加二进制调用当前工作目录功能
+                  8.处理强制安装特定版本
+  * 其他改动影响域: 安装、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Sun, 18 May 2025 15:25:54 +0800
+
+kaiming (1.0.0-ok1k0.9) v11-2603-preview; urgency=medium
+
+  * BUG: #350688 U盘目录显示异常问题
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.优化ps功能和应用第二次运行逻辑
+                  2.执行控制打标接口更改
+                  3.处理卸载不完全
+                  4.原生应用新增功能支持
+                  5.修复二进制调用dbus客户端脚本
+                  6.修复下载速度为EB/s的情况
+                  7.添加google测试
+                  8.构建多开报错问题
+  * 其他改动影响域: 构建、安装、运行
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Fri, 16 May 2025 16:05:55 +0800
+
+kaiming (1.0.0-ok1k0.8) v11-2603-preview; urgency=medium
+
+  * BUG: #350678 【产品适配】【V11-2603-alpha2】使用debtokaiming工具转商业包，有些包转包成功，安装时提示[error]: Invalid KMVersion, regex match error
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.处理同名不同module安装出错
+                  2.KMCurl优化
+                  3.修复permission=all时挂载家目录
+                  4.开明安装版本检测功能修复
+                  5.处理删除硬链接
+                  6.修复update，修改版本号规则
+                  7.修改版本号正则表达式限制，现在不限制以0开头的版本号，支持任意数字的版本号，支持出现连续"-"，不支持出现连续"+"，不支持"-+"
+                  8.修改构建子命令选项参数校验时报错的问题
+  * 其他改动影响域: 构建、安装、运行
+
+ -- lixinyue <lixinyue@kylinos.cn>  Mon, 12 May 2025 14:34:10 +0800
+
 kaiming (1.0.0-ok1k0.7) v11-2603-preview; urgency=medium
 
   * BUG: 无

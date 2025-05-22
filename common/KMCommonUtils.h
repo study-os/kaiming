@@ -7,7 +7,7 @@
 
 #include "common/KMLogger.h"
 
-static void runGtaskCommand(const std::string &command, GTask *task)
+static void runGtaskCommand(const std::string &command, const std::string &pwd, GTask *task)
 {
     int pipeFD[2];
     if (pipe(pipeFD) == -1)
@@ -35,6 +35,10 @@ static void runGtaskCommand(const std::string &command, GTask *task)
         dup2(pipeFD[1], STDOUT_FILENO);
         dup2(pipeFD[1], STDERR_FILENO);
         close(pipeFD[1]);
+        if (!pwd.empty())
+        {
+            chdir(pwd.c_str());
+        }
         const char *sh = "/bin/bash";
         const char *args[] = { sh, "-c", command.c_str(), nullptr };
         execv(sh, const_cast<char *const *>(args));

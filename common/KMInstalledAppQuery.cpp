@@ -123,6 +123,11 @@ std::vector<std::string> KMInstalledAppQuery::childrenDir(const std::string &bas
  */
 std::vector<std::string> KMInstalledAppQuery::orderVersions(const std::vector<std::string>& versions)
 {
+    if (versions.size() == 1)
+    {
+        return versions;
+    }
+
     //版本号排序
     KMVersion tmpParse;
     std::vector<KMVersion> versionsParses;
@@ -153,13 +158,6 @@ std::vector<std::string> KMInstalledAppQuery::orderVersions(const std::vector<st
  */
 std::vector<std::string> KMInstalledAppQuery::matchVersions(const std::vector<std::string>& versions, const std::string& version)
 {
-    std::vector<std::string> orderedVersions = orderVersions(versions);
-
-    if (version.empty())
-    {
-        return orderedVersions;
-    }
-
     std::vector<std::string> matchs;
     if (KMStringUtils::contains(versions, version))
     {
@@ -168,6 +166,12 @@ std::vector<std::string> KMInstalledAppQuery::matchVersions(const std::vector<st
         return matchs;
     }
 
+    std::vector<std::string> orderedVersions = orderVersions(versions);
+
+    if (version.empty())
+    {
+        return orderedVersions;
+    }
 
     KMInfoJson::InfoBase versionStandard , versionChecked;  
     KMVersion versionStandardParse , versionCheckedParse;

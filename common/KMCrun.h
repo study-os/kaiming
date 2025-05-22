@@ -18,6 +18,9 @@
 #include <nlohmann/json.hpp>
 
 #include "common/KMLogger.h"
+#ifdef CPPUNIT_TEST
+#define private public
+#endif
 
 namespace fs = std::filesystem;
 

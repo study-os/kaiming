@@ -8,6 +8,7 @@
  */
 
  #include <set>
+ #include <unordered_set>
 #include "KMRemoteModify.h"
 #include "common/KMError.h"
 #include "common/KMLogger.h"
@@ -180,9 +181,11 @@ int KMRemoteModify::dispose(int argc, char **argv)
 
 void KMRemoteModify::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
-        "--repo"
+        "--repo",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

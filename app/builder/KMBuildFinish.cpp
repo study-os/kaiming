@@ -10,6 +10,7 @@
 
 #include <gio/gio.h>
 #include <filesystem>
+#include <unordered_set>
 
 #include "common/KMBuildinsUtils.h"
 #include "common/KMContext.h"
@@ -30,7 +31,6 @@ class KMBuildFinish::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
-    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     void preParseHook() override;
@@ -153,7 +153,6 @@ void KMBuildFinish::init(int argc, char **argv)
 {
     KMTrace("KMBuildFinish::init invoke begin");
 
-    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
 
     d->m_baseDir = d->m_kmOptions->m_directory;
@@ -197,6 +196,7 @@ void KMBuildFinish::collectExports()
         "share/applications",                 /* Copy desktop files */
         "share/mime/packages",                /* Copy MIME Type files */
         "share/icons",                        /* Icons */
+        "share/pixmaps",                      /* Icons */
         "share/dbus-1/services",              /* D-Bus service files */
         "share/gnome-shell/search-providers", /* Search providers */
         "share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
@@ -208,6 +208,7 @@ void KMBuildFinish::collectExports()
         "local/share/applications",                 /* Copy desktop files */
         "local/share/mime/packages",                /* Copy MIME Type files */
         "local/share/icons",                        /* Icons */
+        "local/share/pixmaps",                      /* Icons */
         "local/share/dbus-1/services",              /* D-Bus service files */
         "local/share/gnome-shell/search-providers", /* Search providers */
         "local/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
@@ -219,6 +220,7 @@ void KMBuildFinish::collectExports()
         "usr/share/applications",                 /* Copy desktop files */
         "usr/share/mime/packages",                /* Copy MIME Type files */
         "usr/share/icons",                        /* Icons */
+        "usr/share/pixmaps",                      /* Icons */
         "usr/share/dbus-1/services",              /* D-Bus service files */
         "usr/share/gnome-shell/search-providers", /* Search providers */
         "usr/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
@@ -229,6 +231,7 @@ void KMBuildFinish::collectExports()
         "usr/local/share/applications",                 /* Copy desktop files */
         "usr/local/share/mime/packages",                /* Copy MIME Type files */
         "usr/local/share/icons",                        /* Icons */
+        "usr/local/share/pixmaps",                      /* Icons */
         "usr/local/share/dbus-1/services",              /* D-Bus service files */
         "usr/local/share/gnome-shell/search-providers", /* Search providers */
         "usr/local/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
@@ -411,6 +414,17 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         allowedExtensions.emplace(".svg");
         allowedExtensions.emplace(".ico");
     }
+    else if (KMStringUtils::startsWith(path, "share/pixmaps") ||
+             KMStringUtils::startsWith(path, "local/share/pixmaps") ||
+             KMStringUtils::startsWith(path, "usr/share/pixmaps") ||
+             KMStringUtils::startsWith(path, "usr/local/share/pixmaps"))
+    {
+        allowedExtensions.emplace(".svgz");
+        allowedExtensions.emplace(".png");
+        allowedExtensions.emplace(".svg");
+        allowedExtensions.emplace(".ico");
+        allowedExtensions.emplace(".xpm");
+    }
     else if (path == "share/dbus-1/services" ||
              path == "local/share/dbus-1/services" ||
              path == "usr/share/dbus-1/services" ||
@@ -476,7 +490,8 @@ int KMBuildFinish::run()
 
     if (fs::exists(d->m_exportDir))
     {
-        throw KMException(_("Build directory already finalized : ") + d->m_kmOptions->m_directory);
+        // throw KMException(_("Build directory already finalized : ") + d->m_kmOptions->m_directory);
+        KMFileUtils::rmRfAll(d->m_exportDir);
     }
 
     KMDebug("Collecting exports");
@@ -556,33 +571,4 @@ void KMBuildFinish::updateMetadata()
     d->m_infoJson->saveFile(d->m_metadataFile);
 
     KMTrace("KMBuildFinish::updateMetadata invoke end");
-}
-
-void KMBuildFinish::Options::checkUnknownOptions(int argc, char** argv)
-{
-    std::set<std::string> validOptions = {
-        "--help", "-h"
-    };
-
-    for (int i = 1; i < argc; ++i) 
-    {
-        std::string arg(argv[i]);
-
-        if (arg.size() >= 1 && arg[0] == '-') 
-        {
-            std::string opt = arg;
-            auto eq_pos = opt.find('=');
-            if (eq_pos != std::string::npos)
-            {
-                opt = opt.substr(0, eq_pos);
-            }
-
-            if (validOptions.find(opt) == validOptions.end()) 
-            {
-                KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming build-finish --help'") << _(" to see available options.") << std::endl;
-                exit(EXIT_FAILURE);
-            }
-        }
-    }
 }

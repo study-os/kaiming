@@ -49,6 +49,7 @@ typedef struct
                                                   /// 尾部为runtime,platform,则为 BASE_TYPE_RUNTIME, 尾部为base，则为 BASE_TYPE_BASE，否则为 BASE_TYPE_APP
     bool isSpecialVersion;    //是否为指定版本
     std::string baseInstallDir;
+    bool isForceInstall;
 } KMRef;
 
 

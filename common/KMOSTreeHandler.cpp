@@ -93,11 +93,15 @@ KMOSTreeHandler::KMOSTreeHandler(const string &path)
     d->m_ostreeRepo = ostree_repo_new(pathFile);
     d->m_repoPath = path;
 
-    if (ostree_repo_open(d->m_ostreeRepo, nullptr, nullptr))
+    if(!ostree_repo_open(d->m_ostreeRepo, nullptr, nullptr))
     {
-        d->m_initialized = true;
+        KMFolder foder;
+        foder.ensureRepoForSudo(false);
+        d->m_ostreeRepo = ostree_repo_new(pathFile);
+        ostree_repo_open(d->m_ostreeRepo, nullptr, nullptr);
     }
 
+    d->m_initialized = true;
     kmlogger.info("init ostree handler successful!");
 }
 

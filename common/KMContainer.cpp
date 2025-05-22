@@ -749,7 +749,7 @@ bool KMContainer::run(const bool &wait)
     }
 
     string runDir{}, containerID{};
-    if (!genRunDir(runDir, containerID))
+    if (!genRunDir(runDir, containerID, wait))
     {
         KMError("generate run directory failed");
         return false;
@@ -797,24 +797,15 @@ std::string KMContainer::generateUUID()
  * @brief 生成运行参数
  * @return true 成功，false 失败
  */
-bool KMContainer::genRunDir(std::string &dir, std::string &uuid)
+bool KMContainer::genRunDir(std::string &dir, std::string &uuid, bool isBuild)
 {
-    dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") +
-          d_ptr->id;
-    if (!fs::exists(dir))
+    dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") + d_ptr->id;
+    if (isBuild || !fs::exists(dir))
     {
         uuid = generateUUID();
         if (uuid.empty())
         {
             KMError("generate uuid failed");
-            return false;
-        }
-        dir = dir + "/" + uuid;
-        std::error_code ec;
-        fs::create_directories(dir, ec);
-        if (ec)
-        {
-            KMError("create /run/user/ directory failed: " + ec.message());
             return false;
         }
     }
@@ -831,15 +822,17 @@ bool KMContainer::genRunDir(std::string &dir, std::string &uuid)
         {
             uuid = generateUUID();
         }
-        dir = dir + "/" + uuid;
-        std::error_code ec;
-        fs::create_directories(dir, ec);
-        if (ec)
-        {
-            KMError("create /run/user/ directory failed: " + ec.message());
-            return false;
-        }
     }
+
+    dir = dir + "/" + uuid;
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec)
+    {
+        KMError("create /run/user/ directory failed: " + ec.message());
+        return false;
+    }
+
     return true;
 }
 

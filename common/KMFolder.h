@@ -26,6 +26,9 @@
 #include "KMCommonTypePrivate.h"
 #include "KMConfig.h"
 #include "KMUtil.h"
+#ifdef CPPUNIT_TEST
+#define private public
+#endif
 
 namespace fs = std::filesystem;
 

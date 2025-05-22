@@ -11,6 +11,7 @@
 #include <fstream>
 #include <set>
 #include <nlohmann/json.hpp>
+#include <unordered_set>
 
 #include "common/KMLogger.h"
 #include "common/KMBuildinOptions.h"
@@ -29,8 +30,6 @@ class KMBuildInit::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
-
-    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     void preParseHook() override;
@@ -296,7 +295,6 @@ void KMBuildInit::init(int argc, char **argv)
 {
     KMTrace("KMBuildInit::init invoke begin");
 
-    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
 
     // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
@@ -712,43 +710,4 @@ bool KMBuildInit::installDev(KMDbusClient& client, const std::string& name, cons
     eventLoopThread.join();
 
     return installSuccess;
-}
-
-void KMBuildInit::Options::checkUnknownOptions(int argc, char** argv)
-{
-    std::set<std::string> validOptions = {
-        "--help", "-h",
-        "--arch",
-        "--runtime",
-        "--base",
-        "--kind",
-        "--channel",
-        "--depend",
-        "--version",
-        "--kylin-privilege",
-        "--kylin-sysapp",
-        "cacheDir"
-    };
-
-    for (int i = 1; i < argc; ++i) 
-    {
-        std::string arg(argv[i]);
-
-        if (arg.size() >= 1 && arg[0] == '-') 
-        {
-            std::string opt = arg;
-            auto eq_pos = opt.find('=');
-            if (eq_pos != std::string::npos)
-            {
-                opt = opt.substr(0, eq_pos);
-            }
-
-            if (validOptions.find(opt) == validOptions.end()) 
-            {
-                KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming build-init --help'") << _(" to see available options.") << std::endl;
-                exit(EXIT_FAILURE);
-            }
-        }
-    }
 }

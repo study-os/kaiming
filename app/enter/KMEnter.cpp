@@ -11,6 +11,7 @@
 #include <map>
 #include <sstream>
 #include <unistd.h>
+#include <unordered_set>
 
 #include "common/KMConfigData.h"
 #include "common/KMCrun.h"
@@ -28,8 +29,6 @@ class KMEnter::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
-
-    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     /**
@@ -142,7 +141,6 @@ int KMEnter::dispose(int argc, char **argv)
 bool KMEnter::parseArgs(int argc, char **argv)
 {
     // 参数解析
-    m_dPtr->m_options->checkUnknownOptions(argc, argv);
     m_dPtr->m_options->parseCommandLine(argc, argv);
 
     for (auto &arg : m_dPtr->m_options->args)
@@ -260,33 +258,4 @@ vector<KMEnterInfoList> KMEnter::getInfos() const
 void KMEnter::init()
 {
     m_dPtr->m_options = make_shared<Options>();
-}
-
-void KMEnter::Options::checkUnknownOptions(int argc, char** argv)
-{
-    std::set<std::string> validOptions = {
-        "--help", "-h",
-    };
-
-    for (int i = 1; i < argc; ++i) 
-    {
-        std::string arg(argv[i]);
-
-        if (arg.size() >= 1 && arg[0] == '-') 
-        {
-            std::string opt = arg;
-            auto eq_pos = opt.find('=');
-            if (eq_pos != std::string::npos)
-            {
-                opt = opt.substr(0, eq_pos);
-            }
-
-            if (validOptions.find(opt) == validOptions.end()) 
-            {
-                KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming enter --help'") << _(" to see available options.") << std::endl;
-                exit(EXIT_FAILURE);
-            }
-        }
-    }
 }

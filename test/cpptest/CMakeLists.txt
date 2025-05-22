@@ -57,6 +57,9 @@ target_include_directories(kmtest PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../app/builder
     ${CMAKE_CURRENT_SOURCE_DIR}/../../ok/engine
     ${CMAKE_CURRENT_SOURCE_DIR}/../../app/enter
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../app/which
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../app/remoteModify
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../app/upgrade
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common
     ${GTEST_INCLUDE_DIRS}
 )

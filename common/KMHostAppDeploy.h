@@ -104,6 +104,48 @@ private:
      */
     void startServices();
 
+    /**
+     * @description: handle autostart files
+     * @return {*}
+     */
+    void handleAutoStart();
+
+    /**
+     * @description: handle desktop files
+     * @return {*}
+     */
+    void handleDesktopFiles();
+
+    /**
+     * @description: handle chmod files
+     * @return {*}
+     */
+    void handleChmods();
+
+    /**
+     * @description: 安装时结束进程
+     * @return {*}
+     */
+    void handleInstallKills();
+
+    /**
+     * @description: 卸载时结束进程
+     * @return {*}
+     */
+    void handleUninstallKills();
+
+    void processKillList(const std::vector<std::string>& processes);
+    /**
+     * @description: 卸载时停止服务
+     * @return {*}
+     */
+    void handleStopServices();
+
+    /**
+     * @description: 删除指定目录
+     * @return {*}
+     */
+    void handleRmdir();
 private:
     class Private;
     std::unique_ptr<Private> d;

@@ -509,7 +509,7 @@ public:
      * @param pmRef
      * @param serviceFileDirectoryPath
      */
-    void modifyServiceFile(KMPMRef &pmRef, string serviceFileDirectoryPath);
+    void modifyServiceFile(KMPMRef &pmRef, const string& serviceFileDirectoryPath);
 
     /**
      * @brief 获取当前目录下的所有文件
@@ -623,9 +623,6 @@ public:
      */
     void modifyDirOwnership(const fs::path &path);
 
-    static std::once_flag initFlag;
-    static std::vector<std::string> drivers;
-
     /**
      * @brief 在线包&&离线包验签
      * 
@@ -698,14 +695,23 @@ public:
     void removeHardlinksInPlace(const fs::path& dir);
 
 private:
+    bool removeHostAppDeployFiles(const std::string &strPath);
+
     /**
      * @description: 清除缓存日志
      * @param {string} &id : 包名
      * @return true: 成功
      */
-
-    bool removeHostAppDeployFiles(const std::string &strPath);
     bool clearCacheFiles(const string &id);
+
+    /**
+     * @description: 统一处理服务文件
+     * @param {path&} sourceDir
+     * @param {string&} destDir
+     * @param {DownloadRef&} downloadRef
+     * @return {*}
+     */
+    void processServiceFiles(const fs::path &sourceDir, const std::string &destDir, KMPMRef &downloadRef, std::set<std::string> &installedFiles);
 
 private:
     class Private;

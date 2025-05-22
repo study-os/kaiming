@@ -24,6 +24,17 @@ bool KMRunnerOnce::isAlreadyRun(const std::string &appId, std::string &container
         return false;
     }
 
+    uint uid = getuid();
+    std::string runDir = std::string("/run/user/") + std::to_string(uid) + std::string("/kaiming/") + appId;
+    if (!fs::exists(runDir))
+    {
+        return false;
+    }
+    if (fs::is_empty(runDir))
+    {
+        return false;
+    }
+
     vector<ContainerListItem> items;
     vector<string> args = { "list", "--format=json" };
     if (!KMCrun::exec<vector<ContainerListItem>>(args, items))
@@ -33,36 +44,21 @@ bool KMRunnerOnce::isAlreadyRun(const std::string &appId, std::string &container
 
     for (const auto &item : items)
     {
-        std::vector<std::string> argsAppid = { "state", item.id };
-        State appState;
-        if (!KMCrun::exec<State>(argsAppid, appState))
+        std::string containerId = fs::path(item.bundle).filename().string();
+        if (item.status == "stopped")
         {
-            continue;
-        }
-
-        if (appState.status == Status::Stopped)
-        {
-            std::string crunDir;
-            if (getuid() == 0)
-            {
-                crunDir = std::string("/run/crun/") + appState.id;
-            }
-            else
-            {
-                crunDir = std::string("/run/user/") + to_string(getuid()) + "/crun/" + appState.id;
-            }
+            std::string crunDir = (uid == 0) ? std::string("/run/crun/") + containerId : std::string("/run/user/") + std::to_string(uid) + "/crun/" + containerId;
             if (fs::exists(crunDir))
             {
                 std::error_code ec;
                 fs::remove_all(crunDir, ec);
             }
-
             continue;
         }
-
-        if (appState.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"] == appId)
+        std::string appid = fs::path(item.bundle).parent_path().filename().string();
+        if (appid == appId)
         {
-            containerid = item.id;
+            containerid = containerId;
             return true;
         }
     }

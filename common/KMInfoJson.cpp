@@ -180,6 +180,13 @@ void KMInfoJson::parseAnnotations()
         annotations.service = annotions.getStringListValue("service");
         annotations.sysgroup = annotions.getStringListValue("kylin.addsystemgroup");
         annotations.dependApps = annotions.getStringListValue("kylin.depend-apps");
+        annotations.desktops = annotions.getStringListValue("kylin.desktop");
+        annotations.autostart = annotions.getStringListValue("kylin.autostart");
+        annotations.chmods = annotions.getStringListValue("kylin.chmod");
+        annotations.installkills = annotions.getStringListValue("kylin.installkill");
+        annotations.uninstallkills = annotions.getStringListValue("kylin.uninstallkill");
+        annotations.stopservices = annotions.getStringListValue("kylin.stopservice");
+        annotations.rmdir = annotions.getStringListValue("kylin.rmdir");
     }
 }
 

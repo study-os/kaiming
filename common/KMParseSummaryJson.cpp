@@ -130,19 +130,22 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
 
     for (const auto &[versionKey, versionData] : moduleData.versionInfo)
     {
-
         if (!pmRef.ref.version.empty() && pmRef.ref.version[0] != '-')
         {
-            if (pmRef.ref.version != versionKey)
+            if (pmRef.ref.isForceInstall)
             {
-                if (KMStringUtils::startsWith(versionKey, version))
+                if (versionKey == pmRef.ref.version)
                 {
                     versionVector.push_back(versionKey);
+                    break;
                 }
             }
             else
             {
-                versionVector.push_back(versionKey);
+                if(KMStringUtils::startsWith(versionKey, version))
+                {
+                    versionVector.push_back(versionKey);
+                }
             }
         }
         else

@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include <optional>
 #include <algorithm>
+#include <unordered_set>
 
 #include "common/KMBuildinsUtils.h"
 #include "common/KMCommonTypePrivate.h"
@@ -49,8 +50,6 @@ class KMBuild::Options : public KMOption::Options
 public:
     Options() = default;
     ~Options() override = default;
-
-    void checkUnknownOptions(int argc, char** argv);
 
 protected:
     void preParseHook() override;
@@ -102,8 +101,7 @@ void KMBuild::Options::postParseHook()
 
     m_directory = fs::absolute(m_directory);
 
-    m_args.clear();
-    if (!m_command.empty())
+    if (m_splitOfArgs.empty() && !m_command.empty())
     {
         // kaiming build [OPTION…] DIRECTORY [COMMAND [--] [ARGUMENT…]]
         int posDirectory = getPositionalOptionIndex("COMMAND");
@@ -199,7 +197,6 @@ void KMBuild::init(int argc, char **argv)
 {
     KMTrace("KMBuild::init invoke begin");
 
-    d->m_kmOptions->checkUnknownOptions(argc, argv);
     d->m_kmOptions->parseCommandLine(argc, argv);
     parseOptionsToContext();
 
@@ -561,38 +558,4 @@ void KMBuild::cleanup() const
     }
 
     KMTrace("KMBuild::cleanup invoke end");
-}
-
-void KMBuild::Options::checkUnknownOptions(int argc, char** argv)
-{
-    std::set<std::string> validOptions = {
-        "--help", "-h",
-        "--bind-mount",
-        "--build-dir",
-        "--debug",
-        "--env",
-        "--unset-env"
-    };
-
-    for (int i = 1; i < argc; ++i) 
-    {
-        std::string arg(argv[i]);
-
-        if (arg.size() >= 1 && arg[0] == '-') 
-        {
-            std::string opt = arg;
-            auto eq_pos = opt.find('=');
-            if (eq_pos != std::string::npos)
-            {
-                opt = opt.substr(0, eq_pos);
-            }
-
-            if (validOptions.find(opt) == validOptions.end()) 
-            {
-                KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming build --help'") << _(" to see available options.") << std::endl;
-                exit(EXIT_FAILURE);
-            }
-        }
-    }
 }

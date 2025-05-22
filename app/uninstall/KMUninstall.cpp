@@ -9,6 +9,7 @@
 #include "KMUninstall.h"
 
 #include <memory>
+#include <unordered_set>
 
 #include "common/KMError.h"
 #include "common/KMFolder.h"
@@ -94,10 +95,6 @@ void KMUninstall::Options::addOptions()
 class KMUninstall::Private
 {
 public:
-    shared_ptr<KMFolder> m_folder;
-    map<string, KMRef> m_mapRefs;
-    shared_ptr<KMOSTreeHandler> m_ostreeHandler;
-
     std::shared_ptr<Options> m_options;
     std::shared_ptr<KMPackageManager> m_packageManager;
 };
@@ -105,8 +102,7 @@ public:
 KMUninstall::KMUninstall()
     : m_dPtr(make_shared<Private>())
 {
-    m_dPtr->m_folder = std::make_shared<KMFolder>(KMFolder());
-    m_dPtr->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(m_dPtr->m_folder->getRepoPath());
+    init();
 }
 
 KMUninstall::~KMUninstall() = default;
@@ -115,11 +111,10 @@ int KMUninstall::dispose(int argc, char **argv)
 {
     vector<string> vecUninstall;
 
-    init();
     m_dPtr->m_options->checkUnknownOptions(argc, argv); 
     m_dPtr->m_options->parseCommandLine(argc, argv);
 
-    if (m_dPtr->m_options->m_vecRefs.size() < 1)
+    if (m_dPtr->m_options->m_vecRefs.empty())
     {
         kmlogger.error("Args error");
         KMError(_("Missing required argument REFS"));
@@ -154,18 +149,19 @@ int KMUninstall::process(const vector<string> &vectorAppIds)
 void KMUninstall::init()
 {
     m_dPtr->m_options = std::make_shared<Options>();
-    m_dPtr->m_folder = std::make_shared<KMFolder>("/opt/kaiming", false);
     m_dPtr->m_packageManager = std::make_shared<KMPackageManager>();
 }
 
 void KMUninstall::Options::checkUnknownOptions(int argc, char** argv)
 {
-    std::set<std::string> validOptions = {
+    std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--assumeyes", "-y",
         "--delete-data",
         "--unused",
-        "--arch"
+        "--arch",
+        "--loglevel",
+        "--verbose", "-v",
     };
 
     for (int i = 1; i < argc; ++i) 

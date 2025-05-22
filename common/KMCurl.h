@@ -43,7 +43,7 @@ public:
      * @return true 下载成功
      * @return false 下载失败
      */
-    static bool curlApiDownload(string url, string outputFile);
+    static bool curlApiDownload(const string& url, const string& outputFile);
 
     /**
      * @brief 检测指定网址是否可以访问，并设置超时时间为 2 秒
