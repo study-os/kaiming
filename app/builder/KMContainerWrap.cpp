@@ -20,6 +20,7 @@
 #include "common/KMStringUtils.h"
 #include "common/KMProcessUtils.h"
 #include "common/KMFileUtils.h"
+#include "../run/KMCapability.h"
 
 #define DEFAULT_SHELL "/bin/sh"
 
@@ -108,6 +109,23 @@ const std::vector<std::string> KMContainerWrap::m_overlayfs = {
     // "/opt",
     "/sbin",
     "/usr"
+};
+
+static const std::vector<int> defCap = {
+    CAP_CHOWN,
+    CAP_DAC_OVERRIDE,
+    CAP_FSETID,
+    CAP_FOWNER,
+    CAP_MKNOD,
+    CAP_NET_RAW,
+    CAP_SETGID,
+    CAP_SETUID,
+    CAP_SETFCAP,
+    CAP_SETPCAP,
+    CAP_NET_BIND_SERVICE,
+    CAP_SYS_CHROOT,
+    CAP_SYS_ADMIN,
+    CAP_KILL
 };
 
 class KMContainerWrap::Private
@@ -1569,6 +1587,7 @@ void KMContainerWrap::mountXdgOpen()
 
 void KMContainerWrap::setupNetWork()
 {
+    // 添加了此命名空间，容器环境就无法使用宿主机上的网络链接了
     d->m_container->addNameSpace("network");
 }
 
@@ -1617,8 +1636,9 @@ void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
     setupResolved();
     setupJournal();
     // mountXdgOpen();
-    setupNetWork();
+    // setupNetWork();
     setupBluetooth();
+    setProcessCap(defCap);
 }
 
 void KMContainerWrap::setCwd(const std::string &cwd)
@@ -1675,3 +1695,19 @@ bool KMContainerWrap::run()
 {
     return d->m_container->run();
 }
+
+/**
+ * @brief 设置process的cap能力
+ * @param cap 能力列表
+ * @return true 成功 false 失败
+ */
+void KMContainerWrap::setProcessCap(const std::vector<int> &cap)
+{
+    d->m_container->setLinuxCapabilities(cap);
+    d->m_container->setProcessBoundingCapabilities(cap);
+    d->m_container->setProcessAmbientCapabilities(cap);
+    d->m_container->setProcessEffectiveCapabilities(cap);
+    d->m_container->setProcessInheritableCapabilities(cap);
+    d->m_container->setProcessPermittedCapabilities(cap);
+}
+

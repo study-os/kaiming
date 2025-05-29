@@ -69,7 +69,6 @@ typedef enum
     KM_ERROR_UNINSTALL_FAILED,               // Failed to uninstall app
     KM_ERROR_INSTALL_FAILED,                 // Not all the package is online package or offline package
     KM_ERROR_NO_LAYERS_FOUND,                // No layers found
-    KM_ERROR_FORCE_INSTALL,                  // Force install
     KM_ERROR_NO_MD5_FILES,                   // No md5 files
     KM_ERROR_SIGN_FAILED,                    // Sign failed
     KM_ERROR_NOT_SUPPORT_ARCH,               // Not support arch

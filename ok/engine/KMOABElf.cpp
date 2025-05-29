@@ -79,12 +79,13 @@ KMOABElf::KMOABElf(const std::string &elf)
 
 KMOABElf::~KMOABElf()
 {
-    if (d->m_isAutoUmount)
-    {
-        if (d.use_count() == 1)
-        {
+    try {
+        if (d && d->m_isAutoUmount) {
             umountBundle();
         }
+    } catch (...) {
+        // Do not throw uncaught exceptions in a destructor
+        kmlogger.errorLog("Exception during umount in destructor");
     }
 }
 
@@ -488,6 +489,12 @@ bool KMOABElf::umountBundle()
         return true;
     }
 
+    if (!fs::exists(d->m_mountPoint)) {
+        d->m_lastErrorMsg = "Mount point does not exist: " + d->m_mountPoint;
+        d->m_mountPoint.clear();
+        return false;
+    }
+
     std::vector<std::string> args;
     args.push_back(d->m_mountPoint);
 
@@ -497,7 +504,7 @@ bool KMOABElf::umountBundle()
         return false;
     }
 
-    d->m_mountPoint = "";
+    d->m_mountPoint.clear();
     return true;
 }
 

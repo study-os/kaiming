@@ -23,7 +23,7 @@
 #include "KMConfig.h"
 #include "KMLogger.h"
 
-KMTmpfile::KMTmpfile() { }
+KMTmpfile::KMTmpfile() {}
 
 KMTmpfile::~KMTmpfile()
 {
@@ -108,7 +108,7 @@ bool KMFileUtils::isJsonFile(const std::string &filePath)
     {
         return false;
     }
-}   
+}
 
 /**
  * @brief 判断文件是否存在
@@ -178,7 +178,7 @@ bool KMFileUtils::isEmptyDirectory(const std::string &path)
     }
 
     bool ret = true;
-    for (auto const &dirEntry : fs::directory_iterator{ p })
+    for (auto const &dirEntry : fs::directory_iterator{p})
     {
         std::string filename = dirEntry.path().filename();
         if (filename != "." && filename != "..")
@@ -227,8 +227,8 @@ bool KMFileUtils::removeEmptyDirectory(const std::string &path, std::error_code 
     {
         return false;
     }
-    
-    for (auto const &dirEntry : fs::directory_iterator{ p })
+
+    for (auto const &dirEntry : fs::directory_iterator{p})
     {
         fs::path subdir = dirEntry.path();
         std::string filename = subdir.filename().string();
@@ -286,10 +286,11 @@ bool KMFileUtils::pathExists(const std::string &path)
 
 /**
  * @brief : 获取文件或目录中文件大小
- */ 
-uint64_t KMFileUtils::getDirectorySize(const fs::path& dir)
+ */
+uint64_t KMFileUtils::getDirectorySize(const fs::path &dir)
 {
-    if (!fs::exists(dir) || !fs::is_directory(dir)) {
+    if (!fs::exists(dir) || !fs::is_directory(dir))
+    {
         return 0;
     }
 
@@ -300,7 +301,7 @@ uint64_t KMFileUtils::getDirectorySize(const fs::path& dir)
     }
 
     std::string result;
-    if (KMProcessUtils::spawn("du", { "-sb", dir }, result))
+    if (KMProcessUtils::spawn("du", {"-sb", dir}, result))
     {
         if (KMStringUtils::contains(result, " "))
         {
@@ -321,7 +322,7 @@ uint64_t KMFileUtils::getDirectorySize(const fs::path& dir)
             }
         }
     }
- 
+
     return 0;
 }
 
@@ -415,7 +416,7 @@ bool KMFileUtils::rmRfAll(const std::string &path)
         KMWarn(result);
         return false;
     }
-    
+
     return true;
 }
 
@@ -519,7 +520,7 @@ bool KMFileUtils::genTempName(std::string &tmp)
     static const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     static const int NLETTERS = sizeof(letters) - 1;
 
-    char XXXXXX[6 + 1] = { 0 };
+    char XXXXXX[6 + 1] = {0};
     int i = 0;
     for (; i < 6; i++)
     {
@@ -557,13 +558,13 @@ std::string KMFileUtils::kmGenerateTempName(const std::string &tempName)
  * @param : [in] dir，目录路径
  * @return: 目录所有文件md5校验和
  * @note  : 此方法废弃，替换为KMDirMd5sum::md5sum
- */ 
+ */
 std::string KMFileUtils::getDirMd5sum(const std::string &dir)
 {
     std::string result;
     std::vector<std::string> files = KMFileUtils::getDirFiles(dir);
 
-    for (auto& file : files)
+    for (auto &file : files)
     {
         result += KMFileUtils::getFileMd5sum(file);
     }
@@ -584,13 +585,14 @@ std::string KMFileUtils::getDirMd5sum(const std::string &dir)
  * @brief : 判断是否废弃的md5计算方式的结果
  * @param : md5sumFile，md5校验和文件
  * @return: true-废弃的；false-未废弃的
- */ 
-bool KMFileUtils::isObsolete(const std::string& md5sumFile)
+ */
+bool KMFileUtils::isObsolete(const std::string &md5sumFile)
 {
     bool ret = false;
 
     std::ifstream file(md5sumFile);
-    if (!file.is_open()) {
+    if (!file.is_open())
+    {
         std::cerr << "Failed to open file : " << md5sumFile << std::endl;
         return true;
     }
@@ -598,13 +600,13 @@ bool KMFileUtils::isObsolete(const std::string& md5sumFile)
     std::string line;
     std::getline(file, line);
     file.close();
-    
+
     std::vector sections = KMStringUtils::splitString(line, " ");
     if (sections.size() == 1)
     {
         return true;
     }
-    
+
     return ret;
 }
 
@@ -612,7 +614,7 @@ bool KMFileUtils::isObsolete(const std::string& md5sumFile)
  * @brief : 获取文件sha256校验和
  * @param : [in] file，文件路径
  * @return: 文件内容校验和
-  */ 
+  */
 std::string KMFileUtils::getFileSha256sum(const std::string &file)
 {
     std::string result;
@@ -620,7 +622,7 @@ std::string KMFileUtils::getFileSha256sum(const std::string &file)
     {
         return result;
     }
-    
+
     std::vector<std::string> args;
     args.push_back("-b");
     args.push_back(file);
@@ -634,7 +636,7 @@ std::string KMFileUtils::getFileSha256sum(const std::string &file)
         }
         return result;
     }
-    
+
     KMWarn(result);
     return "";
 }
@@ -643,7 +645,7 @@ std::string KMFileUtils::getFileSha256sum(const std::string &file)
  * @brief : 获取文件md5校验和
  * @param : [in] file，文件路径
  * @return: 文件内容校验和
- */ 
+ */
 std::string KMFileUtils::getFileMd5sum(const std::string &file)
 {
     std::string result;
@@ -651,7 +653,7 @@ std::string KMFileUtils::getFileMd5sum(const std::string &file)
     {
         return result;
     }
-    
+
     std::vector<std::string> args;
     args.push_back("-b");
     args.push_back(file);
@@ -665,7 +667,7 @@ std::string KMFileUtils::getFileMd5sum(const std::string &file)
         }
         return result;
     }
-    
+
     KMWarn(result);
     return "";
 }
@@ -721,7 +723,7 @@ bool KMFileUtils::syncWriteFile(const std::string &fileName, const std::string &
  * @brief : 获取目录下所有的文件列表（包含子目录下的文件）
  * @param : [in] dir，路径
  * @return: 文件列表
- */ 
+ */
 std::vector<std::string> KMFileUtils::getDirFiles(const fs::path &dir)
 {
     std::vector<std::string> files;
@@ -743,7 +745,7 @@ std::vector<std::string> KMFileUtils::getDirFiles(const fs::path &dir)
         return files;
     }
 
-    for (const auto& entry : fs::directory_iterator(dir)) 
+    for (const auto &entry : fs::directory_iterator(dir))
     {
         std::string filename = entry.path().filename();
         if (filename == "." || filename == "..")
@@ -756,7 +758,7 @@ std::vector<std::string> KMFileUtils::getDirFiles(const fs::path &dir)
             continue;
         }
 
-        if (fs::is_regular_file(entry.status())) 
+        if (fs::is_regular_file(entry.status()))
         {
             files.push_back(entry.path().string());
         }
@@ -792,7 +794,7 @@ bool KMFileUtils::findFileInTree(const std::string &baseDir, const std::string &
         return false;
     }
 
-    for (auto const &dirEntry : fs::directory_iterator{ basePath })
+    for (auto const &dirEntry : fs::directory_iterator{basePath})
     {
         fs::path p = dirEntry.path();
         if (fs::is_regular_file(p) && p.filename() == filename)
@@ -1122,7 +1124,7 @@ bool KMFileUtils::replaceFileContentsWithPermsAt(int dfd, const char *subpath, c
         // 我们希望确保新文件的st_mtime（即第二个精度）是递增的，以避免文件经常更改时出现mtime检查问题。
         if (fd_stbuf.st_mtime <= stbuf.st_mtime)
         {
-            struct timespec ts[2] = { { 0, UTIME_OMIT }, { stbuf.st_mtime + 1, 0 } };
+            struct timespec ts[2] = {{0, UTIME_OMIT}, {stbuf.st_mtime + 1, 0}};
             if (TEMP_FAILURE_RETRY(::futimens(tmpf.fd(), ts)) != 0)
             {
                 errMsg = "Failed to futimens file";
@@ -1270,7 +1272,7 @@ void KMFileUtils::recursive_copy(const fs::path &src, const fs::path &dst, const
     {
         // string a = src;
         // string b = dst;
-        
+
         // fs::path sourcePath(src);
         // fs::path destPath(dst);
 
@@ -1284,7 +1286,7 @@ void KMFileUtils::recursive_copy(const fs::path &src, const fs::path &dst, const
         }
     }
 }
- /**
+/**
      * @brief 将source中的文件拷贝到destination中，调用文件fileCopy
      * 
      * @param source 源文件目录
@@ -1301,7 +1303,7 @@ std::pair<std::string, bool> KMFileUtils::fileCopy(const std::string &source, co
         // Check if source exists
         if (!fs::exists(source))
         {
-            return { "Source does not exist", false };
+            return {"Source does not exist", false};
         }
 
         // Compile regex patterns
@@ -1314,15 +1316,15 @@ std::pair<std::string, bool> KMFileUtils::fileCopy(const std::string &source, co
         // Start the copying process
         recursive_copy(fs::path(source), fs::path(destination), regexPatterns);
 
-        return { "", true };
+        return {"", true};
     }
     catch (const fs::filesystem_error &e)
     {
-        return { e.what(), false };
+        return {e.what(), false};
     }
     catch (const std::exception &e)
     {
-        return { e.what(), false };
+        return {e.what(), false};
     }
 }
 
@@ -1332,14 +1334,14 @@ std::pair<std::string, bool> KMFileUtils::fileCopy(const std::string &source, co
  * @param : [in] dest, 目标目录或文件
  * @return : true-成功；false-失败
  */
-bool KMFileUtils::cpRfAll(const std::string &src,const std::string &dest)
+bool KMFileUtils::cpRfAll(const std::string &src, const std::string &dest)
 {
     std::vector<std::string> args;
     args.push_back("-rf");
     args.push_back(src);
     args.push_back(dest);
 
-    if (! KMProcessUtils::spawn("cp",args))
+    if (!KMProcessUtils::spawn("cp", args))
     {
         return false;
     }
@@ -1347,7 +1349,7 @@ bool KMFileUtils::cpRfAll(const std::string &src,const std::string &dest)
     return true;
 }
 
-bool KMFileUtils::cpRfAllStar(const std::string &src,const std::string &dest)
+bool KMFileUtils::cpRfAllStar(const std::string &src, const std::string &dest)
 {
     std::string cmd = "cp -rf --no-preserve=xattr ";
     cmd = cmd + src;
@@ -1365,11 +1367,11 @@ std::vector<std::string> KMFileUtils::parseTxt(const std::string &path)
     std::ifstream file(path);
     if (!file.is_open())
     {
-        kmlogger.error( ("open " + path + "error" ).c_str());
+        kmlogger.error(("open " + path + "error").c_str());
         return lines;
     }
     std::string line;
-    while(std::getline(file, line))
+    while (std::getline(file, line))
     {
         lines.push_back(line);
     }
@@ -1384,7 +1386,7 @@ bool KMFileUtils::isV11()
         std::vector<std::string> lines = parseTxt(V11_conf);
         if (lines.empty())
         {
-            kmlogger.error( ("open " + V11_conf + "error" ).c_str());
+            kmlogger.error(("open " + V11_conf + "error").c_str());
             return false;
         }
         for (auto &line : lines)
@@ -1401,16 +1403,87 @@ bool KMFileUtils::isV11()
     return false;
 }
 
-bool KMFileUtils::isExecutableFile(const fs::path& path) {
-    struct stat st;
-    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || !(st.st_mode & S_IXUSR)) {
+bool KMFileUtils::isExecutableByFileCmd(const fs::path &path)
+{
+    std::string cmd = "file -b --mime-type \"" + path.string() + "\"";
+    FILE *fp = popen(cmd.c_str(), "r");
+    if (!fp) {
         return false;
     }
 
+    char buf[128] = {0};
+    if (fgets(buf, sizeof(buf), fp) == nullptr)
+    {
+        pclose(fp);
+        return false;
+    }
+    pclose(fp);
+    std::string mime(buf);
+
+    if (mime.find("x-executable") != std::string::npos ||
+        mime.find("x-pie-executable") != std::string::npos ||
+        mime.find("x-sharedlib") != std::string::npos ||
+        mime.find("x-shellscript") != std::string::npos)
+    {
+        return true;
+    }
+    return false;
+}
+
+bool KMFileUtils::isShellScriptByFileCmd(const fs::path &path)
+{
+    std::string cmd = "file -b --mime-type \"" + path.string() + "\"";
+    FILE *fp = popen(cmd.c_str(), "r");
+    if (!fp) {
+        return false;
+    }
+
+    char buf[128] = {0};
+    if (fgets(buf, sizeof(buf), fp) == nullptr)
+    {
+        pclose(fp);
+        return false;
+    }
+    pclose(fp);
+    std::string mime(buf);
+
+    if (mime.find("x-shellscript") != std::string::npos)
+    {
+        return true;
+    }
+
+    return false;
+}
+
+bool KMFileUtils::isNonExecExt(const fs::path& path) {
     std::string filename = path.filename().string();
-    if (filename.find(".so") != std::string::npos) {
-        return false;
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    std::transform(filename.begin(), filename.end(), filename.begin(), ::tolower);
+
+    static const std::vector<std::string> nonExecExt = {
+        ".txt", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".mp3", ".mp4",
+        ".avi", ".mkv", ".zip", ".rar", ".7z", ".tar", ".gz", ".json", 
+        ".xml", ".csv", ".md", ".log", ".ini", ".conf", ".html", ".css",
+        ".js", ".py", ".java", ".cpp", ".h", ".hpp", ".c", ".o",
+        ".a", ".dll", ".lib", ".dat", ".db", ".sqlite", ".bak",
+        ".tmp", ".temp", ".swp", ".swo", ".orig", ".rej", ".patch"
+    };
+    if (std::find(nonExecExt.begin(), nonExecExt.end(), ext) != nonExecExt.end()) {
+        return true;
     }
 
-    return true;
+    size_t soPos = filename.find(".so");
+    if (soPos != std::string::npos) {
+        // 以 .so 结尾，或 .so. 后面跟数字
+        if (filename.size() > soPos + 3 && filename[soPos + 3] == '.') {
+            return true;
+        }
+        if (filename.substr(soPos) == ".so") {
+            return true;
+        }
+    }
+
+    return false;
 }

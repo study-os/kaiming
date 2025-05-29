@@ -286,7 +286,8 @@ void KMParseSummaryJson::printJson()
     // 第一层遍历 Json 数据
     for (auto &item : d->m_jsonData.items())
     {
-        kmlogger.debug("item: %s value: %s", item.key().c_str(), item.value());
+        std::string valueStr = item.value().dump();
+        kmlogger.debug("item: %s value: %s", item.key().c_str(), valueStr.c_str());
     }
 }
 
@@ -895,6 +896,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
                         pmDependRef.ref.version = "-";
                         pmDependRef.ref.module = pmRef.ref.module;
                         pmDependRef.ref.channel = pmRef.ref.channel;
+
                         if (!currentFuzzyRefIsInstalled(pmDependRef))
                         {
                             if (!fuzzyMatchCompletedRef(pmDependRef, fuzzyMatchRefs))
@@ -959,6 +961,7 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
     {
         if (pmRef.ref.version[0] == '-')
         {
+            isInstalled = true;
             return isInstalled;
         }
         currentVersion = KMVersion::parse(pmRef.ref.version, false);

@@ -114,6 +114,19 @@ public:
     void rmNameSpace(const std::string &ns);
 
     /**
+     * @brief 设置/根挂载传播属性
+     * @param 传播类型
+     */
+    void setRootfsPropagation(const std::string &propagation);
+
+    /**
+     * @brief 获取/根挂载传播属性
+     * @param 传播类型
+     * @return true 成功 false 失败
+     */
+    bool getRootfsPropagation(std::string &propagation);
+
+    /**
      * @brief 设置根目录
      * @param root 根目录
      * @param readonly 是否只读系统
@@ -317,7 +330,7 @@ public:
      * @return true 成功，false 失败
     */
 
-    bool genRunDir(std::string &dir, std::string &uuid, bool isBuild=false);
+    bool genRunDir(std::string &dir, std::string &uuid, bool isBuild = false);
 
     /**
      * @brief 清空容器运行目录

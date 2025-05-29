@@ -11,7 +11,7 @@ detach_param=$3
 crun_dir="/crun"
 
 variable_params=("${@:4}")
-${variable_params[@]}
+"${variable_params[@]}"
 ret=$?
 
 # 判断是否有后台进程

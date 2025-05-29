@@ -168,6 +168,39 @@ void KMContainer::rmNameSpace(const std::string &ns)
 }
 
 /**
+ * @brief 设置/根挂载传播属性
+ * @param 传播类型
+ */
+void KMContainer::setRootfsPropagation(const std::string &propagation)
+{
+    if (!d_ptr->cfg.linuxConfig)
+    {
+        d_ptr->cfg.linuxConfig = Linux{};
+    }
+
+    d_ptr->cfg.linuxConfig->rootfsPropagation = propagation;
+}
+
+/**
+ * @brief 获取/根挂载传播属性
+ * @param 传播类型
+ * @return true 成功 false 失败
+ */
+bool KMContainer::getRootfsPropagation(std::string &propagation)
+{
+    if (!d_ptr->cfg.linuxConfig)
+    {
+        return false;
+    }
+    if (d_ptr->cfg.linuxConfig->rootfsPropagation.empty())
+    {
+        return false;
+    }
+    propagation = d_ptr->cfg.linuxConfig->rootfsPropagation;
+    return true;
+}
+
+/**
  * @brief 初始化环境变量
  */
 void KMContainer::initBaseEnv()

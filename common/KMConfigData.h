@@ -113,10 +113,8 @@ inline void to_json(nlohmann::json &j, const User &u)
 
 inline void from_json(const nlohmann::json &j, User &u)
 {
-
     if (j.contains("additionalGids"))
     {
-        
         if (j.at("additionalGids").is_array())
         {
             u.additionalGids = j.at("additionalGids").get<std::vector<int64_t>>();
@@ -254,7 +252,6 @@ inline void from_json(const nlohmann::json &j, Hook &h)
     }
 }
 
-
 struct Hooks
 {
     std::optional<std::vector<Hook>> prestart;
@@ -298,11 +295,11 @@ inline void from_json(const nlohmann::json &j, std::vector<Hook> &h)
     if (j.is_array())
     {
         // std::vector<Hook> &h_vec = h.value();
-        for(const auto &item : j)
+        for (const auto &item : j)
         {
             Hook h_tmp;
             from_json(item, h_tmp);
-            h.push_back(h_tmp); 
+            h.push_back(h_tmp);
         }
     }
 }
@@ -315,7 +312,7 @@ inline void from_json(const nlohmann::json &j, Hooks &h)
     }
     if (j.contains("createRuntime"))
     {
-         h.createRuntime = j.at("createRuntime").get<std::vector<Hook>>();
+        h.createRuntime = j.at("createRuntime").get<std::vector<Hook>>();
     }
     if (j.contains("createContainer"))
     {
@@ -448,7 +445,6 @@ inline void from_json(const nlohmann::json &j, Seccomp &s)
     s.syscalls = j.at("syscalls").get<std::vector<Syscall>>();
 }
 
-
 struct ResourceMemory
 {
     int64_t limit = -1;
@@ -498,7 +494,7 @@ inline void from_json(const nlohmann::json &j, ResourceCPU &c)
     c.quota = j.at("quota").get<int64_t>();
     c.period = j.at("period").get<uint64_t>();
     c.realtimeRuntime = j.at("realtimeRuntime").get<int64_t>();
-    c.realtimePeriod = j.at("realtimePeriod").get<int64_t>() ;
+    c.realtimePeriod = j.at("realtimePeriod").get<int64_t>();
     c.cpus = j.at("cpus").get<std::string>();
     c.mems = j.at("mems").get<std::string>();
 }
@@ -557,8 +553,9 @@ struct Linux
     std::vector<IDMap> gidMappings;
     std::optional<Seccomp> seccomp;
     std::optional<Resources> resources;
-    std::string cgroupsPath;
     std::vector<std::string> capabilities;
+    std::string cgroupsPath;
+    std::string rootfsPropagation;
 };
 
 inline void to_json(nlohmann::json &j, const Linux &l)
@@ -566,8 +563,14 @@ inline void to_json(nlohmann::json &j, const Linux &l)
     j["namespaces"] = l.namespaces;
     j["uidMappings"] = l.uidMappings;
     j["gidMappings"] = l.gidMappings;
-    j["cgroupsPath"] = l.cgroupsPath;
-    j["capabilities"] = l.capabilities;
+    if (!l.cgroupsPath.empty())
+    {
+        j["cgroupsPath"] = l.cgroupsPath;
+    }
+    if (!l.rootfsPropagation.empty())
+    {
+        j["rootfsPropagation"] = l.rootfsPropagation;
+    }
     if (l.seccomp)
     {
         j["seccomp"] = l.seccomp;
@@ -575,6 +578,10 @@ inline void to_json(nlohmann::json &j, const Linux &l)
     if (l.resources)
     {
         j["resources"] = l.resources;
+    }
+    if (!l.capabilities.empty())
+    {
+        j["capabilities"] = l.capabilities;
     }
 }
 
@@ -631,7 +638,7 @@ inline void from_json(const nlohmann::json &j, std::vector<Mount> &m)
 {
     if (j.is_array())
     {
-        for (const auto &item: j)
+        for (const auto &item : j)
         {
             Mount m_tmp;
             from_json(item, m_tmp);
@@ -703,7 +710,6 @@ inline void to_json(nlohmann::json &j, const KMConfigDbata &c)
 
 inline void from_json(const nlohmann::json &j, KMConfigDbata &c)
 {
-    
     if (j.contains("ociVersion"))
     {
         c.ociVersion = j.at("ociVersion").get<std::string>();
@@ -825,10 +831,10 @@ inline void from_json(const nlohmann::json &j, std::vector<ContainerListItem> &x
 {
     if (!j.is_array())
     {
-        return ;
+        return;
     }
 
-    for (const auto& item : j)
+    for (const auto &item : j)
     {
         ContainerListItem e;
         from_json(item, e);

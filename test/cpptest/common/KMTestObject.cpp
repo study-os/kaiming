@@ -24,6 +24,6 @@ TEST(KMObjectTest, ClassNameOperations) {
 
 // 测试析构函数（基本验证）
 TEST(KMObjectTest, Destructor) {
-    KMObject* obj = new KMObject();
-    EXPECT_NO_THROW(delete obj);  // 验证析构不会抛出异常
+    std::unique_ptr<KMObject> obj = std::make_unique<KMObject>();
+    EXPECT_NO_THROW(obj.reset()); // 验证析构不会抛出异常
 }
