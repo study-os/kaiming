@@ -88,7 +88,7 @@ void KMInstall::Options::addOptions()
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     addOption("force", "i", KMOption::value<bool>(&m_force)->defaultValue(false), _("force installation of already installed applications"));
     // TODO:先默认跳过签名
-    addOption("skip-signature-verification", "", KMOption::value<bool>(&m_skipSignatureVerification)->defaultValue(true), _("skip signature verification during installation"));
+    addOption("skip-signature-verification", "", KMOption::value<bool>(&m_skipSignatureVerification)->defaultValue(false), _("skip signature verification during installation"));
 
     //应用选项
     addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));

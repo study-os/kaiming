@@ -14,7 +14,10 @@ adduser \
 
 kaimingdesktopdir="/opt/kaiming/share/applications"
 kaimingexportdir="/opt/kaiming/exports/share/applications"
-kaimingicondir="/opt/kaiming/share/icons"
+kaimingexporticons="/opt/kaiming/exports/share/icons/hicolor/scalable/apps"
+kaimingicondir="/opt/kaiming/share/icons/hicolor/scalable/apps"
+kaimingexportimime="/opt/kaiming/exports/share/icons/hicolor/scalable/mimetypes"
+kaimingmimedir="/opt/kaiming/share/icons/hicolor/scalable/mimetypes"
 kaimingdir="/opt/kaiming"
 kaimingrepo="/opt/kaiming/repo"
 kaimingreposummaries="/opt/kaiming/repo/tmp/cache/summaries"
@@ -33,6 +36,18 @@ fi
 
 if [ ! -d "${kaimingexportdir}" ]; then
 	mkdir -p "${kaimingexportdir}"
+fi
+
+if [ ! -d "${kaimingexporticons}" ]; then
+	mkdir -p "${kaimingexporticons}"
+fi
+
+if [ ! -d "${kaimingmimedir}" ]; then
+	mkdir -p "${kaimingmimedir}"
+fi
+
+if [ ! -d "${kaimingexportimime}" ]; then
+	mkdir -p "${kaimingexportimime}"
 fi
 
 if [ ! -d "${kaimingicondir}" ]; then

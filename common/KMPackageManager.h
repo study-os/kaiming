@@ -446,7 +446,7 @@ public:
      * @param id 当前进度条下载的id
      * @return uint64_t 安装大小
      */
-    static uint64_t getSingleSize(string completedRef, string &id);
+    static uint64_t getSingleSize(const string& completedRef, string &id);
 
     /**
      * @brief 更新进度信息

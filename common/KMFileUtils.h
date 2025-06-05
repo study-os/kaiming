@@ -366,7 +366,10 @@ public:
      * @param {path} &path 传入的文件路径
      * @return true: 是
      */ 
-    static bool isExecutableFile(const fs::path &path);
+    static bool isExecutableByFileCmd(const fs::path &path);
+    
+    static bool isShellScriptByFileCmd(const fs::path &path);
+    static bool isNonExecExt(const fs::path &path);
 };
 
 #endif //!__KMFILEUTILS_H__

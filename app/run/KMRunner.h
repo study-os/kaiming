@@ -284,13 +284,21 @@ private:
 
     /**
      * @brief 判断是否有蓝牙权限
+     * @return true 成功 false 失败
      */
     bool bluetoothRestricted();
 
     /**
      * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
+     * @return true indexoff false indexon
      */
     bool isOverlayFsIndexOff();
+
+    /**
+     * @brief 家目录是否存在
+     * @return true 存在 false 不存在
+     */
+    bool isExistHomeDir();
 
 private:
     class Private;

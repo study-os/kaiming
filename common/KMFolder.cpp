@@ -245,6 +245,10 @@ bool KMFolder::findTmpIdPaths(const fs::path& rootDir, const std::string& id, st
     {
         for (const auto& entry : fs::directory_iterator(rootDir))
         {
+            if (fs::is_symlink(fs::symlink_status(entry)))
+            {
+                continue;
+            }
             // 跳过不存在的或不是目录的项
             if (!fs::exists(entry) || !fs::is_directory(entry))
             {
@@ -267,8 +271,8 @@ bool KMFolder::findTmpIdPaths(const fs::path& rootDir, const std::string& id, st
     }
     catch (const fs::filesystem_error& e)
     {
-        std::cerr << "Filesystem error: " << e.what() << std::endl;
-        return false;
+        // std::cerr << "Filesystem error: " << e.what() << std::endl;
+        return true;
     }
     return true;
 }

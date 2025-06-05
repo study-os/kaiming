@@ -125,7 +125,7 @@ std::string KMStorageDir::getUserBaseDirLocation()
  */
 std::string KMStorageDir::getLoginUser()
 {
-    const char* command = "loginctl --no-legend list-sessions |grep seat0 |grep active |awk '{print $3}'";
+    const char* command = "loginctl list-sessions --no-legend | awk '/seat0/ {print $3}'";
 
     const auto ret = KMProcessUtils::execCmd(command);
 

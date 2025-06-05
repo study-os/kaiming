@@ -52,18 +52,23 @@ public:
         }
 
         GError *error = NULL;
+
         if (g_str_has_prefix(local_path, "http://") || g_str_has_prefix(local_path, "https://"))
         {
             g_autofree gchar *command = g_strdup_printf("xdg-open \"%s\"", local_path);
             if (!g_spawn_command_line_async(command, &error))
             {
-                gchar *error_message = g_strdup_printf("Failed to open URL using xdg-open: %s", error->message ? error->message : "Unknown error");
-                g_dbus_method_invocation_return_dbus_error(invocation, "org.kaiming.proxy.Error.Failed", error_message);
+                gchar *error_message = g_strdup_printf(
+                    "Failed to open URL using xdg-open: %s",
+                    error->message ? error->message : "Unknown error");
+                g_dbus_method_invocation_return_dbus_error(
+                    invocation, "org.kaiming.proxy.Error.Failed", error_message);
                 KMError(error_message);
                 g_free(error_message);
                 g_error_free(error);
                 return;
             }
+
             proxy_session_complete_xdg_open(object, invocation);
             kmlogger.info("Opened URL via xdg-open: %s", local_path);
             return;
@@ -118,11 +123,10 @@ public:
 
     static gboolean onHandleStartBinaryAsUser(KMSessionProxy *, GDBusMethodInvocation *invocation, gint uid, const gchar *binary, const gchar *pwd, gpointer userData)
     {
-        auto *data = new StartBinaryTask{ uid, binary, pwd };
+        auto *data = new StartBinaryTask{uid, binary, pwd};
         GTask *task = g_task_new(invocation, nullptr, onStartBinaryDone, userData);
-        g_task_set_task_data(task, data, [](gpointer d) {
-            delete static_cast<StartBinaryTask *>(d);
-        });
+        g_task_set_task_data(task, data, [](gpointer d)
+                             { delete static_cast<StartBinaryTask *>(d); });
         g_task_run_in_thread(task, onStartBinaryAsync);
         return TRUE;
     }

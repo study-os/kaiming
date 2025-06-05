@@ -43,6 +43,7 @@ public:
     std::string arch;
     std::string runDir;
     std::string containerId;
+    std::string homeDir;
     std::vector<std::string> commandArgs;
     std::vector<std::string> infoCommands;
     std::map<std::string, std::string> infoEnvs;
@@ -319,6 +320,12 @@ bool KMRunner::getLayersDirs()
  */
 bool KMRunner::ensureAppDataDir()
 {
+    if (!isExistHomeDir())
+    {
+        KMError("home dir is empty");
+        return false;
+    }
+
     if (!getAppDataPath())
     {
         return false;
@@ -348,15 +355,7 @@ bool KMRunner::ensureAppDataDir()
  */
 bool KMRunner::getAppDataPath()
 {
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("get home failed");
-        return false;
-    }
-
-    d_ptr->appDataPath = std::string(home) + string("/.var/app/") + d_ptr->appId;
-
+    d_ptr->appDataPath = d_ptr->homeDir + string("/.var/app/") + d_ptr->appId;
     return true;
 }
 
@@ -378,8 +377,9 @@ bool KMRunner::mountLayers()
     std::string workdir = d_ptr->appDataPath + "/workdir";
 
     /* mount overlayfs
-       proc sys dev run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加 */
-    std::vector<std::string> ignoreDir = { "/proc", "/sys", "/tmp", "/run", "/dev", "/home", "/root" };
+       /proc /sys /dev /run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
+       /media /cdrom /mnt /home /root 属于数据保存目录，无需叠加 */
+    std::vector<std::string> ovlDir = { "/usr", "/lib", "/lib32", "/lib64", "/bin", "/sbin", "/etc" };
     for (auto &entry : fs::directory_iterator(d_ptr->baseDir + "/files"))
     {
         // 非目录不叠加
@@ -388,45 +388,41 @@ bool KMRunner::mountLayers()
             continue;
         }
         string dir = string("/") + entry.path().filename().string();
-        if (std::find(ignoreDir.begin(), ignoreDir.end(), dir) != ignoreDir.end())
+        if (std::find(ovlDir.begin(), ovlDir.end(), dir) != ovlDir.end())
         {
-            continue;
-        }
-        // overlay叠加目录
-        overlayDir(dir, false);
-    }
-
-    // 解决v10sp1版本安全扩展属性导致不能创建apps目录问题
-    if (fs::exists(upperdir + "/opt"))
-    {
-        std::error_code ec;
-        fs::create_directories(upperdir + "/opt/apps", ec);
-    }
-
-    // 按照标准规范绑定挂载目录
-    if (!d_ptr->annotations.sysapp)
-    {
-        std::string appDir = d_ptr->appDir + string("/files");
-        std::string destinationDir = "/opt/apps/" + d_ptr->appId + "/files";
-        std::vector<std::string> options = { "rbind", "rprivate" };
-        std::string type = "bind";
-        if (fs::exists(appDir))
-        {
-            d_ptr->container->addMount(Mount{ .source = appDir, .destination = destinationDir, .type = type, .options = options });
+            overlayDir(dir, false);
         }
     }
 
-    // 持久化存储
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string type = "bind";
+    std::string appDir = d_ptr->appDir + string("/files");
+    if (fs::exists(appDir))
     {
-        auto home = getenv("HOME");
-        if (home == nullptr)
+        if (d_ptr->annotations.sysapp)
         {
-            KMError("Couldn't get HOME from env ");
-            return false;
+            // 使用app数据配置目录
+            std::vector<std::string> configDirs = { "/opt", "/var", "/srv" };
+            for (auto dir : configDirs)
+            {
+                std::string configDir = appDir + dir;
+                if (fs::exists(configDir))
+                {
+                    d_ptr->container->addMount(Mount{ .source = configDir, .destination = dir, .type = type, .options = options });
+                }
+            }
         }
+        else
+        {
+            // 按照标准规范绑定挂载目录
+            std::string dstDir = "/opt/apps/" + d_ptr->appId + "/files";
+            d_ptr->container->addMount(Mount{ .source = appDir, .destination = dstDir, .type = type, .options = options });
+        }
+    }
 
-        // 每个app都需要家目录需创建一些必要的空目录,存放自己的配置文件等
-        std::string homedir = d_ptr->appDataPath + string("/hostcache") + string(home);
+    // 持久化存储,每个app都需要家目录需创建一些必要的空目录,存放自己的配置文件等
+    {
+        std::string homedir = d_ptr->appDataPath + string("/hostcache") + d_ptr->homeDir;
         if (!fs::exists(homedir))
         {
             std::vector<std::string> dirs = { ".config", ".local", ".log", ".cache" };
@@ -440,8 +436,7 @@ bool KMRunner::mountLayers()
                 }
             }
         }
-        std::vector<std::string> options = { "rbind", "rprivate" };
-        d_ptr->container->addMount(Mount{ .source = homedir, .destination = string(home), .type = "bind", .options = options });
+        d_ptr->container->addMount(Mount{ .source = homedir, .destination = d_ptr->homeDir, .type = type, .options = options });
     }
 
     return true;
@@ -503,16 +498,12 @@ bool KMRunner::mountCleanDir()
  */
 bool KMRunner::setProcessCmdArgs()
 {
+    d_ptr->container->setProcessCwd(d_ptr->homeDir);
+
     if (d_ptr->runCommands.empty())
     {
         KMError("run command is empty");
         return false;
-    }
-
-    auto home = getenv("HOME");
-    if (home != nullptr)
-    {
-        d_ptr->container->setProcessCwd(home);
     }
 
     bool isDetach = d_ptr->options->isDetach();
@@ -636,13 +627,7 @@ bool KMRunner::assembleProcEnv()
         newEnvs["DBUS_SYSTEM_BUS_ADDRESS"] = string("unix:path=/run/dbus/system_bus_socket");
     }
 
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return false;
-    }
-    auto homeDir = string(home);
+    auto homeDir = d_ptr->homeDir;
     string xauthFile;
     auto pXauthFile = getenv("XAUTHORITY");
     if (pXauthFile != nullptr && fs::exists(pXauthFile))
@@ -728,7 +713,7 @@ bool KMRunner::assembleProcEnv()
             valueOfpath = v;
         }
     }
-    std::string pathEnv = string("/usr/bin:/usr/sbin:/bin:/sbin:/usr/local/bin:/usr/local/sbin:/opt/kaiming/bin");
+    std::string pathEnv = "/usr/bin:/usr/sbin:/bin:/sbin:/usr/local/bin:/usr/local/sbin:/usr/libexec:/usr/games:/opt/kaiming/bin";
     std::string standardOptPath = string("/opt/apps/") + d_ptr->appId + string("/files/bin") + ":" + string("/opt/apps/") + d_ptr->appId + string("/files/local/bin:");
     std::string extendPath = valueOfpath.empty() ? "" : (valueOfpath + ":");
     newEnvs["PATH"] = extendPath + pathEnv;
@@ -747,14 +732,21 @@ bool KMRunner::assembleProcEnv()
         }
     }
 
-    std::string externLdPath = valueOfldlibrarypath.empty() ? "" : (valueOfldlibrarypath + string(":"));
     std::string archLdPath = std::string("/usr/lib/") + d_ptr->arch + "-linux-gnu";
-    std::string defLibraryPath = std::string("/usr/lib:/lib:") + archLdPath + ":/usr/local/lib:/usr/lib64:/usr/lib32:/lib64:/lib32";
-    newEnvs["LD_LIBRARY_PATH"] = externLdPath + defLibraryPath;
+    std::string defLibraryPath = "/usr/lib:/lib:/usr/local/lib:/usr/lib64:/usr/lib32:/lib64:/lib32";
+    if (valueOfldlibrarypath.empty())
+    {
+        defLibraryPath.append(":").append(archLdPath);
+    }
+    else
+    {
+        defLibraryPath = valueOfldlibrarypath + ":" + defLibraryPath;
+    }
+    newEnvs["LD_LIBRARY_PATH"] = defLibraryPath;
     if (!d_ptr->annotations.sysapp)
     {
         std::string standard = string("/opt/apps/") + d_ptr->appId + string("/files/lib") + string(":") + string("/opt/apps/") + d_ptr->appId + string("/files/local/lib:");
-        newEnvs["LD_LIBRARY_PATH"] = standard + externLdPath + defLibraryPath;
+        newEnvs["LD_LIBRARY_PATH"] = standard + defLibraryPath;
     }
 
     // 更新环境变量
@@ -849,9 +841,6 @@ bool KMRunner::mountBase()
         d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
     }
 
-    options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = d_ptr->appDir + string("/files"), .destination = "/app", .type = "bind", options });
-
     return true;
 }
 
@@ -863,12 +852,6 @@ bool KMRunner::mountDev()
 {
     std::string src, dst, type;
     std::vector<std::string> options;
-    dst = string("/dev");
-    src = string("tmpfs");
-    type = string("tmpfs");
-    options = { "nosuid", "strictatime", "mode=755", "size=65536k" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-
     // 挂载所有设备需要按需挂载
     dst = string("/dev");
     src = string("/dev");
@@ -1373,14 +1356,7 @@ bool KMRunner::mountWayland()
  */
 void KMRunner::mountX11Wayland()
 {
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return;
-    }
-
-    std::string config = std::string(home) + string("/.var/app/config");
+    std::string config = d_ptr->homeDir + string("/.var/app/config");
     if (!fs::exists(config))
     {
         std::error_code ec;
@@ -1555,17 +1531,33 @@ bool KMRunner::mountShareData()
     {
         d_ptr->container->addMount(Mount{ .source = "/data", .destination = "/data", .type = type, .options = options });
     }
-    if (fs::exists("/media"))
+    if (fs::exists("/srv") && !fs::exists(d_ptr->appDir + "/files/srv"))
     {
-        d_ptr->container->addMount(Mount{ .source = "/media", .destination = "/media", .type = type, .options = options });
+        d_ptr->container->addMount(Mount{ .source = "/srv", .destination = "/srv", .type = type, .options = options });
     }
-    if (fs::exists("/cdrom"))
+
+    // 处理移动存储设备
     {
-        d_ptr->container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = type, .options = options });
-    }
-    if (fs::exists("/run/media"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = type, .options = options });
+        // 设置/根挂载属性为从属,即只能接收传播,不能对外传播
+        d_ptr->container->setRootfsPropagation("slave");
+        options = { "rbind", "rshared" };
+        if (fs::exists("/cdrom"))
+        {
+            d_ptr->container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = type, .options = options });
+        }
+        if (fs::exists("/media"))
+        {
+            d_ptr->container->addMount(Mount{ .source = "/media", .destination = "/media", .type = type, .options = options });
+        }
+        if (fs::exists("/mnt"))
+        {
+            d_ptr->container->addMount(Mount{ .source = "/mnt", .destination = "/mnt", .type = type, .options = options });
+        }
+
+        if (fs::exists("/run/media"))
+        {
+            d_ptr->container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = type, .options = options });
+        }
     }
 
     return true;
@@ -1582,11 +1574,7 @@ bool KMRunner::mountXauthority()
     std::string xauthFile;
     if (pXauthFile == nullptr)
     {
-        auto home = getenv("HOME");
-        if (home != nullptr)
-        {
-            xauthFile = string(home) + string("/.Xauthority");
-        }
+        xauthFile = d_ptr->homeDir + string("/.Xauthority");
     }
     else
     {
@@ -1689,31 +1677,24 @@ bool KMRunner::setNetwork()
  */
 bool KMRunner::mountFileSystem()
 {
+    std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
+
     // 绑定用户目录,服务级进程不需要绑定用户目录
-    auto *home = getenv("HOME");
-    if (home == nullptr)
+    if (getuid() != 0)
     {
-        KMError("Couldn't get HOME from env ");
-        return false;
-    }
-
-    std::string strHome = std::string(home);
-
-    // 绑定userdir指定目录
-    if (getuid() != 0 && fs::exists(std::string(strHome)))
-    {
-        std::vector<std::string> options = { "rbind", "rprivate" };
-        std::string type = "bind";
         if (d_ptr->perms.all)
         {
-            d_ptr->container->addMount(Mount{ .source = strHome, .destination = strHome, .type = type, .options = options });
+            // 使用宿主机家目录
+            d_ptr->container->addMount(Mount{ .source = d_ptr->homeDir, .destination = d_ptr->homeDir, .type = type, .options = options });
         }
         else if (d_ptr->perms.xdgUserDirs)
         {
+            // 绑定userdir指定目录
             std::vector<std::string> userDirs = { "桌面", "视频", "音乐", "文档", "图片", "公共", "下载", "模板" };
             for (auto const &subdir : userDirs)
             {
-                std::string userdir = strHome + string("/") + subdir;
+                std::string userdir = d_ptr->homeDir + string("/") + subdir;
                 if (fs::exists(userdir))
                 {
                     d_ptr->container->addMount(Mount{ .source = userdir, .destination = userdir, .type = type, .options = options });
@@ -1725,18 +1706,15 @@ bool KMRunner::mountFileSystem()
     //　绑定指定路径挂载
     for (auto &specdir : d_ptr->perms.filesystemDirs)
     {
-        std::string type = "bind";
-        std::vector<std::string> options = { "rbind", "rprivate" };
-
         if (specdir[0] == '~')
         {
             if (specdir.length() > 1)
             {
-                specdir = strHome + specdir.substr(1);
+                specdir = d_ptr->homeDir + specdir.substr(1);
             }
             else
             {
-                specdir = strHome;
+                specdir = d_ptr->homeDir;
             }
         }
 
@@ -1781,14 +1759,7 @@ bool KMRunner::mountAutoStart()
         d_ptr->container->addMount(Mount{ .source = etcAutoStart, .destination = etcAutoStart, .type = type, .options = options });
     }
 
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return false;
-    }
-
-    std::string homeAutoStart = std::string(home) + string("/.config/autostart");
+    std::string homeAutoStart = d_ptr->homeDir + "/.config/autostart";
     if (fs::exists(homeAutoStart))
     {
         d_ptr->container->addMount(Mount{ .source = homeAutoStart, .destination = homeAutoStart, .type = type, .options = options });
@@ -1803,14 +1774,7 @@ bool KMRunner::mountAutoStart()
  */
 void KMRunner::mountXdgOpen()
 {
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return;
-    }
-
-    std::string config = std::string(home) + string("/.var/app/config");
+    std::string config = d_ptr->homeDir + "/.var/app/config";
     if (!fs::exists(config))
     {
         std::error_code ec;
@@ -1840,7 +1804,7 @@ void KMRunner::mountXdgOpen()
         chmod(xdg.c_str(), mode);
     }
 
-    std::string xdgdir = d_ptr->appDataPath + std::string("/upperdir/usr/bin");
+    std::string xdgdir = d_ptr->appDataPath + "/upperdir/usr/bin";
     if (!fs::exists(xdgdir))
     {
         std::error_code ec;
@@ -1852,7 +1816,7 @@ void KMRunner::mountXdgOpen()
         }
     }
 
-    std::string upperXdgOpen = xdgdir + std::string("/xdg-open");
+    std::string upperXdgOpen = xdgdir + "/xdg-open";
     if (!fs::exists(upperXdgOpen))
     {
         std::ofstream xdgofs(upperXdgOpen);
@@ -1878,32 +1842,25 @@ void KMRunner::mountXdgOpen()
 bool KMRunner::mountDconf()
 {
     // 挂载 dconf
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        KMError("Couldn't get HOME from env ");
-        return false;
-    }
-
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
-    std::string dconf = string(home) + string("/.config/dconf");
+    std::string dconf = d_ptr->homeDir + "/.config/dconf";
     if (fs::exists(dconf))
     {
         d_ptr->container->addMount(Mount{ .source = dconf, .destination = dconf, .type = type, .options = options });
-        std::string runDconf = std::string("/run/user/") + std::to_string(getuid()) + std::string("/dconf");
+        std::string runDconf = std::string("/run/user/") + std::to_string(getuid()) + "/dconf";
         if (fs::exists(runDconf))
         {
             d_ptr->container->addMount(Mount{ .source = runDconf, .destination = runDconf, .type = type, .options = options });
         }
 
-        string userDirs = string(home) + string("/.config/user-dirs.dirs");
+        string userDirs = d_ptr->homeDir + "/.config/user-dirs.dirs";
         if (fs::exists(userDirs))
         {
             d_ptr->container->addMount(Mount{ .source = userDirs, .destination = userDirs, .type = type, .options = options });
         }
 
-        string userDirsLocale = string(home) + string("/.config/user-dirs.locale");
+        string userDirsLocale = d_ptr->homeDir + "/.config/user-dirs.locale";
         if (fs::exists(userDirsLocale))
         {
             d_ptr->container->addMount(Mount{ .source = userDirsLocale, .destination = userDirsLocale, .type = type, .options = options });
@@ -2006,7 +1963,7 @@ bool KMRunner::mountEtc()
 
     // 挂载/etc/timezone
     {
-        std::ofstream ofs(d_ptr->appDataPath + string("/hostcache") + "/timezone", std::ios::out | std::ios::trunc);
+        std::ofstream ofs(d_ptr->appDataPath + "/hostcache" + "/timezone", std::ios::out | std::ios::trunc);
         if (!ofs.is_open())
         {
             ofs.close();
@@ -2016,7 +1973,7 @@ bool KMRunner::mountEtc()
 
         ofs << rawTimeZone << std::endl;
         ofs.close();
-        d_ptr->container->addMount(Mount{ .source = d_ptr->appDataPath + string("/hostcache") + "/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
+        d_ptr->container->addMount(Mount{ .source = d_ptr->appDataPath + "/hostcache" + "/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
     }
 
     return true;
@@ -2082,4 +2039,24 @@ void KMRunner::mountDir(const std::string &hostDir, const std::string &containDi
     {
         d_ptr->container->addMount(Mount{ .source = hostDir, .destination = containDir, .type = type, .options = options });
     }
+}
+
+/**
+ * @brief 家目录是否存在
+ * @return true 存在 false 不存在
+ */
+bool KMRunner::isExistHomeDir()
+{
+    auto home = getenv("HOME");
+    if (home == nullptr)
+    {
+        return false;
+    }
+    std::string homeDir = std::string(home);
+    if (!fs::exists(homeDir))
+    {
+        return false;
+    }
+    d_ptr->homeDir = homeDir;
+    return true;
 }

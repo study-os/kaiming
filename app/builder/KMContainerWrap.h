@@ -88,6 +88,7 @@ protected:
     void mountXdgOpen();
     void setupNetWork();
     void setupBluetooth();
+    void setProcessCap(const std::vector<int> &cap);
 
 private:
     static const std::map<std::string, std::string> m_defalutEnvs;

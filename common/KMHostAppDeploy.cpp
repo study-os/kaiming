@@ -222,7 +222,7 @@ void KMHostAppDeploy::handleAutoStart()
         }
         catch (const std::exception &e)
         {
-            kmlogger.error("Failed to copy autostart file: %s : %s",  autostartFile.c_str(), e.what());
+            kmlogger.error("Failed to copy autostart file: %s : %s", autostartFile.c_str(), e.what());
         }
     }
 }
@@ -318,7 +318,7 @@ void KMHostAppDeploy::handleChmods()
 
 void KMHostAppDeploy::handleInstallKills()
 {
-   processKillList(d->m_vecInstallkills);
+    processKillList(d->m_vecInstallkills);
 }
 
 void KMHostAppDeploy::handleUninstallKills()
@@ -376,19 +376,22 @@ void KMHostAppDeploy::handleStopServices()
 void KMHostAppDeploy::handleRmdir()
 {
     static const std::vector<std::string> protectedPrefixes = {
-        "/", "/home", "/usr", "/var", "/bin", "/lib", "/sbin", "/root", "/boot", "/dev", "/proc", "/sys", "/run"
-    };
+        "/", "/home", "/usr", "/var", "/bin", "/lib", "/sbin", "/root", "/boot", "/dev", "/proc", "/sys", "/run"};
 
     // 检查是否为用户桌面目录
-    auto isUserDesktop = [](const fs::path& dir) -> bool {
+    auto isUserDesktop = [](const fs::path &dir) -> bool
+    {
         std::string pathStr = dir.string();
         size_t pos = pathStr.find("/home/");
-        if (pos == 0) {
+        if (pos == 0)
+        {
             auto rest = pathStr.substr(6);
             auto slashPos = rest.find('/');
-            if (slashPos != std::string::npos) {
+            if (slashPos != std::string::npos)
+            {
                 std::string subdir = rest.substr(slashPos + 1);
-                if (subdir == "桌面" || subdir == "Desktop") {
+                if (subdir == "桌面" || subdir == "Desktop")
+                {
                     return true;
                 }
             }
@@ -409,13 +412,16 @@ void KMHostAppDeploy::handleRmdir()
 
         // 保护系统目录和用户桌面
         bool isProtected = false;
-        for (const auto& prefix : protectedPrefixes) {
-            if (dirStr == prefix || (dirStr.size() > prefix.size() && dirStr.substr(0, prefix.size() + 1) == prefix + "/")) {
+        for (const auto &prefix : protectedPrefixes)
+        {
+            if (dirStr == prefix || (dirStr.size() > prefix.size() && dirStr.substr(0, prefix.size() + 1) == prefix + "/"))
+            {
                 isProtected = true;
                 break;
             }
         }
-        if (isProtected || isUserDesktop(dirToRemove)) {
+        if (isProtected || isUserDesktop(dirToRemove))
+        {
             kmlogger.error("Refused to remove protected or desktop directory: %s", dirStr.c_str());
             continue;
         }

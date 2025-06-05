@@ -56,14 +56,17 @@ static std::map<int, std::string> errorCodes = {
     {KM_ERROR_NEED_NEW_VERSION, "软件包或运行时需要更新的版本"},
     {KM_ERROR_ALREADY_INSTALLED, "系统已安装该软件包"},
     {KM_ERROR_NOT_INSTALLED, "系统未安装软件包"},
+    {KM_ERROR_NOT_UNINSTALLED,"软件包已安装"},
     {KM_ERROR_INSTALL_ONLY_PULLED, "软件包或运行时只拉取到本地仓库，但不安装"},
     {KM_ERROR_DIFFERENT_REMOTE, "软件包或运行时已安装，但是来自于不同的远程仓库源"},
     {KM_ERROR_INSTALL_SKIPPED, "软件包运行或软件或运行时因为更早的错误跳过安装"},
     {KM_ERROR_REMOTE_NOT_FOUND, "未找到具体的远程仓库源"},
     {KM_ERROR_RUNTIME_NOT_FOUND, "未找到运行时"},
     {KM_ERROR_REF_NOT_FOUND, "未找到完整的ref引用"},
+    {KM_ERROR_REF_NOT_INSTALLED,"未安装指定ref"},
     {KM_ERROR_REF_COMMIT_NOT_FOUND, "未找到ref对应的commit信息"},
     {KM_ERROR_DOWNGRADE, "拉取的commit是一个更新包，但更新包不被允许安装"},
+    {KM_ERROR_PULL_FAILED, "拉取失败"},
     {KM_ERROR_INVALID_REF, "非法的ref引用"},
     {KM_ERROR_INVALID_DATA, "非法的数据"},
     {KM_ERROR_SETUP_FAILED, "沙箱建立失败"},
@@ -77,6 +80,8 @@ static std::map<int, std::string> errorCodes = {
     {KM_ERROR_PERMISSION_DENIED, "由于系统策略，该操作不被允许"},
     {KM_ERROR_DECOMPRESSION_FAILED, "文件解压失败"},
     {KM_ERROR_CURL_DOWNLOAD_FAILED, "curl下载文件失败"},
+    {KM_ERROR_CURL_CHECK_URL_FAILED,"url不可用"},
+    {KM_ERROR_SUMMARY_JSON_INVALID,"summary.json无效"},
     {KM_ERROR_LOAD_FILE_FAILED, "加载文件失败"},
     {KM_ERROR_GET_SUBSUMMARY_GVARIANT_FAILED, "解析摘要信息失败"},
     {KM_ERROR_GET_REF_INFO_FAILED, "获取ref信息失败"},
@@ -93,9 +98,21 @@ static std::map<int, std::string> errorCodes = {
     {KM_ERROR_NOT_NEED_UPDATE, "不需要更新"},
     {KM_ERROR_LOAD_METADATA_FILE_FAILED, "加载 metadata 文件失败"},
     {KM_ERROR_UNINSTALL_FAILED, "卸载应用失败"},
-    {KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
+    {KM_ERROR_INSTALL_FAILED,"需要所有软件包都是离线或者在线包"},
+    {KM_ERROR_NO_LAYERS_FOUND,"无法找到layers"},
     {KM_ERROR_NO_MD5_FILES, "签名文件不存在"},
     {KM_ERROR_SIGN_FAILED, "验签失败"},
+    {KM_ERROR_NOT_SUPPORT_ARCH,"不支持本机架构"},
+    {KM_ERROR_DEPLOY_CONFICTS,"安装冲突"},
+    {KM_ERROR_CONFIG_NOT_FOUND,"config文件未找到"},
+    {KM_ERROR_CONFIG_WRITE_FAILED,"修改config文件失败"},
+    {KM_ERROR_INVALID_PARAM,"无效参数"},
+    {KM_ERROR_SETLABEL_FAILED,"设置label失败"},
+    {KM_ERROR_GET_SAFE_MODE_FAILED,"获取安装模式失败"},
+    {KM_ERROR_USER_ABORTED,"用户忽略安装信息"},
+    {KM_ERROR_CREATE_FILE_FAILED,"创建文件失败"},
+    {KM_ERROR_MD5_CHECK_FAILED,"MD5检测失败"},
+    {KM_ERROR_REPAIR_FAILED,"repair修复失败"}
 };
 
 static std::string getErrorMessage(int errorCode)
@@ -184,7 +201,6 @@ public:
         std::cout << "Install thread!" << std::endl;
         // 调用真实安装函数，并传递回调函数,不阻塞主线程，在子线程中异步处理
         int ret = m_install->installSoftwareCenter(name, branch, installErrorNumber, callback);
-
         kmlogger.info("before emit install signal");
 
         // 发送 finishsignal 信号    g_signal_emit_by_name:通过名称触发一个信号
