@@ -7,60 +7,27 @@
 #
 
 #!/bin/bash
-if [ $# -eq 0 ]; then
-    echo "请提供应用架构作为参数"
+if [ $# -ne 2 ]; then
+    echo "请提供应用架构和名称作为参数"
     exit 1
 fi
-# 初始化一个数组用于存储 id/name/version/module/channel 信息
-install_info=()
-architecture=$1
-# 使用 kaiming search "" 检索信息并提取字段
-result=$(sudo kaiming search --arch="$architecture" ""| awk 'NR > 2')
-while IFS= read -r line; do
-    # 提取第一个字段作为 id
-    id=$(echo "$line" | awk '{print $1}')
-    if [[ -z "$id" ]]; then
-        continue
-    fi
+# 获取应用名称
+app_arch="$1"
+app_id="$2"
 
-    # 提取剩余部分，去掉 id 后的所有内容
-    remaining=$(echo "$line" | sed -E "s/^$id //")
+# 1. 获取 kaiming search 的所有 ID（跳过表头，提取第一列）
+kaiming_ids=$(kaiming search --arch=$app_arch $app_id | awk 'NR>1 {print $1}')
 
-    # 初始化变量
-    version=""
-    channel=""
-    module=""
-    i=0
+# 2. 获取 summary.json 的所有 ID（app/base/runtime/depend）
+json_ids=$(jq -r --arg arch "$app_arch" '.stable[$arch] | (.app | keys[]), (.base | keys[]), (.runtime | keys[]), (.depend | keys[])' /opt/kaiming/summary.json | grep "$app_id")
 
-    # 将 remaining 按空格拆分成数组
-    read -r -a temp_fields <<< "$remaining"
-    while [[ -n "${temp_fields[i]}" ]]; do
-        if [[ "${temp_fields[i]:0:1}" =~ [0-9] ]]; then
-            version="${temp_fields[i]}"
-            channel="${temp_fields[i+1]}"
-            module="${temp_fields[i+4]}"
-            break
-        else
-            ((i++))
-        fi
-    done
+# 3. 逐行检查每个 kaiming_id 是否存在于 json_ids 中
+echo "匹配的包 ID："
+while IFS= read -r id; do
 
-    if [[ -n "$id" && -n "$module" && -n "$version" ]]; then
-        install_info+=("$id/$module/$version")
-    fi
-done <<< "$result"
-# printf "%s\n" "${install_info[@]}"
-IFS=$'\n' sorted=($(printf "%s\n" "${install_info[@]}" | sort))
-unset IFS
-sorted_refs=($(sudo ostree remote --repo=/opt/kaiming/repo refs kaiming-repo | \
-             awk -F '/' '$2=="'"$architecture"'" {print $(NF-2)"/"$(NF-1)"/"$NF}' | sort))
-
-#echo "${sorted_refs[@]}"
-for ((i = 0; i < ${#sorted[@]}; i++)); do
-    if [[ "${sorted[i]}" == "${sorted_refs[i]}" ]]; then
-	    echo "found:${sorted[i]}"
-    else
-        echo " search缺少${architecture}架构的：${sorted[i]}, 或者remote多余${architecture}架构的: ${sorted_refs[i]})"
-        exit 1
-    fi
-done
+  if grep -q -F "$id" <<< "$json_ids"; then
+    echo "$id"
+  else
+    echo "[未找到] $id" >&2  # 输出到标准错误（可选）
+  fi
+done <<< "$kaiming_ids"

@@ -193,51 +193,64 @@ void KMBuildFinish::collectExports()
     }
 
     std::vector<std::string> paths = {
+        "home/templates",
+        "home/模板",
+        "etc/ukui/ukui-notification",         /* Copy .json files */
         "share/applications",                 /* Copy desktop files */
         "share/mime/packages",                /* Copy MIME Type files */
         "share/icons",                        /* Icons */
         "share/pixmaps",                      /* Icons */
-        "share/dbus-1/services",              /* D-Bus service files */
+        "share/dbus-1",                       /* D-Bus service files */
+        "etc/dbus-1",                        /* D-Bus service files */
         "share/gnome-shell/search-providers", /* Search providers */
         "share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
         "share/metainfo",                     /* Copy appdata/metainfo files */
         "lib/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "etc/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "share/kylin-user-guide/data/guide",  /* .md, .png files */
+        "share/glib-2.0/schemas",             /* .xml */
+        "etc/xdg/autostart",                  /* .desktop */
+        "share/polkit-1",                     /* .rules, .policy */
 
         "local/share/applications",                 /* Copy desktop files */
         "local/share/mime/packages",                /* Copy MIME Type files */
         "local/share/icons",                        /* Icons */
         "local/share/pixmaps",                      /* Icons */
-        "local/share/dbus-1/services",              /* D-Bus service files */
+        "local/share/dbus-1",                       /* D-Bus service files */
         "local/share/gnome-shell/search-providers", /* Search providers */
         "local/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
         "local/share/metainfo",                     /* Copy appdata/metainfo files */
         "local/lib/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "local/share/kylin-user-guide/data/guide",  /* .md, .png files */
+        "local/share/glib-2.0/schemas",             /* .xml */
+        "local/share/polkit-1",                     /* .rules, .policy */
 
         // 下面/usr和/usr/local路径是为sysapp做的兼容
         "usr/share/applications",                 /* Copy desktop files */
         "usr/share/mime/packages",                /* Copy MIME Type files */
         "usr/share/icons",                        /* Icons */
         "usr/share/pixmaps",                      /* Icons */
-        "usr/share/dbus-1/services",              /* D-Bus service files */
+        "usr/share/dbus-1",                       /* D-Bus service files */
         "usr/share/gnome-shell/search-providers", /* Search providers */
         "usr/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
         "usr/share/metainfo",                     /* Copy appdata/metainfo files */
         "usr/lib/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "usr/share/kylin-user-guide/data/guide",  /* .md, .png files */
+        "usr/share/glib-2.0/schemas",             /* .xml */
+        "usr/share/polkit-1",                     /* .rules, .policy */
 
         "usr/local/share/applications",                 /* Copy desktop files */
         "usr/local/share/mime/packages",                /* Copy MIME Type files */
         "usr/local/share/icons",                        /* Icons */
         "usr/local/share/pixmaps",                      /* Icons */
-        "usr/local/share/dbus-1/services",              /* D-Bus service files */
+        "usr/local/share/dbus-1",                       /* D-Bus service files */
         "usr/local/share/gnome-shell/search-providers", /* Search providers */
         "usr/local/share/appdata",                      /* Copy appdata/metainfo files (legacy path) */
         "usr/local/share/metainfo",                     /* Copy appdata/metainfo files */
         "usr/local/lib/systemd",                        /* .service, .target, .timer, .socket, .conf */
         "usr/local/share/kylin-user-guide/data/guide",  /* .md, .png files */
+        "usr/local/share/glib-2.0/schemas",             /* .xml */
+        "usr/local/share/polkit-1",                     /* .rules, .policy */
     };
 
     std::string errMsg;
@@ -246,6 +259,27 @@ void KMBuildFinish::collectExports()
         std::set<std::string> allowed_extensions;
         std::set<std::string> allowed_prefixes;
         bool require_exact_match;
+
+        if (path == "home/templates" || path == "home/模板" || path == "etc/ukui/ukui-notification")
+        {
+            std::string src = KMStringUtils::buildFilename(d->m_filesDir, path);
+            if ( !KMFileUtils::pathExists(src) || KMFileUtils::isEmptyDir(src))
+            {
+                continue;
+            }
+            std::string dest = KMStringUtils::buildFilename(d->m_exportDir, path);
+            if (!KMFileUtils::mkpath(dest))
+            {
+                throw KMException(_("Failed to create dir : ") + dest);
+            }
+            if (!KMFileUtils::rsyncDir(src, dest))
+            {
+                errMsg = _("Failed to copy file : ") + src;
+                throw KMException(errMsg);
+            }
+            continue;
+        }
+
         if (!getAllowedExports(path, allowed_extensions, allowed_prefixes, require_exact_match))
         {
             KMInfo("Unexpectedly not allowed to export " + path);
@@ -280,7 +314,7 @@ void KMBuildFinish::collectExports()
                 throw KMException(_("Failed to create dir : ") + parentDest);
             }
 
-            KMDebug("Copying from files/" + path);
+            KMInfo("Copying from files/" + path);
             if (!copyExports(src, dest, path, allowed_prefixes, allowed_extensions, require_exact_match, errMsg))
             {
                 throw KMException(errMsg);
@@ -313,9 +347,9 @@ bool KMBuildFinish::copyExports(const std::string &srcDir, const std::string &de
 
 bool KMBuildFinish::exportDir(const std::string &srcDir, const std::string &srcName, const std::string &srcRelPath, const std::string &destDir, const std::string &destName,
                               const std::set<std::string> &allowedPrefixes, const std::set<std::string> &allowedExtensions, bool requireExactMatch, std::string &errMsg)
+
 {
     std::string dest = KMStringUtils::buildFilename(destDir, destName);
-
     if (!KMFileUtils::mkpath(dest, 0755))
     {
         errMsg = _("Failed to create path : ") + dest;
@@ -425,15 +459,17 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         allowedExtensions.emplace(".ico");
         allowedExtensions.emplace(".xpm");
     }
-    else if (path == "share/dbus-1/services" ||
-             path == "local/share/dbus-1/services" ||
-             path == "usr/share/dbus-1/services" ||
-             path == "usr/local/share/dbus-1/services")
+    else if (path == "share/dbus-1" ||
+             path == "local/share/dbus-1" ||
+             path == "usr/share/dbus-1" ||
+             path == "usr/local/share/dbus-1" ||
+             path == "etc/dbus-1")
     {
         allowedExtensions.emplace(".service");
-
-        /* We need an exact match with no extra garbage, because the filename refers to busnames and we can *only* match exactly these */
-        requireExactMatch = true;
+        allowedExtensions.emplace(".conf");
+        allowedExtensions.emplace(".xml");
+        allowedExtensions.emplace(".limit");
+        allowedExtensions.emplace(".verify");
     }
     else if (path == "share/gnome-shell/search-providers" ||
              path == "local/share/gnome-shell/search-providers" ||
@@ -476,6 +512,27 @@ bool KMBuildFinish::getAllowedExports(const std::string &path, std::set<std::str
         allowedExtensions.emplace(".md");
         allowedExtensions.emplace(".png");
     }
+    else if (path == "share/glib-2.0/schemas" ||
+             path == "local/share/glib-2.0/schemas" ||
+             path == "usr/share/glib-2.0/schemas" ||
+             path == "usr/local/share/glib-2.0/schemas")
+    {
+        // gsettings
+        allowedExtensions.emplace(".xml");
+    }
+    else if (path == "share/polkit-1" ||
+             path == "local/share/polkit-1" ||
+             path == "usr/share/polkit-1" ||
+             path == "usr/local/share/polkit-1")
+    {
+        // polkit
+        allowedExtensions.emplace(".rules");
+        allowedExtensions.emplace(".policy");
+    }
+    else if (path == "etc/xdg/autostart")
+    {
+        allowedExtensions.emplace(".desktop");
+    }
     else
     {
         return false;
@@ -491,7 +548,8 @@ int KMBuildFinish::run()
     if (fs::exists(d->m_exportDir))
     {
         // throw KMException(_("Build directory already finalized : ") + d->m_kmOptions->m_directory);
-        KMFileUtils::rmRfAll(d->m_exportDir);
+        // KMFileUtils::rmRfAll(d->m_exportDir);
+        fs::remove_all(d->m_exportDir);
     }
 
     KMDebug("Collecting exports");

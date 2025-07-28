@@ -19,9 +19,6 @@
 #define KAIMING_SYSTEM_FONT_PATH "/usr/share/fonts"
 #define KAIMING_SYSTEM_FONT_CACHE_PATHS "/var/cache/fontconfig:/usr/lib/fontconfig/cache"
 
-#define KAIMING_SESSION_HELPER_PATH "/org/freedesktop/Kaiming/SessionHelper"
-#define KAIMING_SESSION_HELPER_NAME "org.freedesktop.Kaiming"
-
 #define KAIMING_PROGRESS_NAME "kaiming"
 #define KAIMING_BIN_PATH "/opt/kaiming/bin"
 #define KAIMING_PROGRESS_FULL_PATH "/opt/kaiming-tools/bin/kaiming"

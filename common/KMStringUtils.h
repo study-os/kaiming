@@ -58,6 +58,12 @@ public:
     static bool endsWithForRef(const std::string &src, const std::string &sufix);
 
     /**
+     * @brief : 生成uuid
+     * @return: uuid
+     */
+    static std::string generateUUID();
+
+    /**
      * @brief : 根据分隔符拆分字符串
      * @param : [in] str，源字符串
      * @param : [in] split，分隔符

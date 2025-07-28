@@ -13,6 +13,7 @@
 
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
+#include "common/KMDbusProxyCall.h"
 #include "common/KMConfigData.h"
 #include "common/KMCrun.h"
 
@@ -85,12 +86,48 @@ public:
 REGISTER_SUBCOMMAND_DYNCREATE(ps, KMPS)
 
 KMPS::KMPS()
-    : m_dPtr(make_shared<Private>())
+    : d_ptr(make_shared<Private>())
 {
-    init();
+    d_ptr->m_options = make_shared<Options>();
 }
 
 KMPS::~KMPS() = default;
+
+/**
+ * @brief 调用dbus接口查看正在运行的容器应用
+ */
+bool KMPS::ps()
+{
+    std::tuple<int, std::string> reply;
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    bool ret = dbusCall.methodCallSync<std::tuple<int, std::string>>("ps", nullptr, "(is)", reply, true);
+    if (!ret)
+    {
+        KMError("dbus call failed");
+        return false;
+    }
+
+    auto [reti, msg] = reply;
+    if (reti != 0)
+    {
+        KMError(msg);
+        return false;
+    }
+
+    try
+    {
+        nlohmann::json j = nlohmann::json::parse(msg);
+        KMPSInfoList psInfos = j.get<KMPSInfoList>();
+        printAppInfo(psInfos);
+    }
+    catch (const nlohmann::json::exception &e)
+    {
+        KMError(std::string("Failed to parse response JSON: ") + e.what());
+        return false;
+    }
+
+    return true;
+}
 
 /**
  * @brief ps 命令参数处理,不需要参数
@@ -101,74 +138,27 @@ KMPS::~KMPS() = default;
  * @param argv 参数列表
  * @return int 0:成功,非0:失败
  */
-
 int KMPS::dispose(int argc, char **argv)
 {
-    m_dPtr->m_options->checkUnknownOptions(argc, argv);
-    m_dPtr->m_options->parseCommandLine(argc, argv);
-
-    vector<ContainerListItem> item;
-    vector<string> args = { "list", "--format=json" };
-    if (!KMCrun::exec<vector<ContainerListItem>>(args, item))
-    {
-        return EXIT_FAILURE;
-    }
-
-    std::vector<KMPSInfoList> psInfos;
-    for (const auto &i : item)
-    {
-        // 获取信息
-        KMPSInfoList psInfo;
-        psInfo.containerid = i.id;
-        psInfo.pid = i.pid;
-        psInfo.path = i.bundle;
-        State itemAppid;
-        vector<string> argsAppid = { "state", psInfo.containerid };
-        if (!KMCrun::exec<State>(argsAppid, itemAppid))
-        {
-            continue;
-        }
-
-        if (itemAppid.status == Status::Stopped)
-        {
-            uid_t uid = getuid();
-            std::string crunDir = (uid == 0) ? std::string("/run/crun/") + itemAppid.id : std::string("/run/user/") + std::to_string(uid) + "/crun/" + itemAppid.id;
-            if (fs::exists(crunDir))
-            {
-                std::error_code ec;
-                fs::remove_all(crunDir, ec);
-            }
-            continue;
-        }
-
-        psInfo.appid = itemAppid.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"];
-        psInfos.emplace_back(psInfo);
-    }
-
-    printAppInfo(psInfos);
-
-    return EXIT_SUCCESS;
-}
-
-void KMPS::init()
-{
-    m_dPtr->m_options = make_shared<Options>();
+    d_ptr->m_options->checkUnknownOptions(argc, argv);
+    d_ptr->m_options->parseCommandLine(argc, argv);
+    return ps();
 }
 
 /**
  * @brief 格式化输出包信息
  */
-void KMPS::printAppInfo(const vector<KMPSInfoList> &psInfos) const
+void KMPS::printAppInfo(const KMPSInfoList &psInfos) const
 {
     // 打印表头
-    printf("%-30s %-40s %-10s %-80s\n", _("appid"), _("containerid"), _("pid"), _("path"));
+    printf("%-32s %-52s %-12s %-80s\n", _("appid"), _("containerid"), _("pid"), _("path"));
 
     // 遍历数组并打印每个元素
-    for (const auto &psInfo : psInfos)
+    for (const auto &psInfo : psInfos.infolist)
     {
-        printf(_("%-30s %-40s %-10s %-80s\n"),
+        printf(_("%-30s %-50s %-10s %-80s\n"),
                psInfo.appid.c_str(),
-               psInfo.containerid.c_str(),
+               psInfo.cid.c_str(),
                to_string(psInfo.pid).c_str(),
                psInfo.path.c_str());
     }
@@ -177,9 +167,11 @@ void KMPS::printAppInfo(const vector<KMPSInfoList> &psInfos) const
 void KMPS::Options::checkUnknownOptions(int argc, char **argv)
 {
     std::unordered_set<std::string> validOptions = {
-        "--help", "-h",
+        "--help",
+        "-h",
         "--loglevel",
-        "--verbose", "-v",
+        "--verbose",
+        "-v",
     };
 
     for (int i = 1; i < argc; ++i)
@@ -198,7 +190,7 @@ void KMPS::Options::checkUnknownOptions(int argc, char **argv)
             if (validOptions.find(opt) == validOptions.end())
             {
                 KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming ps --help'") << _(" to see available options.") << std::endl;
+                KMError("Please use 'kaiming ps --help' to see available options.");
                 exit(EXIT_FAILURE);
             }
         }

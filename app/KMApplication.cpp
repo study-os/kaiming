@@ -154,6 +154,9 @@ void KMApplication::init()
                                                      { "search", _("Search for remote package descriptions") },
                                                      { "which", _("Search for which package the specified file belongs to") },
                                                      { "remote-modify", _("Modify remote repo Url") },
+                                                     { "print-meta", _("Print the ok package's metadata info.") },
+                                                     { "changelog", _("Print the ok package's changelog info.") },
+                                                     { "compare-versions", _("Compare two versions. Exit status code: 0 indicates established; otherwise indicates not established") },
 
                                                      { "", _("\n Manage running applications") },
                                                      { "run", _("Run an application") },
@@ -227,11 +230,12 @@ void KMApplication::specialHandle(const std::string &fileName)
             args.emplace_back("run");
             args.emplace_back(command);
             args.emplace_back(appid);
+            args.emplace_back("--");
             for (int i = 1; i < d->m_argc; i++)
             {
                 args.emplace_back(d->m_argv[i]);
             }
-
+            // 转换未char*[]格式
             static std::vector<std::unique_ptr<char[]>> argvs;
             for (auto &arg : args)
             {
@@ -241,7 +245,7 @@ void KMApplication::specialHandle(const std::string &fileName)
             }
             argvs.emplace_back(nullptr);
 
-            d->m_argc = d->m_argc + 3;
+            d->m_argc = d->m_argc + 4;
             d->m_argv = (char **)argvs.data();
             break;
         }

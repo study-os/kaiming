@@ -120,6 +120,19 @@ public:
      */
     static std::string getDeployedDir(const KMRef &ref);
 
+    /**
+     * @description: 获取目标用户的 XDG_RUNTIME_DIR
+     * @param {string} &username 用户名
+     * @return {*}
+     */
+    static std::string getXdgRuntimeDir(const std::string &username);
+
+    /**
+     * @brief : 获取用户目录
+     * @return: 用户目录
+     */
+    static std::string getUserDirLocation();
+
 private:
     KMStorageDir(const std::string &path, bool user);
 

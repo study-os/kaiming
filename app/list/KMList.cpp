@@ -14,10 +14,12 @@
 #include <pwd.h>
 #include <unordered_set>
 
+#include "common/KMDbusJson.h"
 #include "common/KMInfoJson.h"
 #include "common/KMError.h"
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
+#include "common/KMVersion.h"
 
 /**
  * @brief list命令行选项
@@ -82,7 +84,6 @@ void KMList::Options::addOptions()
     addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display Help Options"));
 
     //应用选项
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     addOption("kind", "", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
     addOption("module", "", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
 }
@@ -94,6 +95,10 @@ public:
     std::shared_ptr<KMFolder> m_folder;
     std::shared_ptr<KMFormatter> m_formatter; // 格式化输出
     std::map<std::string, std::string> m_localAppsInfo;
+    std::vector<KMEntry> m_localInfo;
+    size_t m_maxIdWidth;
+    size_t m_maxNameWidth;
+    size_t m_maxVersionWidth;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(list, KMList)
@@ -170,13 +175,41 @@ int KMList::start(const vector<string> &vecName)
             d->m_formatter->setShowBase(true);
             d->m_formatter->setShowRuntime(true);
         }
-        d->m_formatter->setColumnWidth(45, 30, 15, 15, 15, 18, 30, 15, 25, 25);
+        
+        // 初始化最大宽度
+        d->m_maxIdWidth = 0;
+        d->m_maxNameWidth = 0;
+        d->m_maxVersionWidth = 0;
+        
         d->m_formatter->setShowArch(true);
         d->m_formatter->setShowChannel(true);
-        d->m_formatter->printHeader();
-
+        
         auto layersPath = d->m_folder->getLayersPath();
         auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
+        if (fs::exists(layersPath))
+        {
+            findInfoJsonFiles(layersPath, "info.json", layersPath, false); // 第一次遍历不打印，只计算宽度
+        }
+        if (fs::exists(develPath))
+        {
+            findInfoJsonFiles(develPath, "info.json", develPath, false); // 第一次遍历不打印，只计算宽度
+        }
+        
+        // 设置最小宽度
+        size_t minIdWidth = 10;
+        size_t minNameWidth = 20;
+        size_t minVersionWidth = 15;
+        
+        // 确保宽度不小于标题长度
+        d->m_maxIdWidth = std::max(d->m_maxIdWidth, minIdWidth)  + 5;
+        d->m_maxNameWidth = std::max(d->m_maxNameWidth, minNameWidth) + 5;
+        d->m_maxVersionWidth = std::max(d->m_maxVersionWidth, minVersionWidth) + 5;
+        
+        // 设置列宽
+        d->m_formatter->setColumnWidth(d->m_maxIdWidth, d->m_maxNameWidth, d->m_maxVersionWidth, 12, 12, 12, 20, 15, 25, 25);
+        d->m_formatter->printHeader();
+        
+        // 第二次遍历实际打印
         if (fs::exists(layersPath))
         {
             findInfoJsonFiles(layersPath, "info.json", layersPath, true);
@@ -261,12 +294,27 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             localInfo.channel = infoJson.channel;
             localInfo.module = infoJson.module;
             localInfo.version = infoJson.version;
-            localInfo.size = formatFileSize(infoJson.size);
+            localInfo.size = std::to_string(infoJson.size);
             localInfo.name = infoJson.name;
             localInfo.description = infoJson.description;
             localInfo.base = infoJson.base;
             localInfo.runtime = infoJson.runtime;
-            d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
+            // 检查是否已存在相同的 id
+            auto it = d->m_localAppsInfo.find(infoJson.id);
+            if (it == d->m_localAppsInfo.end()) 
+            {
+                // 如果不存在，直接插入
+                d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
+            } 
+            else 
+            {
+                // 如果已存在，比较版本号，保留更高的版本
+                if (KMVersion::compare(infoJson.version, it->second) > 0) // infoJson.version > it->second
+                {
+                    d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
+                }
+            }
+            localInfo.channel = infoJson.channel;
 
             std::ostringstream oss;
             for (size_t i = 0; i < infoJson.archs.size(); ++i)
@@ -299,11 +347,25 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             {
                 localInfo.arch = d->m_options->m_arch;
             }
+            d->m_localInfo.push_back(localInfo);
             bool matchKind = d->m_options->m_kind.empty() || localList.kind == d->m_options->m_kind;
             bool matchModule = d->m_options->m_module.empty() || localList.module == d->m_options->m_module;
-            if (matchArch && matchKind && matchModule && isPrint)
+            if (matchArch && matchKind && matchModule)
             {
-                d->m_formatter->printEntry(localInfo);
+                localInfo.size = formatFileSize(infoJson.size);
+                // 计算最大宽度
+                size_t idWidth = localInfo.id.length();
+                size_t nameWidth = localInfo.name.length();
+                size_t versionWidth = localInfo.version.length();
+                
+                if (idWidth > d->m_maxIdWidth) d->m_maxIdWidth = idWidth;
+                if (nameWidth > d->m_maxNameWidth) d->m_maxNameWidth = nameWidth;
+                if (versionWidth > d->m_maxVersionWidth) d->m_maxVersionWidth = versionWidth;
+                
+                if (isPrint)
+                {
+                    d->m_formatter->printEntry(localInfo);
+                }
             }
             break;
         }
@@ -324,11 +386,43 @@ const std::map<std::string, std::string> &KMList::getLocalAppIds(const bool &isP
     return d->m_localAppsInfo;
 }
 
+std::vector<std::string> KMList::getAllLocalInfo()
+{
+    std::vector<std::string> resultJson;
+    auto layersPath = d->m_folder->getLayersPath();
+    auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";
+    if (fs::exists(layersPath))
+    {
+        findInfoJsonFiles(layersPath, "info.json", layersPath, false);
+    }
+    if (fs::exists(develPath))
+    {
+        findInfoJsonFiles(develPath, "info.json", develPath, false);
+    }
+
+    std::string packInfoToJson;
+
+    for (const auto &entry : d->m_localInfo)
+    {
+        packInfoToJson = KMDbusJson::packLocalInfoToJson(
+            entry.id,
+            entry.version,
+            entry.size,
+            entry.channel,
+            entry.arch,
+            entry.module,
+            entry.description
+        );
+
+        resultJson.push_back(packInfoToJson);
+    }
+    d->m_localInfo.clear();
+    return resultJson;
+}
 void KMList::Options::checkUnknownOptions(int argc, char** argv)
 {
     std::unordered_set<std::string> validOptions = {
         "--help", "-h",
-        "--arch",
         "--kind",
         "--module",
         "--loglevel",

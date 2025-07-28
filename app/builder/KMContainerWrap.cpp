@@ -20,6 +20,9 @@
 #include "common/KMStringUtils.h"
 #include "common/KMProcessUtils.h"
 #include "common/KMFileUtils.h"
+#include "common/KMUnixSocketServer.h"
+#include "common/KMDbusProxyCall.h"
+#include "../run/KMCapability.h"
 
 #define DEFAULT_SHELL "/bin/sh"
 
@@ -77,7 +80,12 @@ const std::vector<std::string> KMContainerWrap::m_copyEnvs = {
     "REAL_NAME",
     "TERM",
     "USER",
-    "USERNAME"
+    "USERNAME",
+    "QT4_IM_MODULE",
+    "QT_IM_MODULE",
+    "QT_QPA_PLATFORM",
+    "QT_WAYLAND_SHELL_INTEGRATION",
+    "QT_WAYLAND_FORCE_DPI"
 };
 
 const std::vector<std::string> KMContainerWrap::m_copyNoDevelEnvs = {
@@ -110,6 +118,23 @@ const std::vector<std::string> KMContainerWrap::m_overlayfs = {
     "/usr"
 };
 
+static const std::vector<int> defCap = {
+    CAP_CHOWN,
+    CAP_DAC_OVERRIDE,
+    CAP_FSETID,
+    CAP_FOWNER,
+    CAP_MKNOD,
+    CAP_NET_RAW,
+    CAP_SETGID,
+    CAP_SETUID,
+    CAP_SETFCAP,
+    CAP_SETPCAP,
+    CAP_NET_BIND_SERVICE,
+    CAP_SYS_CHROOT,
+    CAP_SYS_ADMIN,
+    CAP_KILL
+};
+
 class KMContainerWrap::Private
 {
 public:
@@ -121,6 +146,8 @@ public:
     std::string m_appDataDir;
     std::shared_ptr<KMContext> m_appContext;
     std::string m_upperdir; // 有安全标记的系统上，不允许
+    std::string m_sockPath;
+    KMUnixSocketServer m_server;
 };
 
 KMContainerWrap::KMContainerWrap()
@@ -131,7 +158,7 @@ KMContainerWrap::KMContainerWrap()
     KMFileUtils::mkpath(d->m_shareMountDir);
 }
 
-void KMContainerWrap::setUpperdir(const std::string & upperdir)
+void KMContainerWrap::setUpperdir(const std::string &upperdir)
 {
     d->m_upperdir = upperdir;
     KMFileUtils::mkpath(d->m_upperdir);
@@ -142,12 +169,14 @@ KMContainerWrap::~KMContainerWrap() = default;
 void KMContainerWrap::setAppID(const std::string &id)
 {
     d->m_container->setAppID(id);
+    d->m_container->addAnnotation("kaiming.app.id", id);
 }
 
 void KMContainerWrap::setupAppDataDir(const std::string &id)
 {
     d->m_container->setAppID(id);
     d->m_appDataDir = KMStorageDir::getDataDir(id);
+    d->m_container->addAnnotation("kaiming.app.dir", d->m_appDataDir);
 
     if (::getenv("XDG_DATA_HOME"))
     {
@@ -471,7 +500,7 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
         upperDir = std::string("upperdir=").append(upper + dst);
 
         lowerdir = "lowerdir=";
-        
+
         for (const auto &depend : depends)
         {
             if (fs::exists(depend) && fs::exists(depend + dst))
@@ -479,7 +508,7 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
                 lowerdir.append(depend + dst + string(":"));
             }
         }
-        
+
         if (!runtime.empty() && fs::exists(runtime + dst))
         {
             lowerdir.append(runtime + dst + string(":"));
@@ -489,10 +518,11 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
         // 注意workdir不能重复使用，不然可能有未知问题
         std::string subWordDir = workDir + dst;
         KMFileUtils::mkpath(work + dst);
-        options = { lowerdir, upperDir, subWordDir};
+        options = { lowerdir, upperDir, subWordDir };
         // options = { lowerdir, upperDir, subWordDir, "userxattr" };
-        if (isOverlayFsIndexOff())
+        // if (isOverlayFsIndexOff())
         {
+            // OverlayFS要求upperdir和workdir在同一时间只能被一个挂载点独占使用。若其他进程或容器已占用这些目录，新挂载会因资源冲突失败‌。使用-o index=off参数显式关闭索引保护，允许共享。
             options.emplace_back("index=off");
         }
         d->m_container->addMount(Mount{ src, dst, type, options });
@@ -565,10 +595,10 @@ void KMContainerWrap::mountBase()
     std::vector<std::string> options;
 
     dst = "/proc";
-    src = "proc";
-    type = "proc";
-    options = { "nodev", "nosuid", "rw", "noexec", "relatime" };
-    d->m_container->addMount(Mount{ .source = src, .destination = dst, .type = type });
+    src = "/proc";
+    type = "bind";
+    options = { "rbind", "rprivate" };
+    d->m_container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 
     dst = "/sys";
     src = "tmpfs";
@@ -1569,6 +1599,7 @@ void KMContainerWrap::mountXdgOpen()
 
 void KMContainerWrap::setupNetWork()
 {
+    // 添加了此命名空间，容器环境就无法使用宿主机上的网络链接了
     d->m_container->addNameSpace("network");
 }
 
@@ -1601,6 +1632,7 @@ void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
 
     // 放开全部权限
     // 随着业务的发展，构建环境和运行环境的差异越来越大；很多功能需要借助安装等操作才能正常使用，故不再追求构建环境能够测试验证应用所有的功能。
+    setupUserMap();
     setupDev();
     setupFileSystem();
     setupWayland();
@@ -1617,8 +1649,9 @@ void KMContainerWrap::setupAppContext(const std::shared_ptr<KMContext> &context)
     setupResolved();
     setupJournal();
     // mountXdgOpen();
-    setupNetWork();
+    // setupNetWork();
     setupBluetooth();
+    setProcessCap(defCap);
 }
 
 void KMContainerWrap::setCwd(const std::string &cwd)
@@ -1653,6 +1686,12 @@ void KMContainerWrap::setupProcessEnvs()
     d->m_container->setProcessEnv(envs);
 }
 
+void KMContainerWrap::setupUserMap()
+{
+    setUidMappings({ { getuid(), getuid(), 1 } });
+    setGidMappings({ { getgid(), getgid(), 1 } });
+}
+
 /**
  * @brief 设置uid映射
  * @param uidMappings uid映射数组
@@ -1674,4 +1713,93 @@ void KMContainerWrap::setGidMappings(const std::vector<IDMap> &gidMappings)
 bool KMContainerWrap::run()
 {
     return d->m_container->run();
+    // bool isDetach = setupInterTty();
+    // if (!isDetach)
+    // {
+    //     return d->m_container->run();
+    // }
+    // d->m_container->setProcessTerminal(true);
+    // std::string runDir, containerId, crunDir, cmd;
+    // if (!d->m_container->preRun(runDir, containerId, true))
+    // {
+    //     return false;
+    // }
+
+    // cmd = assembleRunCommand(containerId, runDir);
+    // if (!runCmd(cmd))
+    // {
+    //     KMError("Failed to run container with command: " + cmd);
+    //     return false;
+    // }
+
+    // // 等待 socket server 完成
+    // return d->m_server.wait();
+}
+
+/**
+ * @brief 设置交互式tty
+ * @return true 存在 false 不存在
+ */
+bool KMContainerWrap::setupInterTty()
+{
+    if (!d->m_server.create())
+        return false;
+
+    d->m_sockPath = d->m_server.getPath();
+
+    return d->m_server.run();
+}
+
+/**
+ * @brief 构建run参数
+ * @param containerId 容器ID
+ * @param runDir 运行目录
+ * @return 返回 std::string类型的cmd字符串
+ */
+std::string KMContainerWrap::assembleRunCommand(const std::string &containerId, const std::string &runDir)
+{
+    std::string cmd;
+    cmd.append("run --detach");
+    if (!d->m_sockPath.empty())
+    {
+        cmd.append(" --console-socket=").append(d->m_sockPath);
+    }
+    cmd.append(" -b ").append(runDir).append(" ").append(containerId);
+    return cmd;
+}
+
+/**
+ * @brief 运行命令
+ * @param cmd 运行命令及参数
+ * @return true 成功 false 失败
+ */
+bool KMContainerWrap::runCmd(const std::string &cmd)
+{
+    std::tuple<int, std::string> reply;
+    GVariant *var = g_variant_new("(s)", cmd.c_str());
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    if (!dbusCall.methodCallSync("run", var, "(is)", reply, true))
+    {
+        KMError("run dbus call failed");
+        return false;
+    }
+
+    auto [reti, msg] = reply;
+
+    return (reti == 0) ? true : false;
+}
+
+/**
+ * @brief 设置process的cap能力
+ * @param cap 能力列表
+ * @return true 成功 false 失败
+ */
+void KMContainerWrap::setProcessCap(const std::vector<int> &cap)
+{
+    d->m_container->setLinuxCapabilities(cap);
+    d->m_container->setProcessBoundingCapabilities(cap);
+    d->m_container->setProcessAmbientCapabilities(cap);
+    d->m_container->setProcessEffectiveCapabilities(cap);
+    d->m_container->setProcessInheritableCapabilities(cap);
+    d->m_container->setProcessPermittedCapabilities(cap);
 }

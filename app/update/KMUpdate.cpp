@@ -52,7 +52,6 @@ private:
 public:
     bool m_help;
     bool m_assumeYes;
-    string m_arch;
     bool m_upgradable;
     vector<string> m_vecRefs;
 };
@@ -85,8 +84,6 @@ void KMUpdate::Options::addOptions()
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     addOption("upgradable", "", KMOption::value<bool>(&m_upgradable)->defaultValue(false), _("List all upgradable applications"));
 
-    //应用选项
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     //位置选项
     addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
 }
@@ -96,7 +93,6 @@ class KMUpdate::Private
 public:
     std::shared_ptr<Options> m_options;
     std::shared_ptr<KMPackageManager> m_packageManager;
-    std::string m_arch;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(update, KMUpdate)
@@ -151,7 +147,6 @@ int KMUpdate::start(const vector<string> &vecName)
 
         PackageManagerOptions pmOptions;
         pmOptions.assumeYes = d->m_options->m_assumeYes;
-        pmOptions.arch = d->m_options->m_arch;
         pmOptions.upgradable = d->m_options->m_upgradable;
         pmOptions.isGetDevel = true;
         pmOptions.isPrint = false;
@@ -161,7 +156,6 @@ int KMUpdate::start(const vector<string> &vecName)
     {
         PackageManagerOptions pmOptions;
         pmOptions.assumeYes = d->m_options->m_assumeYes;
-        pmOptions.arch = d->m_options->m_arch;
 
         ret = d->m_packageManager->processTask(TASK_TYPE_UPDATE, vecName, pmOptions);
     }
@@ -181,7 +175,6 @@ void KMUpdate::Options::checkUnknownOptions(int argc, char** argv)
         "--help", "-h",
         "--assumeyes", "-y",
         "--upgradable",
-        "--arch",
         "--loglevel",
         "--verbose", "-v",
     };

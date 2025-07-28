@@ -60,7 +60,6 @@ private:
 public:
     bool m_bHelp;
     std::string m_remote;
-    std::string m_arch;
 
     bool m_isListFiles = false;
     std::string m_name;
@@ -92,7 +91,6 @@ void KMInfoCommand::Options::addOptions()
     //帮助选项
     addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display help information"));
     addOption("listfiles", "L", KMOption::value<bool>(&m_isListFiles), _("display all files installed by the application"));
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
 
     //位置选项
     addPositionOption("NAME", KMOption::value<std::string>(&m_name), 1, _("application name"));
@@ -108,7 +106,6 @@ public:
 
     bool isRemoteApi = false; // 获取远程信息，供 dbus api调用
     bool isSearchId = false;
-    std::string m_arch;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(info, KMInfoCommand)
@@ -236,7 +233,8 @@ string KMInfoCommand::getLocalInfo(const string &name, int &errorCode)
     }
     else
     {
-        packInfoToJson = KMDbusJson::packLocalInfoToJson(d->m_localInfo.id, d->m_localInfo.version, std::to_string(int(d->m_localInfo.size)), d->m_localInfo.branch);
+        packInfoToJson = KMDbusJson::packLocalInfoToJson(d->m_localInfo.id, d->m_localInfo.version, std::to_string(uint64_t(d->m_localInfo.size)), d->m_localInfo.branch,
+                                                            d->m_localInfo.arch, d->m_localInfo.module, d->m_localInfo.description);
     }
 
     kmlogger.info("Info packInfoToJson: %s", packInfoToJson.c_str());
@@ -385,9 +383,9 @@ void KMInfoCommand::findInfoJsonFiles(const fs::path &dirPath, const std::string
             infoJson.loadFile(infoJsonPath);
 
             // 使用--kind --arch参数时过滤，只输出匹配的应用
-            bool matchArch = d->m_options->m_arch.empty();
+            std::string localArch = KMUtil::kmGetArch();
             // 获取信息
-            if (((infoJson.id == refId) && (matchArch == true)) || ((infoJson.id == refId) && (infoJson.archs.back() == d->m_options->m_arch) && (matchArch == false)))
+            if (infoJson.id == refId)
             {
                 localInfo.id = infoJson.id;
                 localInfo.completedId = infoJson.base;
@@ -397,6 +395,15 @@ void KMInfoCommand::findInfoJsonFiles(const fs::path &dirPath, const std::string
                 localInfo.version = infoJson.version;
                 localInfo.name = infoJson.name;
                 localInfo.branch = infoJson.channel;
+                auto it = std::find(infoJson.archs.begin(), infoJson.archs.end(), localArch);
+                if (it != infoJson.archs.end()) 
+                {
+                    localInfo.arch = *it;
+                }
+                else
+                {
+                    continue;
+                }
                 // 获取最大版本号
                 if (d->m_localInfo.version.empty() || KMVersion::compare(infoJson.version, d->m_localInfo.version) > 0)
                 {
@@ -405,6 +412,8 @@ void KMInfoCommand::findInfoJsonFiles(const fs::path &dirPath, const std::string
                     d->m_localInfo.version = infoJson.version;
                     d->m_localInfo.size = infoJson.size;
                     d->m_localInfo.branch = infoJson.channel;
+                    d->m_localInfo.description = infoJson.description;
+                    d->m_localInfo.arch = localInfo.arch;
                 }
             }
             else
@@ -560,7 +569,6 @@ void KMInfoCommand::Options::checkUnknownOptions(int argc, char** argv)
     std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--listfiles", "-L",
-        "--arch",
         "--loglevel",
         "--verbose", "-v",
     };

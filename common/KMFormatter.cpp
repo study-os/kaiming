@@ -87,11 +87,12 @@ std::string KMFormatter::getColumnHead(const std::string &column)
 void KMFormatter::printHeader()
 {
     // ANSI 转义序列，用于设置文本颜色为黄色
-    const std::string yellow = "\033[1;33m";
+    //const std::string yellow = "\033[1;33m";
+    const std::string headerColor = "\033[1;36m";  // 1;36 = 亮青色
     // ANSI 转义序列，用于重置文本颜色
     const std::string reset = "\033[0m";
 
-    std::cout << std::left << yellow << pad(truncate(getColumnHead(_("id")), idWidth), idWidth);
+    std::cout << std::left << headerColor << pad(truncate(getColumnHead(_("id")), idWidth), idWidth);
 
     if (showName)
     {

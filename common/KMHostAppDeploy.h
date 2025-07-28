@@ -146,6 +146,17 @@ private:
      * @return {*}
      */
     void handleRmdir();
+
+    /**
+     * @brief 处理kare driver
+    */
+    void handleKareDriver();
+
+    /**
+     * @brief 导出desktop文件，开始菜单卸载等使用
+     */
+    void exportDesktopFile();
+
 private:
     class Private;
     std::unique_ptr<Private> d;

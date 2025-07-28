@@ -51,6 +51,13 @@ public:
     bool getRuntimeDir(std::string &runtimeDir);
 
     /**
+    * @brief 获取Version
+    * @param version 版本号
+    * @return true 成功，false 失败
+     */
+    bool getVersion(std::string &version) const;
+
+    /**
      * @brief 获取Commands命令
      * @param commands 命令列表
      * @return true 成功，false 失败

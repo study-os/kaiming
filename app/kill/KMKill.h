@@ -28,19 +28,19 @@ public:
     ~KMKill() override;
 
     /**
-     * @brief 开明子命令杀死
+     * @brief 开明子命令入口函数
      * @param argc 参数个数
      * @param argv 参数列表
      * @return 0 成功 非0 失败
      */
     int dispose(int argc, char **argv) override;
 
+private:
     /**
-      * @brief 清空容器运行目录
-      * @param dir 运行目录
-      * @return true 成功 false 失败
-      */
-    bool clearRunDir(const std::string &dir);
+     * @brief 调用dbus接口杀死进程
+     * @param id 应用名
+     */
+    bool kill(std::string id);
 
 private:
     class Options;

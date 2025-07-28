@@ -14,11 +14,18 @@
 
 #include <dlfcn.h>
 #include "common/KMError.h"
+#include "common/KMLogger.h"
 
 class KMLibHandle {
     void* handle;
 public:
-    explicit KMLibHandle(const char* libPath) : handle(dlopen(libPath, RTLD_LAZY)) {}
+    explicit KMLibHandle(const char* libPath) : handle(dlopen(libPath, RTLD_LAZY)) {
+         if (!handle) {
+            const char* err = dlerror();
+            kmlogger.error("Failed to load library %s: %s", libPath, err ? err : "Unknown error");
+            throw std::runtime_error(std::string("Failed to load library '") + libPath + "': " + (err ? err : "Unknown error"));
+        }
+    }
     ~KMLibHandle() { 
         if (handle) dlclose(handle); 
     }

@@ -55,7 +55,7 @@ public:
     bool m_assumeYes;
     bool m_skipSignatureVerification;
     bool m_force;
-    string m_arch;
+    bool m_compatibility;
     string m_kind;
     vector<string> m_vecRefs;
 };
@@ -86,12 +86,11 @@ void KMInstall::Options::addOptions()
     //帮助选项
     addOption("help", "h", KMOption::value<bool>(&m_help)->defaultValue(false), _("display help information"));
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
-    addOption("force", "i", KMOption::value<bool>(&m_force)->defaultValue(false), _("force installation of already installed applications"));
+    addOption("force", "f", KMOption::value<bool>(&m_force)->defaultValue(false), _("force installation of already installed applications"));
+    addOption("compatibility", "c", KMOption::value<bool>(&m_compatibility)->defaultValue(false), _("install a compatible version"));
     // TODO:先默认跳过签名
-    addOption("skip-signature-verification", "", KMOption::value<bool>(&m_skipSignatureVerification)->defaultValue(true), _("skip signature verification during installation"));
+    addOption("skip-signature-verification", "", KMOption::value<bool>(&m_skipSignatureVerification)->defaultValue(false), _("skip signature verification during installation"));
 
-    //应用选项
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     addOption("kind", "", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension, depend"));
 
     //位置选项
@@ -165,9 +164,9 @@ int KMInstall::start(const vector<string> &vectorAppIds)
     PackageManagerOptions pmOptions;
     pmOptions.assumeYes = d->m_options->m_assumeYes;
     pmOptions.skipSignatureVerification = d->m_options->m_skipSignatureVerification;
-    pmOptions.arch = d->m_options->m_arch;
     pmOptions.kind = d->m_options->m_kind;
     pmOptions.force = d->m_options->m_force;
+    pmOptions.compatible = d->m_options->m_compatibility;
     int ret = d->m_packageManager->processTask(TASK_TYPE_INSTALL, vectorAppIds, pmOptions);
 
     return ret;
@@ -184,12 +183,12 @@ void KMInstall::Options::checkUnknownOptions(int argc, char** argv)
     std::unordered_set<std::string> validOptions = {
         "--help", "-h",
         "--assumeyes", "-y",
-        "--force", "-i",
+        "--force", "-f",
         "--skip-signature-verification",
-        "--arch",
         "--kind",
+        "--compatibility", "-c",
         "--loglevel",
-        "--verbose", "-v",
+        "--verbose", "-v"
     };
 
     for (int i = 1; i < argc; ++i) 

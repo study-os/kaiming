@@ -8,6 +8,7 @@
 
 #include "KMHostAppDeploy.h"
 #include "common/KMLogger.h"
+#include "common/KMFileUtils.h"
 
 #include <iostream>
 #include <sstream>
@@ -78,12 +79,26 @@ void KMHostAppDeploy::setHostAppConfig(const fs::path &versionPath, const std::s
 
 void KMHostAppDeploy::collectSynchronizedFiles()
 {
+    handleKareDriver();
+    exportDesktopFile();
+
     fs::path m_extractDir = d->m_versionDataPath / "files";
+
     for (const auto &entry : fs::recursive_directory_iterator(m_extractDir))
     {
-        if (fs::is_regular_file(entry) && entry.path().parent_path() != m_extractDir)
+        std::string relativePath = entry.path().string().substr(m_extractDir.string().length());
+
+        if (entry.path() == m_extractDir) {
+            continue;
+        }
+
+        if (fs::is_regular_file(entry) || fs::is_directory(entry) || fs::is_symlink(entry))
         {
-            std::string relativePath = entry.path().string().substr(m_extractDir.string().length());
+            if (fs::is_symlink(entry.path()) && fs::read_symlink(entry.path()) == entry.path())
+            {
+                continue;
+            }
+
             d->m_SynchronizedFiles.insert(relativePath);
         }
     }
@@ -222,7 +237,7 @@ void KMHostAppDeploy::handleAutoStart()
         }
         catch (const std::exception &e)
         {
-            kmlogger.error("Failed to copy autostart file: %s : %s",  autostartFile.c_str(), e.what());
+            kmlogger.error("Failed to copy autostart file: %s : %s", autostartFile.c_str(), e.what());
         }
     }
 }
@@ -318,7 +333,7 @@ void KMHostAppDeploy::handleChmods()
 
 void KMHostAppDeploy::handleInstallKills()
 {
-   processKillList(d->m_vecInstallkills);
+    processKillList(d->m_vecInstallkills);
 }
 
 void KMHostAppDeploy::handleUninstallKills()
@@ -376,19 +391,22 @@ void KMHostAppDeploy::handleStopServices()
 void KMHostAppDeploy::handleRmdir()
 {
     static const std::vector<std::string> protectedPrefixes = {
-        "/", "/home", "/usr", "/var", "/bin", "/lib", "/sbin", "/root", "/boot", "/dev", "/proc", "/sys", "/run"
-    };
+        "/", "/home", "/usr", "/var", "/bin", "/lib", "/sbin", "/root", "/boot", "/dev", "/proc", "/sys", "/run"};
 
     // 检查是否为用户桌面目录
-    auto isUserDesktop = [](const fs::path& dir) -> bool {
+    auto isUserDesktop = [](const fs::path &dir) -> bool
+    {
         std::string pathStr = dir.string();
         size_t pos = pathStr.find("/home/");
-        if (pos == 0) {
+        if (pos == 0)
+        {
             auto rest = pathStr.substr(6);
             auto slashPos = rest.find('/');
-            if (slashPos != std::string::npos) {
+            if (slashPos != std::string::npos)
+            {
                 std::string subdir = rest.substr(slashPos + 1);
-                if (subdir == "桌面" || subdir == "Desktop") {
+                if (subdir == "桌面" || subdir == "Desktop")
+                {
                     return true;
                 }
             }
@@ -409,13 +427,16 @@ void KMHostAppDeploy::handleRmdir()
 
         // 保护系统目录和用户桌面
         bool isProtected = false;
-        for (const auto& prefix : protectedPrefixes) {
-            if (dirStr == prefix || (dirStr.size() > prefix.size() && dirStr.substr(0, prefix.size() + 1) == prefix + "/")) {
+        for (const auto &prefix : protectedPrefixes)
+        {
+            if (dirStr == prefix || (dirStr.size() > prefix.size() && dirStr.substr(0, prefix.size() + 1) == prefix + "/"))
+            {
                 isProtected = true;
                 break;
             }
         }
-        if (isProtected || isUserDesktop(dirToRemove)) {
+        if (isProtected || isUserDesktop(dirToRemove))
+        {
             kmlogger.error("Refused to remove protected or desktop directory: %s", dirStr.c_str());
             continue;
         }
@@ -609,4 +630,90 @@ std::set<std::string> KMHostAppDeploy::readSynchronizedFileList(const fs::path &
     }
 
     return fileSet;
+}
+
+void KMHostAppDeploy::handleKareDriver()
+{
+    fs::path sourceDir = d->m_versionDataPath / "files";
+    if (fs::exists(sourceDir) && fs::is_directory(sourceDir))
+    {
+        for (const auto &entry : fs::directory_iterator(sourceDir))
+        {
+            if (entry.path().extension() == ".deb")
+            {
+                const fs::path targetDir = "/opt/kaiming/share/driver";
+                fs::create_directories(targetDir);
+
+                fs::path debFilePath = entry.path();
+                fs::path targetFilePath = targetDir / debFilePath.filename();
+
+                fs::copy(debFilePath, targetFilePath, fs::copy_options::overwrite_existing);
+                d->m_SynchronizedFiles.insert(targetFilePath);
+                kmlogger.info("Copy deb file: %s -> %s", debFilePath.string().c_str(), targetFilePath.string().c_str());
+
+                std::string command = "kare -e v10sp1 -i " + targetFilePath.string();
+                kmlogger.info("Executing kare: %s", command.c_str());
+
+                int result = system(command.c_str());
+                if (result != 0)
+                {
+                    kmlogger.error("Failed to execute kare command for file: %s", targetFilePath.string().c_str());
+                }
+                else
+                {
+                    kmlogger.info("Successfully installed deb package: %s", targetFilePath.string().c_str());
+                }
+
+                return;
+            }
+        }
+    }
+}
+
+void KMHostAppDeploy::exportDesktopFile()
+{
+    fs::path sourceDir = d->m_versionDataPath / "files";
+    const fs::path applicationsDir = sourceDir / "opt/system/resource/applications";
+    const fs::path targetDir = KMFileUtils::isV11() ? "/opt/kaiming/share/applications/" : "/opt/kaiming/exports/share/applications/";
+
+    if (!fs::exists(applicationsDir) || !fs::is_directory(applicationsDir))
+    {
+        return;
+    }
+
+    fs::create_directories(targetDir);
+
+    for (const auto &entry : fs::directory_iterator(applicationsDir))
+    {
+        const auto &filePath = entry.path();
+
+        if (!fs::is_regular_file(filePath) || filePath.extension() != ".desktop")
+        {
+            continue;
+        }
+
+        std::string content;
+        std::ifstream inFile(filePath);
+        if (!inFile)
+            continue;
+
+        content.assign(std::istreambuf_iterator<char>(inFile), std::istreambuf_iterator<char>());
+
+        const size_t pos = content.find("[Desktop Entry]");
+        if (pos != std::string::npos)
+        {
+            content.insert(pos + 15, "\nX-Kaiming=" + d->m_downloadRefId);
+        }
+
+        std::ofstream outFile(filePath, std::ios::trunc);
+        if (!outFile)
+            continue;
+
+        outFile << content;
+        outFile.close();
+
+        const fs::path targetPath = targetDir / (d->m_downloadRefId + ".desktop");
+        fs::rename(filePath, targetPath);
+        d->m_SynchronizedFiles.insert(targetPath.string());
+    }
 }

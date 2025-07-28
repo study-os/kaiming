@@ -83,6 +83,8 @@ add_executable(ok-engine
     ../../common/KMCrun.cpp
     ../../common/KMContainer.h
     ../../common/KMContainer.cpp
+    ../../common/KMOverlay.h
+    ../../common/KMOverlay.cpp
 )
 
 target_include_directories(ok-engine PRIVATE 

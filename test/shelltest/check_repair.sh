@@ -28,7 +28,7 @@ if [ -n "$found_dir" ]; then
             echo "警告: 删除文件失败 (状态码: $rm_status)"
         fi
     fi
-    if ! sudo kaiming repair -y  $id; then
+    if ! sudo kaiming repair $id; then
         echo "错误: kaiming repair 命令执行失败"
         exit 1
     fi

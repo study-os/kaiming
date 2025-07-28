@@ -117,7 +117,7 @@ void KMBuild::Options::postParseHook()
 
     if (m_command.empty())
     {
-        m_command = "/bin/sh";
+        m_command = "/bin/bash";
     }
 }
 
@@ -310,7 +310,13 @@ void KMBuild::init(int argc, char **argv)
         }
 
         // 现在的upperdir不再是app的files目录，里面的内容都是临时用的，每次都清空，以防残留，方便暴露未将构建结果生成到/opt/apps/${appid}/files中去的场景
-        KMFileUtils::rmRfAll(d->m_upperdir);
+        if (!KMFileUtils::isEmptyDirectory(d->m_upperdir))
+        {
+            // KMFileUtils::rmRfAll(d->m_upperdir);
+            fs::remove_all(d->m_upperdir);
+            KMInfo("Clear cache : " + d->m_upperdir);
+        }
+        KMInfo("mkpath : " + d->m_upperdir);
         if (!KMFileUtils::mkpath(d->m_upperdir, ec))
         {
             throw KMException(d->m_upperdir + _(" create failed, error: ") + ec.message());
@@ -437,10 +443,17 @@ void KMBuild::setupAppInfo()
 {
     d->m_container->setupAppDataDir(d->m_id);
 
+    // info.json中的env包含了depends依赖引入的环境变量，故此处追加
+    for (auto& env : d->m_infoJson->envs)
+    {
+        d->m_container->addEnv(env.first, env.second);
+    }
+
     if (d->m_infoJson->annotations.sysapp)
     {
         d->m_container->addEnv("APP_INSTALL_PREFIX", "/usr");
         d->m_container->addEnv("APP_ID", d->m_id);
+        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
         d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
         d->m_container->addEnv("APP_DIRECTORY", "/app");
         d->m_container->addMount(d->m_resFiles, "/app", "bind", { "rbind", "rprivate" });
@@ -452,6 +465,7 @@ void KMBuild::setupAppInfo()
         d->m_container->addEnv("APP_DIRECTORY", appDest);
         d->m_container->addEnv("APP_INSTALL_PREFIX", appDest);
         d->m_container->addEnv("APP_ID", d->m_id);
+        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
         d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
         d->m_container->addEnv("PATH", appDest + "/local/bin:" + appDest + "/bin:");
         d->m_container->addEnv("LIBRARY_PATH", appDest + "/local/lib:" + appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
@@ -465,6 +479,9 @@ void KMBuild::setupAppInfo()
         d->m_container->addEnv("PKG_CONFIG_PATH", appDest + "/local/lib/pkgconfig:" + appDest + "/local/share/pkgconfig:" + appDest + "/local/lib" + KMUtil::getLibraryDir() + "/pkgconfig:"
                                                 + appDest + "/lib/pkgconfig:" + appDest + "/share/pkgconfig:" + appDest + "/lib" + KMUtil::getLibraryDir() + "/pkgconfig:");
     }
+    d->m_container->addEnv("QML2_IMPORT_PATH", "/lib64/qml:/usr/lib64/qml:/lib/qml:/usr/lib/qml");
+    d->m_container->addEnv("QT_PLUGIN_PATH", "/lib64/plugins:/usr/lib64/plugins:/lib/plugins:/usr/lib/plugins:/usr/lib/" + KMUtil::getLibraryDir() + "/qt5/plugins");
+    d->m_container->addEnv("__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS", "/etc/egl/egl_external_platform.d:/usr/lib/" + KMUtil::getLibraryDir() + "/GL/egl/egl_external_platform.d:/usr/share/egl/egl_external_platform.d");
 
     d->m_container->setupAppContext(d->m_appContext);
 

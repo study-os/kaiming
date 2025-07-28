@@ -23,7 +23,7 @@ public:
     KMContainerWrap();
     ~KMContainerWrap();
 
-    void setUpperdir(const std::string & upperdir);
+    void setUpperdir(const std::string &upperdir);
 
     static void lowerToUpperForSubDir(const std::string &lowerdir, const std::string &upperdir);
 
@@ -46,6 +46,7 @@ public:
     void setCwd(const std::string &cwd);
     void setProcess(const Process &p);
     void setupProcessEnvs();
+    void setupUserMap();
     Process getProcess();
 
     /**
@@ -59,6 +60,27 @@ public:
      * @param gidMappings gid映射数组
      */
     void setGidMappings(const std::vector<IDMap> &gidMappings);
+
+    /**
+     * @brief 启动Unix Socket服务器
+     * @return true 存在 false 不存在
+     */
+    bool setupInterTty();
+
+    /**
+     * @brief 构建run参数
+     * @param containerId 容器ID
+     * @param runDir 运行目录
+     * @return 返回 std::string类型的cmd字符串
+    */
+    std::string assembleRunCommand(const std::string &containerId, const std::string &runDir);
+
+    /**
+     * @brief 运行命令
+     * @param cmd 运行命令及参数
+     * @return true 成功 false 失败
+     */
+    bool runCmd(const std::string &cmd);
 
     bool run();
 
@@ -88,6 +110,7 @@ protected:
     void mountXdgOpen();
     void setupNetWork();
     void setupBluetooth();
+    void setProcessCap(const std::vector<int> &cap);
 
 private:
     static const std::map<std::string, std::string> m_defalutEnvs;

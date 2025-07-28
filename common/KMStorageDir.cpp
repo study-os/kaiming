@@ -2,7 +2,7 @@
  * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
  *
  * kaiming is licensed under the GPL v2.0+.
- * 
+ *
  * See the LICENSE file for more details.
  */
 
@@ -23,7 +23,7 @@ public:
     std::string m_baseDir;
 };
 
-KMStorageDir::KMStorageDir() { }
+KMStorageDir::KMStorageDir() {}
 
 KMStorageDir::KMStorageDir(const KMStorageDir &other)
 {
@@ -40,7 +40,7 @@ KMStorageDir::KMStorageDir(const std::string &path, bool user)
     // g_type_ensure (G_TYPE_UNIX_SOCKET_ADDRESS);
 }
 
-KMStorageDir::~KMStorageDir() { }
+KMStorageDir::~KMStorageDir() {}
 
 /**
  * @brief : 获取KMDir对象路径
@@ -88,7 +88,7 @@ std::string KMStorageDir::getUserDataDirLocation()
 
 std::string KMStorageDir::getUserDevelDataDirLocation()
 {
-    const char* sudoUser = getenv("SUDO_USER");
+    const char *sudoUser = getenv("SUDO_USER");
     if (sudoUser)
     {
         struct passwd *pw = getpwnam(sudoUser);
@@ -116,16 +116,15 @@ std::string KMStorageDir::getUserBaseDirLocation()
         return KMStorageDir::getUserDevelDataDirLocation() + "/kaiming/layers";
     }
 
-    return std::string(userDir)  + "/layers";
+    return std::string(userDir) + "/layers";
 }
-
 
 /**
  *  @brief: 获取当前登录用户
  */
 std::string KMStorageDir::getLoginUser()
 {
-    const char* command = "loginctl --no-legend list-sessions |grep seat0 |grep active |awk '{print $3}'";
+    const char *command = "loginctl list-sessions --no-legend | awk '/seat0/ {print $3}' | head -n 1 ";
 
     const auto ret = KMProcessUtils::execCmd(command);
 
@@ -228,4 +227,41 @@ std::shared_ptr<KMDeploy> KMStorageDir::loadDeployed(const KMRef &ref)
     }
 
     return deploy;
+}
+
+std::string KMStorageDir::getXdgRuntimeDir(const std::string &username)
+{
+    struct passwd *pw = getpwnam(username.c_str());
+    return pw ? "/run/user/" + std::to_string(pw->pw_uid) : "";
+}
+
+std::string KMStorageDir::getUserDirLocation()
+{
+    const char *sudoUser = getenv("SUDO_USER");
+    if (sudoUser)
+    {
+        struct passwd *pw = getpwnam(sudoUser);
+        if (pw)
+        {
+            return std::string(fs::path(pw->pw_dir)); // 使用原始用户的主目录
+        }
+        else
+        {
+            return std::string("/home/") + sudoUser;
+        }
+    }
+    else
+    {
+        const char *home = std::getenv("HOME");
+        if (nullptr == home || *home == '0')
+        {
+            return "/home/" + getLoginUser();
+        }
+        std::string userHome(home);
+        if (userHome == "/root")
+        {
+            return "/home/" + getLoginUser();
+        }
+        return std::string(home);
+    }
 }

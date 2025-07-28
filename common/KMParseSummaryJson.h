@@ -104,6 +104,11 @@ public:
     void clearCache();
 
     /**
+     * @description: 生成id和分支的映射关系
+     * @return {*}
+     */
+    void buildIdArchCache();
+    /**
      * @brief 解析 summary.json 依赖文件
      * 
      */
@@ -138,7 +143,7 @@ public:
      * 
      * @param specifyArch 指定架构
      */
-    string printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel);
+    std::vector<std::string> printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel);
 
     /**
      * @brief 获取summary信息并更新给定的 KMPMRef

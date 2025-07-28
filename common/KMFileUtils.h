@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <set>
 
 #include "KMStringUtils.h"
 #include "KMFileGuard.h"
@@ -350,6 +351,14 @@ public:
     static bool cpRfAll(const std::string &src, const std::string &dest);
     static bool cpRfAllStar(const std::string &src, const std::string &dest);
 
+    /**
+     * @brief : 使用rsync同步目录中的内容
+     * @param : [in] src, 源目录
+     * @param : [in] dest, 目标目录
+     * @return : true-成功；false-失败
+     */
+    static bool rsyncDir(const std::string &src, const std::string &dest);
+
     /*
      * @brief: 解析ASCII文件
      * @brief: [in] path, 源文件目录
@@ -365,8 +374,33 @@ public:
      * @description: 判断是不是可执行文件
      * @param {path} &path 传入的文件路径
      * @return true: 是
-     */ 
-    static bool isExecutableFile(const fs::path &path);
+     */
+    static bool isExecutableByFileCmd(const fs::path &path);
+
+    /**
+     * @description: 判断是不是脚本文件
+     * @param {path} &path 传入的文件路径
+     * @return {*}
+     */
+    static bool isShellScriptByFileCmd(const fs::path &path);
+
+    /**
+     * @description: 排除非可执行文件类型
+     * @param {path} &path 传入的文件路径
+     * @return {*}
+     */
+    static bool isNonExecExt(const fs::path &path);
+
+    /**
+     * @description: 根据文件类型拷贝
+     * @param {path} &sourceDir 源目录
+     * @param {path} &destDir  目标目录
+     * @param {string} &extension 文件后缀
+     * @param {string} &fileType  文件类型
+     * @param {set<std::string>} &installedFiles 安装文件列表
+     * @return {*}
+     */
+    static std::string copyFilesByExtension(const fs::path &sourceDir, const fs::path &destDir, const std::string &extension, const std::string &fileType, std::set<std::string> &installedFiles);
 };
 
 #endif //!__KMFILEUTILS_H__

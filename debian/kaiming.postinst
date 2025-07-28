@@ -14,7 +14,10 @@ adduser \
 
 kaimingdesktopdir="/opt/kaiming/share/applications"
 kaimingexportdir="/opt/kaiming/exports/share/applications"
-kaimingicondir="/opt/kaiming/share/icons"
+kaimingexporticons="/opt/kaiming/exports/share/icons/hicolor/scalable/apps"
+kaimingicondir="/opt/kaiming/share/icons/hicolor/scalable/apps"
+kaimingexportimime="/opt/kaiming/exports/share/icons/hicolor/scalable/mimetypes"
+kaimingmimedir="/opt/kaiming/share/icons/hicolor/scalable/mimetypes"
 kaimingdir="/opt/kaiming"
 kaimingrepo="/opt/kaiming/repo"
 kaimingreposummaries="/opt/kaiming/repo/tmp/cache/summaries"
@@ -35,13 +38,24 @@ if [ ! -d "${kaimingexportdir}" ]; then
 	mkdir -p "${kaimingexportdir}"
 fi
 
+if [ ! -d "${kaimingexporticons}" ]; then
+	mkdir -p "${kaimingexporticons}"
+fi
+
+if [ ! -d "${kaimingmimedir}" ]; then
+	mkdir -p "${kaimingmimedir}"
+fi
+
+if [ ! -d "${kaimingexportimime}" ]; then
+	mkdir -p "${kaimingexportimime}"
+fi
+
 if [ ! -d "${kaimingicondir}" ]; then
 	mkdir -p "${kaimingicondir}"
 fi
 
 if [ -e ${etc_path}/bash_completion.d/kaiming_completion.sh ]; then
 	chmod +x ${etc_path}/bash_completion.d/kaiming_completion.sh
-	#source /etc/bash_completion.d/kaiming_completion.sh
 fi
 
 # if [ ! -d "${kaimingrepo}" ]; then
@@ -54,24 +68,32 @@ fi
 # fi
 
 if [ -e /opt/kaiming-tools/bin/kaiming_version.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
-    /opt/kaiming-tools/bin/kaiming_version.sh
+	chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
+	/opt/kaiming-tools/bin/kaiming_version.sh
 fi
 
 if [ -e /opt/kaiming-tools/bin/start.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/start.sh 
+	chmod +x /opt/kaiming-tools/bin/start.sh
 fi
 
 if [ -e /opt/kaiming-tools/bin/dbus-cli.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/dbus-cli.sh 
+	chmod +x /opt/kaiming-tools/bin/dbus-cli.sh
 fi
 
-if pgrep -f "kaiming-system-dbus" > /dev/null; then
-    killall kaiming-system-dbus > /dev/null 2>&1
+if [ -e /opt/kaiming-tools/bin/x11-ext.sh ]; then
+	chmod +x /opt/kaiming-tools/bin/x11-ext.sh
 fi
 
-if pgrep -f "kaiming-systemproxy-dbus" > /dev/null; then
-    killall kaiming-systemproxy-dbus > /dev/null 2>&1
+if pgrep -f "kaiming-system-dbus" >/dev/null; then
+	killall kaiming-system-dbus >/dev/null 2>&1
+fi
+
+if pgrep -f "kaiming-systemproxy-dbus" >/dev/null; then
+	killall kaiming-systemproxy-dbus >/dev/null 2>&1
+fi
+
+if pgrep -f "kaiming-sessionproxy-dbus" >/dev/null; then
+	killall kaiming-sessionproxy-dbus >/dev/null 2>&1
 fi
 
 # 适配V11不可变
@@ -80,8 +102,8 @@ chmod +x /opt/kaiming-tools/bin/install_files.sh
 
 find "/opt/kaiming-tools/lib" -type f -name "ld-linux*.so*" -exec chmod +x {} \;
 
-systemctl enable $lib_path/systemd/system/org.kylin.kaiming.service
-systemctl enable $lib_path/systemd/system/org.kaiming.systemproxy.service
+systemctl daemon-reload
+systemctl enable --now org.kylin.kaiming.service >/dev/null 2>&1
 
 exit 0
 

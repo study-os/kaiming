@@ -88,16 +88,24 @@ void KMOKPackager::pack(const std::string &okFilename)
         throw KMException(okEngine + " is missing.");
     }
 
-    KMFileUtils::rmRfAll(d->m_cacheDir);
+    if (!KMFileUtils::isEmptyDirectory(d->m_cacheDir))
+    {
+        // KMFileUtils::rmRfAll(d->m_cacheDir);
+        fs::remove_all(d->m_cacheDir);
+        KMInfo("clear cache : " + d->m_cacheDir);
+    }
+    KMInfo("mkpath : " + d->m_cacheDir);
     KMFileUtils::mkpath(d->m_cacheDir);
 
     d->m_okPackage = KMStringUtils::buildFilename(d->m_cacheDir, okFilename);
+    KMDebug("delete old " + d->m_okPackage);
     std::error_code ec;
     if (fs::exists(d->m_okPackage) && !fs::remove(d->m_okPackage, ec))
     {
         throw KMException(ec.message());
     }
 
+    KMDebug("copy file " + okEngine + " to " + d->m_okPackage);
     if (!fs::copy_file(okEngine, d->m_okPackage, ec))
     {
         throw KMException(ec.message());

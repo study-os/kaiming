@@ -47,9 +47,11 @@ typedef struct
 
     std::string kind;  /// 软件类型, 如 app, runtime，目前通过id以.分隔符的尾部进行确认。
                                                   /// 尾部为runtime,platform,则为 BASE_TYPE_RUNTIME, 尾部为base，则为 BASE_TYPE_BASE，否则为 BASE_TYPE_APP
-    bool isSpecialVersion;    //是否为指定版本
+    bool isSpecialVersion = false;    //是否为指定版本
     std::string baseInstallDir;
-    bool isForceInstall;
+    bool isForceInstall = false;
+    bool isSysapp = false;
+    bool isHostapp = false;
 } KMRef;
 
 

@@ -22,18 +22,40 @@ public:
     ~KMRunnerOnce() = default;
 
     /**
-    * @brief 应用是否已运行
-    * @return true 成功 false 失败
+     * @brief 再次运行应用
+     * @param appid 应用ID
+     * @param commandArgs 运行命令及参数
+     * @param sockPath 套接字路径
+     * @param envs 环境变量
+     * @return true 成功 false 失败
     */
-    static bool isAlreadyRun(const std::string &appId, std::string &containerid);
+    static bool run(const std::string &appid, const std::string &commandArgs, const std::string &sockPath, const std::vector<std::string> &envs);
 
     /**
-     * @brief 再次运行
+    * @brief 应用是否已运行
+    * @param appid 应用ID
+    * @param containerid 容器ID
+    * @return true 成功 false 失败
+    */
+    static bool isAlreadyRun(const std::string &appid, std::string &containerid);
+
+    /**
+     * @brief 运行命令
+     * @param cmd 运行命令
+     * @return true 成功 false 失败
+    */
+    static bool runCmd(const std::string &cmd);
+
+    /**
+     * @brief 组装二次运行命令
      * @param containerid 容器id
      * @param commandArgs 运行命令及参数
+     * @param sockPath 套接字路径
+     * @param envs 环境变量
+     * @param cmd 输出的命令字符串
      * @return true 成功 false 失败
-     */
-    static bool runOnce(const std::string &containerid, const std::string &commandArgs);
+    */
+    static bool assembleRunOnceCmd(const std::string &containerid, const std::string &commandArgs, const std::string &sockPath, const std::vector<std::string> &envs, std::string &cmd);
 };
 
 #endif

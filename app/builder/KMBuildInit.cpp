@@ -72,7 +72,6 @@ void KMBuildInit::Options::postParseHook()
         exit(EXIT_SUCCESS);
     }
 
-
     //检查app的version
     if (!m_version.empty())
     {
@@ -145,6 +144,9 @@ public:
     std::string m_metadataFile;
 
     bool m_disableKysec = false;
+
+    // 依赖包的环境变量
+    std::map<std::string, std::string> m_envsOfDepends;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(build-init, KMBuildInit)
@@ -335,7 +337,7 @@ void KMBuildInit::init(int argc, char **argv)
         //     throw KMException("Please install it manually: sudo kaiming install " 
         //                     + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
         // }
-        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
+        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
         {
             throw KMException("Please install it manually: sudo kaiming install " 
                 + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
@@ -381,7 +383,7 @@ void KMBuildInit::init(int argc, char **argv)
             //     throw KMException("Please install it manually: sudo kaiming install " 
             //                      + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
             // }
-            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
+            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
             {
                 throw KMException("Please install it manually: sudo kaiming install " 
                     + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
@@ -476,6 +478,8 @@ int KMBuildInit::run()
     // 生成info.json文件
     generateMetadata();
 
+    KMProcessUtils::spawn("sync", {}, true);
+
     KMTrace("KMBuildInit::run invoke end");
     return EXIT_SUCCESS;
 }
@@ -511,7 +515,7 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
         //     throw KMException("Please install it manually: sudo kaiming install " 
         //                         + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
         // }
-        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", name }))
+        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
         {
             throw KMException("Please install it manually: sudo kaiming install " 
                 + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
@@ -586,7 +590,8 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
         {
             fs::create_directories(dest_file);
         }
-        KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"), dest_file);    
+        // KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"), dest_file);
+        KMFileUtils::rsyncDir(dependFiles, dest_file);    
         all_depends.push_back(depend);
         //递归
         std::vector<std::string> depends_tmp = dependJson.annotations.depends;
@@ -594,7 +599,74 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
         {
             addDependsForApp(depends_tmp,all_depends);
         }
+
+        // dependJson.envs可能已经包含了depends依赖引入的环境变量，故此处追加
+        for (auto& env : dependJson.envs)
+        {
+            KMBuildInit::addEnv(d->m_envsOfDepends, env.first, env.second);
+        }
     }
+}
+
+void KMBuildInit::addEnv(std::map<std::string, std::string>& envs, const std::string &key, const std::string &value)
+{
+    std::string newValue = value;
+    while (KMStringUtils::contains(newValue, "$"))
+    {
+        // value值如：$PATH:/app/bin 或 /app/bin:$PATH 或 $HOME/.config
+        size_t start = newValue.find_first_of('$');
+        size_t end_colon = newValue.find_first_of(':', start);
+        size_t end_slash = newValue.find_first_of('/', start);
+        size_t end = end_colon < end_slash ? end_colon : end_slash;
+
+        std::string keyOfEnv;
+        std::string replaceKey;
+        if (std::string::npos == end)
+        {
+            keyOfEnv = newValue.substr(start);
+            replaceKey = keyOfEnv;
+            keyOfEnv = keyOfEnv.substr(1);
+        }
+        else
+        {
+            keyOfEnv = newValue.substr(start, end - start);
+            if (end_colon == end)
+            {
+                replaceKey = keyOfEnv + ":";
+            }
+            else if (end_slash == end)
+            {
+                replaceKey = keyOfEnv + "/";
+            }
+            keyOfEnv = keyOfEnv.substr(1);
+        }
+
+        std::string old = envs[keyOfEnv];
+        if (!old.empty() && KMStringUtils::endsWith(replaceKey, ":"))
+        {
+            old += ":";
+        }
+        else if (!old.empty() && KMStringUtils::endsWith(replaceKey, "/"))
+        {
+            old += "/";
+        }
+        KMStringUtils::replace(newValue, replaceKey, old);
+    }
+
+    if (KMStringUtils::startsWith(newValue, ":"))
+    {
+        // value值如：:/app/bin，则认为是在原基础上追加；
+        std::string old = envs[key];
+        newValue = old + newValue;
+    }
+    else if (KMStringUtils::endsWith(newValue, ":"))
+    {
+        // value值如：/app/bin:，则认为是在原基础上增加前缀；
+        std::string old = envs[key];
+        newValue = newValue + old;
+    }
+
+    envs[key] = newValue;
 }
 
 void KMBuildInit::addDependsForDepend(const std::vector<std::string> &depends)
@@ -612,7 +684,8 @@ void KMBuildInit::addDependsForDepend(const std::vector<std::string> &depends)
 
         std::string dependDeployPath = getDependPath(depend);
         std::string dependFiles = KMStringUtils::buildFilename(dependDeployPath, "files");
-        KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"),d->m_filesDir);
+        // KMFileUtils::cpRfAllStar(KMStringUtils::buildFilename(dependFiles,"*"),d->m_filesDir);
+        KMFileUtils::rsyncDir(dependFiles, d->m_filesDir);
 
         std::vector<std::string> dependFilesList = KMFileUtils::getDirFiles(dependFiles);
         KMStringUtils::replace(dependFilesList, dependFiles, d->m_filesDir);
@@ -678,12 +751,14 @@ void KMBuildInit::generateMetadata()
     {
         doc.runtime = "";
     }
+    doc.version = d->m_kmOptions->m_version;
     doc.annotations.privilege = d->m_kmOptions->m_kylin_privilege;
     doc.annotations.sysapp = d->m_kmOptions->m_kylin_sysapp;
     if (d->m_kmOptions->m_type == BASE_TYPE_DEPEND)
     {
         doc.annotations.depends = d->m_kmOptions->m_depends;
     }
+    doc.envs = d->m_envsOfDepends;
 
     doc.saveFile(KMStringUtils::buildFilename(d->m_kmOptions->m_buildDir, "info.json"));
 

@@ -17,9 +17,26 @@
 #include "KMLogger.h"
 
 static map<string, string> globalAppRefTypeMap = {
-    { "org.kde.ark", "app" },        { "org.kde.elisa", "app" },    { "org.kde.filelight", "app" }, { "org.kde.haruna", "app" },   { "org.kde.isoimagewriter", "app" }, { "org.kde.itinerary", "app" },         { "org.kde.kamoso", "app" },
-    { "org.kde.kapman", "app" },     { "org.kde.kcalc", "app" },    { "org.kde.kclock", "app" },    { "org.kde.kigo", "app" },     { "org.kde.kolourpaint", "app" },    { "org.kde.konsole", "app" },           { "org.kde.krdc", "app" },
-    { "org.kde.kronometer", "app" }, { "org.kde.kweather", "app" }, { "org.kde.okular", "app" },    { "org.kde.palapeli", "app" }, { "top.openkylin.Clock", "app" },    { "top.openkylin.PhotoViewer", "app" },
+    { "org.kde.ark", "app" },
+    { "org.kde.elisa", "app" },
+    { "org.kde.filelight", "app" },
+    { "org.kde.haruna", "app" },
+    { "org.kde.isoimagewriter", "app" },
+    { "org.kde.itinerary", "app" },
+    { "org.kde.kamoso", "app" },
+    { "org.kde.kapman", "app" },
+    { "org.kde.kcalc", "app" },
+    { "org.kde.kclock", "app" },
+    { "org.kde.kigo", "app" },
+    { "org.kde.kolourpaint", "app" },
+    { "org.kde.konsole", "app" },
+    { "org.kde.krdc", "app" },
+    { "org.kde.kronometer", "app" },
+    { "org.kde.kweather", "app" },
+    { "org.kde.okular", "app" },
+    { "org.kde.palapeli", "app" },
+    { "top.openkylin.Clock", "app" },
+    { "top.openkylin.PhotoViewer", "app" },
 };
 
 static map<string, string> globalRuntimeRefTypeMap = {
@@ -38,7 +55,9 @@ static map<string, string> globalRuntimeRefTypeMap = {
     { "top.wine.Sdk", "runtime" },
 };
 
-KMUtil::KMUtil() { }
+KMUtil::KMUtil()
+{
+}
 
 /**
  * @brief : 查找可执行文件路径
@@ -51,10 +70,10 @@ KMUtil::KMUtil() { }
  *          /usr/sbin
  *          /bin
  *          /sbin
- */ 
+ */
 static std::string searchExecutable(const std::string &exe)
 {
-    char * path = std::getenv("PATH");
+    char *path = std::getenv("PATH");
     std::vector<std::string> binDirs;
     if (path && path[0] != '\0')
     {
@@ -76,7 +95,7 @@ static std::string searchExecutable(const std::string &exe)
 
     std::string result;
 
-    for (const std::string& binDir : binDirs)
+    for (const std::string &binDir : binDirs)
     {
         std::string execPath = KMStringUtils::buildFilename(binDir, exe);
         fs::path p(execPath);
@@ -96,7 +115,7 @@ static std::string searchExecutable(const std::string &exe)
     return result;
 }
 
-static std::string packageArch(const std::string& platformArch)
+static std::string packageArch(const std::string &platformArch)
 {
     std::string arch = platformArch;
 
@@ -152,15 +171,15 @@ static string get_kernel_arch()
     }
     else if (mstr == "mips")
     {
-#  if G_BYTE_ORDER == G_LITTLE_ENDIAN
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
         arch = "mipsel";
-#  endif
+#endif
     }
     else if (mstr == "mips64")
     {
-#  if G_BYTE_ORDER == G_LITTLE_ENDIAN
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
         arch = "mips64el";
-#  endif
+#endif
     }
 
     return arch;
@@ -170,7 +189,7 @@ static string get_kernel_arch()
 /**
  * @brief : 获取当前主机对应的开明包arch信息
  * @note  : 注意此方法仅用于开明包arch使用，不是真正的主机架构值；如主机架构aarch64会转换为arm64
- */ 
+ */
 const string KMUtil::kmGetArch()
 {
 #if defined(__i386__)
@@ -180,11 +199,11 @@ const string KMUtil::kmGetArch()
 #elif defined(__aarch64__)
     return "arm64";
 #elif defined(__arm__)
-#  if G_BYTE_ORDER == G_LITTLE_ENDIAN
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
     return "arm";
-#  else
+#else
     return "armeb";
-#  endif
+#endif
 #else
     return packageArch(get_kernel_arch());
 #endif
@@ -198,22 +217,28 @@ const string KMUtil::kmGetDefaultModule()
 bool KMUtil::isJsonFile(const string &filePath)
 {
     std::ifstream file(filePath);
-    if (!file.is_open()) {
+    if (!file.is_open())
+    {
         std::cerr << "Failed to open file: " << filePath << std::endl;
         return false;
     }
 
-    try {
+    try
+    {
         json j = json::parse(file);
         return true;
-    } catch (const json::parse_error& e) {
+    }
+    catch (const json::parse_error &e)
+    {
         kmlogger.error("Failed to parse json file: %s", e.what());
         return false;
-    } catch (...) {
+    }
+    catch (...)
+    {
         kmlogger.error("Unknown error while parsing JSON");
         return false;
     }
-}   
+}
 
 bool KMUtil::isZero(double value, double tolerance)
 {
@@ -240,20 +265,22 @@ std::string KMUtil::getCurrentLocale()
 {
     // 获取全局的语言环境
     std::locale currentLocale = std::locale();
-    
+
     // 获取当前语言环境的名称
     std::string localeName = currentLocale.name();
 
     // 查找'.'的位置
     std::size_t pos = localeName.find('.');
-    
+
     // 如果找到了'.'，则返回第一个部分，否则返回整个字符串
-    if (pos != std::string::npos) {
+    if (pos != std::string::npos)
+    {
         return localeName.substr(0, pos);
-    } else {
+    }
+    else
+    {
         return localeName;
     }
-    
 }
 
 void KMUtil::removeDuplicateValues(vector<string> &refVector)
@@ -267,7 +294,7 @@ void KMUtil::removeDuplicateValues(vector<string> &refVector)
 
 bool KMUtil::isOfflinePackageSourceType(const std::string &ref)
 {
-    if (KMStringUtils::endsWithForRef(ref, ".layer")  || KMStringUtils::endsWithForRef(ref, ".ok"))
+    if (KMStringUtils::endsWithForRef(ref, ".layer") || KMStringUtils::endsWithForRef(ref, ".ok"))
     {
         return true;
     }
@@ -518,7 +545,7 @@ KMPMRef KMUtil::parseKMPMRef(const std::string &ref)
 {
     KMPMRef kmRef;
     std::vector<std::string> tokens;
-    std::stringstream ss(ref); 
+    std::stringstream ss(ref);
     std::string token;
 
     KMPackageSourceType packageSourceType = getPackageSourceType(ref);
@@ -626,7 +653,6 @@ KMPMRef KMUtil::parseSummaryKMPMRef(const std::string &ref)
         {
             throw std::invalid_argument("Invalid reference format: channel:id is required.");
         }
-
     }
     else
     {
@@ -698,7 +724,7 @@ std::string KMUtil::dupKMPMCompletedRef(const KMPMRef &pmRef)
         .append(pmRef.ref.module)
         .append("/")
         .append(pmRef.ref.version);
-    
+
     return completedRef;
 }
 
@@ -730,7 +756,7 @@ KMRef KMUtil::constructRef(const std::string &name, const std::string &channel, 
     }
 
     ref.version = version;
-    
+
     if (arch.empty())
     {
         ref.arch = KMUtil::kmGetArch();
@@ -1034,8 +1060,10 @@ GBytes *KMUtil::readAllBytesByFd(int fd, std::string &errMsg)
     return g_mapped_file_get_bytes(mfile);
 }
 
-#define DECIMAL_STR_MAX(type) (2 + (sizeof(type) <= 1 ? 3 : sizeof(type) <= 2 ? 5 : sizeof(type) <= 4 ? 10 : sizeof(type) <= 8 ? 20 : sizeof(int[-2 * (sizeof(type) > 8)])))
-
+#define DECIMAL_STR_MAX(type) (2 + (sizeof(type) <= 1 ? 3 : sizeof(type) <= 2 ? 5  \
+                                                        : sizeof(type) <= 4   ? 10 \
+                                                        : sizeof(type) <= 8   ? 20 \
+                                                                              : sizeof(int[-2 * (sizeof(type) > 8)])))
 
 /* 有时这是/var/run-->/run，它是一个符号链接，当我们将其作为路径传递到沙箱时会引起奇怪的问题 */
 std::string KMUtil::getRealXdgRuntimeDir()
@@ -1279,7 +1307,7 @@ std::string KMUtil::formatExecString(const std::string &input, const std::string
     while (iss >> std::noskipws >> token[0])
     {
         char ch = token[0];
-        if (ch == '"' )
+        if (ch == '"')
         {
             insideQuotes = !insideQuotes;
             if (!insideQuotes)
@@ -1330,6 +1358,7 @@ std::string KMUtil::formatExecString(const std::string &input, const std::string
         }
 
         tokens.push_back(refId);
+        tokens.push_back("--");
 
         for (size_t i = 1; i < argsLen; i++)
         {
@@ -1459,4 +1488,54 @@ void KMUtil::replaceInt(std::optional<std::vector<int64_t>> &param, const int64_
             }
         }
     }
+}
+
+/**
+ * @brief 获取当前工作目录
+ * @param cwd 当前工作目录
+ * @return true 成功 false 失败 
+*/
+bool KMUtil::getCwdDir(std::string &cwd)
+{
+    try
+    {
+        cwd = fs::current_path().string();
+    }
+    catch (const fs::filesystem_error &e)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * @brief 获取家目录
+ * @param home 家目录 
+ * @return true 成功 false 失败 
+*/
+bool KMUtil::getHomeDir(std::string &homeDir)
+{
+    auto home = getenv("HOME");
+    if (home == nullptr)
+    {
+        if (getuid() == 0)
+        {
+            homeDir = "/root";
+        }
+        else
+        {
+            return false;
+        }
+    }
+    else
+    {
+        homeDir = std::string(home);
+    }
+    if (!fs::exists(homeDir))
+    {
+        return false;
+    }
+
+    return true;
 }

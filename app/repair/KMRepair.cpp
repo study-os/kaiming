@@ -53,7 +53,6 @@ public:
     string m_sideload;
     vector<string> m_vecRefs;
     std::string m_remote;
-    std::string m_arch;
 
 };
 
@@ -84,7 +83,6 @@ void KMRepair::Options::addOptions()
     addOption("help","h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display help options"));
 
     //应用选项
-    addOption("arch","",KMOption::value<std::string>(&m_arch),_("specify architecture"));
 
     //位置选项
     addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
@@ -100,7 +98,6 @@ public:
     map<string, KMRef> map_refs;
     shared_ptr<KMOSTreeHandler> ostree_handler;
     std::shared_ptr<KMPackageManager> m_packageManager;
-    std::string m_arch;
     std::string m_remoteRepoName;
     std::string m_repoIndexUrl;
     std::string m_repoIndexLocalGzPath;
@@ -162,7 +159,6 @@ int KMRepair::start(const vector<string> &vectorIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
-    pmOptions.arch = d->m_options->m_arch;
     int ret = d->m_packageManager->processTask(TASK_TYPE_REPAIR, vectorIds, pmOptions);
     
     return ret;
@@ -182,7 +178,6 @@ void KMRepair::Options::checkUnknownOptions(int argc, char** argv)
 {
     std::unordered_set<std::string> validOptions = {
         "--help", "-h",
-        "--arch",
         "--loglevel",
         "--verbose", "-v",
     };

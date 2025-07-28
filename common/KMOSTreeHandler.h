@@ -2,7 +2,7 @@
  * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
  *
  * kaiming is licensed under the GPL v2.0+.
- * 
+ *
  * See the LICENSE file for more details.
  */
 
@@ -37,16 +37,16 @@ typedef struct _ProgressStatus
 
     char *ostreeStatus; /* only sent by OSTree when the pull ends (with or without an error) */
     guint64 startTime;
-    guint64 bytesTransferred;       /* every and all transferred data (in bytes) */
+    guint64 bytesTransferred;     /* every and all transferred data (in bytes) */
     guint64 fetchedDeltaPartSize; /* the size (in bytes) of already fetched static deltas */
     guint64 totalDeltaPartSize;   /* the total size (in bytes) of static deltas */
 
     guint outstandingWrites; /* all missing writes (sum of outstanding content, metadata and delta writes) */
-    uint32_t fetched;         /* sum of content + metadata fetches */
-    uint32_t requested;       /* sum of requested content + metadata fetches */
+    uint32_t fetched;        /* sum of content + metadata fetches */
+    uint32_t requested;      /* sum of requested content + metadata fetches */
 
     guint outstandingMetadataFetches; /* missing metadata-only fetches */
-    guint metadataFetched;             /* the number of fetched metadata objects */
+    guint metadataFetched;            /* the number of fetched metadata objects */
     guint totalDeltaParts;
 
     /* Self-progress-reporting fields, not from OSTree */
@@ -87,6 +87,15 @@ public:
      * @return string
      */
     string getRemoteUrl(const string &remoteName);
+
+    /**
+     * @brief Get the Local Remote Url object
+     *
+     * @param configPath
+     * @param remoteName
+     * @return std::string
+     */
+    std::string getLocalRemoteUrl(const std::string &configPath, const std::string &remoteName);
 
     /**
      * @brief 数据同步，同步之后数据为压缩格式，执行完成后需要 checkout，同步函数
@@ -142,9 +151,27 @@ public:
 
     void updateProgress();
 
+    /**
+     * @brief 获取 remote 对应已安装的所有 app 和 runtime
+     *
+     * @param remoteName
+     * @return map<string, KMRef>:
+     *  key：commit
+     *  value：ref 结构体
+     */
+    map<string, KMRef> getLocalRefs(const string &remoteName);
+
+    static void replaceRef(std::string &ref);
+
+    /**
+     * @brief       Get Ostree the Branch Timestamp
+     * @param       branch_name : 分支名， 比如："stable/x86_64/app/com.qq.QQmusic/binary/1.1.5"
+     * @return      std::string ： 返回时间戳
+     */
+    std::string getBranchTimestamp(std::string& branchName);
+
 private:
     void initProgress();
-    void replaceRef(std::string& ref);
 
 private:
     class Private;

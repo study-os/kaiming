@@ -86,6 +86,7 @@ class KMVersion
 {
 public:
     KMVersion(uint64_t major = 0, uint64_t minor = 0, uint64_t patch = 0, uint64_t secure = 0, const std::string &prerelease = "", const std::string buildMeta = "");
+    KMVersion(uint64_t major, uint64_t minor, uint64_t patch, uint64_t secure, const std::string& majorStr, const std::string& minorStr, const std::string &patchStr, const std::string &secureStr, const std::string &prerelease, const std::string buildMeta);
 
     uint64_t getMajor();
     uint64_t getMinor();
@@ -192,6 +193,10 @@ private:
     uint64_t m_minor;
     uint64_t m_patch;
     uint64_t m_secure;
+    std::string m_majorStr;
+    std::string m_minorStr;
+    std::string m_patchStr;
+    std::string m_secureStr;
     KMPrereleaseDesc m_prerelease;
     std::string m_buildMeta;
 };

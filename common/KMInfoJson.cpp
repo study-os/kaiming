@@ -46,9 +46,19 @@ bool KMInfoJson::InfoBase::checkVersion(const InfoBase &ver)
 
 void KMInfoJson::loadFile(const std::string &jsonFile)
 {
-    m_root = KMJsonHelper::loadFile(jsonFile);
+    fs::path filePath(jsonFile);
+    if (!fs::exists(filePath)) {
+        throw KMException("File does not exist: " + jsonFile);
+    }
 
-    fromJson();
+    try {
+        m_root = KMJsonHelper::loadFile(jsonFile);
+        fromJson();
+    } catch (const KMException& e) {
+        throw;
+    } catch (const std::exception& e) {
+        throw KMException("JSON processing error: " + std::string(e.what()));
+    }
 }
 
 void KMInfoJson::saveFile(const std::string &jsonFile)
@@ -175,6 +185,7 @@ void KMInfoJson::parseAnnotations()
         KMJsonHelper annotions(m_root["annotations"]);
         annotations.privilege = annotions.getBoolValue("kylin.privilege", false);
         annotations.sysapp = annotions.getBoolValue("kylin.sysapp", false);
+        annotations.polkit = annotions.getBoolValue("kylin.polkit", false);        
         annotations.depends = annotions.getStringListValue("kylin.depends");
         annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
         annotations.service = annotions.getStringListValue("service");
@@ -306,6 +317,7 @@ void KMInfoJson::annotationsToJson()
         KMJsonHelper annotationsHelper(m_root["annotations"]);
         annotationsHelper.setBoolValue("kylin.privilege", annotations.privilege, annotations.privilege);
         annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
+        annotationsHelper.setBoolValue("kylin.polkit", annotations.polkit, annotations.polkit);        
         annotationsHelper.setBoolValue("kylin.hostapp", annotations.hostapp, annotations.hostapp);
         annotationsHelper.setStringListValue("kylin.depends", annotations.depends);
         annotationsHelper.setStringListValue("service", annotations.service);

@@ -5,7 +5,7 @@
 #include <unistd.h>
 #include <sys/utsname.h>
 
-#include "KMCheckOverlayIndex.h"
+#include "KMOverlay.h"
 
 namespace fs = std::filesystem;
 

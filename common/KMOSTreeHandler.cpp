@@ -11,6 +11,7 @@
 #include <sys/stat.h>  // For chmod
 #include <iostream>
 #include <queue>
+#include <glib.h>
 
 #include "common/KMLogger.h"
 
@@ -130,21 +131,54 @@ string KMOSTreeHandler::readLatestCommit(const string &refCompletedId)
     return outRes;
 }
 
-string KMOSTreeHandler::getRemoteUrl(const string &remoteName)
+std::string KMOSTreeHandler::getRemoteUrl(const string &remoteName)
 {
-    if (!d->m_ostreeRepo)
+    if (!d->m_ostreeRepo || remoteName.empty())
     {
         return "-";
     }
 
-    unique_ptr<char> remote_url = nullptr;
-    char *tmp_url = remote_url.get();
-    g_clear_error(&d->m_error);
-    if (!ostree_repo_remote_get_url(d->m_ostreeRepo, remoteName.data(), &tmp_url, &d->m_error))
+    char *tmp_url = nullptr;
+    if (!ostree_repo_remote_get_url(d->m_ostreeRepo, remoteName.c_str(), &tmp_url, &d->m_error))
     {
         return "-";
     }
-    return string(tmp_url);
+
+    std::string cached_url(tmp_url);
+    g_free(tmp_url);
+
+    std::string configPath = "/opt/kaiming/repo/config";
+    std::string local_url = getLocalRemoteUrl(configPath, remoteName);
+
+    if (local_url != cached_url && local_url != "-")
+    {
+        return local_url;
+    }
+
+    return cached_url;
+}
+
+std::string KMOSTreeHandler::getLocalRemoteUrl(const std::string &configPath, const std::string &remoteName)
+{
+    GKeyFile *keyfile = g_key_file_new();
+    if (!g_key_file_load_from_file(keyfile, configPath.c_str(), G_KEY_FILE_NONE, nullptr))
+    {
+        g_key_file_free(keyfile);
+        return "-";
+    }
+
+    std::string group = "remote \"" + remoteName + "\"";
+    gchar *url = g_key_file_get_string(keyfile, group.c_str(), "url", nullptr);
+    g_key_file_free(keyfile);
+
+    if (!url)
+    {
+        return "-";
+    }
+
+    std::string result(url);
+    g_free(url);
+    return result;
 }
 
 void KMOSTreeHandler::replaceRef(std::string& ref) {
@@ -173,7 +207,19 @@ bool KMOSTreeHandler::pull(const string &remoteName, vector<string> vecRefs, Cal
         bool ostreePullRes = ostree_repo_pull(d->m_ostreeRepo, remoteName.c_str(), refs, OSTREE_REPO_PULL_FLAGS_NONE, d->m_pullProgress, nullptr, &d->m_error);
         if (!ostreePullRes)
         {
-            KMError(d->m_error->message);
+            if (d->m_error != nullptr)
+            {
+                std::cerr << "ostree pull failed: " << d->m_error->message << std::endl;
+                kmlogger.error("ostree pull failed: %s", d->m_error->message);
+                g_error_free(d->m_error);
+                d->m_error = nullptr;
+            }
+            else
+            {
+                std::cerr << "ostree pull failed with unknown error" << std::endl;
+                kmlogger.error( "ostree pull failed with unknown error");
+            }
+
             return false; 
         }
     }
@@ -291,3 +337,162 @@ void KMOSTreeHandler::initProgress()
 
     g_signal_connect(d->m_pullProgress, "changed", G_CALLBACK(progress_change), (gpointer)this);
 }
+
+map<string, KMRef> KMOSTreeHandler::getLocalRefs(const string &remoteName)
+{
+    map<string, KMRef> mapRef;
+
+    g_autoptr(GHashTable) table = NULL;
+    g_clear_error(&d->m_error);
+    if (!ostree_repo_list_refs(d->m_ostreeRepo, nullptr, &table, nullptr, &d->m_error))
+    {
+        return mapRef;
+    }
+
+    if (!table)
+    {
+        return mapRef;
+    }
+
+    gpointer key, value;
+    GHashTableIter iter;
+    g_hash_table_iter_init(&iter, table);
+    while (g_hash_table_iter_next(&iter, &key, &value))
+    {
+        KMRef ref;
+        char *refspec = (char *)key;
+        char *checksum = (char *)value;
+
+        list<string> listStr = KMUtil::split(refspec, ':');
+
+      
+
+
+        if (listStr.size() != 2)
+        {
+            continue;
+        }
+
+        list<string> refDescrible = KMUtil::split(listStr.back(), '/');
+
+        if (refDescrible.size() != 6)//  原为4
+        {
+            continue;
+        }
+        ref.branch = refDescrible.front();
+        refDescrible.pop_front();
+
+        ref.arch = refDescrible.front();
+        refDescrible.pop_front();
+       
+        ref.kind = refDescrible.front();
+        refDescrible.pop_front();
+
+        ref.id = refDescrible.front();
+        refDescrible.pop_front();
+
+        ref.module = refDescrible.front();
+        refDescrible.pop_front();
+ 
+        ref.version = refDescrible.front();
+        refDescrible.pop_front();
+
+        mapRef[checksum] = ref;
+        g_hash_table_iter_steal(&iter);
+    }
+    return mapRef;
+}
+
+std::string KMOSTreeHandler::getBranchTimestamp(std::string& targetBranch) {
+    g_autoptr(GError) error = nullptr;
+
+    replaceRef(targetBranch); // '+' -> '--'
+
+    char *refs[2] = { const_cast<char*>(targetBranch.c_str()), nullptr };
+    if (!ostree_repo_pull(d->m_ostreeRepo, REPO_NAME, refs, OSTREE_REPO_PULL_FLAGS_COMMIT_ONLY, nullptr, nullptr, &error))
+    {
+        // g_printerr("Pull failed: %s\n", error->message);
+        kmlogger.error("Pull failed: %s\n", error->message);
+        return "";
+    }
+
+    g_autofree gchar *commit_id = nullptr;
+    if (!ostree_repo_resolve_rev(d->m_ostreeRepo, targetBranch.c_str(), FALSE, &commit_id, &error)) {
+        kmlogger.error("Failed to resolve branch %s: %s\n", targetBranch.c_str(), error->message);
+        return "";
+    }
+
+    g_autoptr(GVariant) commit_variant = nullptr;
+    if (!ostree_repo_load_commit(d->m_ostreeRepo, commit_id, &commit_variant, nullptr, &error)) {
+        kmlogger.error("Failed to load commit %s: %s\n", commit_id, error->message);
+        return "";
+    }
+
+    gint64 timestamp = ostree_commit_get_timestamp(commit_variant);
+
+    char buf[64] = { 0 };
+    time_t t = timestamp;
+    struct tm tm;
+    gmtime_r(&t, &tm);
+    strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+    return std::string(buf);
+}
+
+// std::string KMOSTreeHandler::getBranchTimestamp(const char *target_branch) {
+//     HZ_PROFILE_FUNCTION();
+
+//     g_autoptr(GError) error = nullptr;
+//     g_autoptr(GBytes) summaryBytes = nullptr;
+//     g_autoptr(GBytes) sigBytes = nullptr;
+
+//     if (!ostree_repo_remote_fetch_summary(d->m_ostreeRepo, REPO_NAME, &summaryBytes, &sigBytes, NULL, &error)) {
+//         g_printerr("Failed to fetch summary: %s\n", error->message);
+//         return "";
+//     }
+
+//     g_autofree char *summaryPath = g_strdup("/opt/kaiming/repo/summary");
+//     FILE *fp = fopen(summaryPath, "wb");
+//     if (!fp) {
+//         g_printerr("Failed to create summary file\n");
+//         return "";
+//     }
+//     fwrite(g_bytes_get_data(summaryBytes, NULL), 1, g_bytes_get_size(summaryBytes), fp);
+//     fclose(fp);
+
+//     std::string cmd = "ostree summary --view --repo=" + std::string("/opt/kaiming/repo") + " | grep -A 5 '* " + target_branch + "' | grep 'Timestamp'";
+
+//     std::array<char, 128> buffer;
+//     std::string rawTimestamp;
+//     std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd.c_str(), "r"), pclose);
+//     if (!pipe)
+//     {
+//         return "";
+//     }
+//     while (fgets(buffer.data(), buffer.size(), pipe.get()))
+//     {
+//         rawTimestamp += buffer.data();
+//     }
+
+//     std::string timestamp;
+//     const char* p = rawTimestamp.c_str();
+
+//     while (*p && isspace(*p)) p++;
+
+//     if (strncmp(p, "Timestamp", 9) == 0) {
+//         p += 9;
+//         while (*p && *p != ':') p++;
+//         if (*p == ':') {
+//             p++;
+//             while (*p && isspace(*p)) p++;
+//             if (strlen(p) >= 20) {
+//                 char clean[20];
+//                 memcpy(clean, p, 10);
+//                 clean[10] = ' ';
+//                 memcpy(clean+11, p+11, 8);
+//                 timestamp.assign(clean, 19);
+//             }
+//         }
+//     }
+
+//     return timestamp;
+// }

@@ -55,11 +55,14 @@ aux_source_directory(app/uninstall SRC_APP_UNINSTALL)
 aux_source_directory(app/enter SRC_APP_ENTER)
 aux_source_directory(app/run SRC_APP_RUN)
 aux_source_directory(app/ps SRC_APP_PS)
+aux_source_directory(app/print-meta SRC_APP_PRINTMETA)
 aux_source_directory(app/kill SRC_APP_KILL)
 aux_source_directory(app/which SRC_APP_WHICH)
 aux_source_directory(app/remoteModify SRC_APP_REMOTE)
 aux_source_directory(dbus SRC_APP_DBUS)
 aux_source_directory(common SRC_COMMON)
+aux_source_directory(app/changelog SRC_APP_CHANGELOG)
+aux_source_directory(app/compare-versions SRC_APP_COMPAREVERSIONS)
 
 add_library(kaiming-common
     OBJECT
@@ -87,7 +90,9 @@ set_target_properties(kaiming-common
 add_executable(kaiming
     ${SRC_APP}
     ${SRC_APP_BUILDER}
-    #${SRC_APP_ENTER}
+    ${SRC_APP_PRINTMETA}
+    ${SRC_APP_CHANGELOG}
+    ${SRC_APP_COMPAREVERSIONS}
     $<TARGET_OBJECTS:kaiming-common>
 )
 
@@ -101,12 +106,18 @@ add_executable(kaiming-system-dbus
 add_executable(kaiming-sessionproxy-dbus
     ./dbus/gdbus/KMSessionProxy.cpp
     ./common/KMLogger.cpp
+    ./common/KMCrun.cpp
+    ./common/KMStringUtils.cpp
+    ./common/KMProcessUtils.cpp
 )
 
 # 增加SystemAsync dbus
 add_executable(kaiming-systemproxy-dbus
     ./dbus/gdbus/KMSystemProxy.cpp
     ./common/KMLogger.cpp
+    ./common/KMCrun.cpp
+    ./common/KMStringUtils.cpp
+    ./common/KMProcessUtils.cpp
 )
 
 add_dependencies(kaiming-system-dbus build_kmsysteminterface)
@@ -126,7 +137,7 @@ target_include_directories(kaiming-common PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${nlohmann_json_INCLUDE_DIRS})
 
-target_include_directories(kaiming PRIVATE
+target_include_directories(kaiming PUBLIC
     ${GLIB2_INCLUDE_DIRS}
     ${GIO2_INCLUDE_DIRS}
     ${GIO_UNIX2_INCLUDE_DIRS}
@@ -221,21 +232,20 @@ target_link_libraries(kaiming-sessionproxy-dbus PRIVATE
     ${GIO_UNIX2_LIBRARIES}
     ${CMAKE_BINARY_DIR}/dbus/kmsessionproxy.a
     ${GLIB_LIBRARIES}
+    ${UUID_LIBRARIES}
 )
 
 target_link_libraries(kaiming-systemproxy-dbus PRIVATE
     ${GIO_UNIX2_LIBRARIES}
     ${CMAKE_BINARY_DIR}/dbus/kmsystemproxy.a
     ${GLIB_LIBRARIES}
+    ${UUID_LIBRARIES}
 )
 
 # set(ETC_PATH "/opt/system/conf")
 set(ETC_PATH "/etc")
 set(LIB_PATH "/opt/system/lib")
 set(USR_SHARE_PATH "/opt/system/resource")
-execute_process(COMMAND dbusxx-xml2cpp ${CMAKE_CURRENT_SOURCE_DIR}/data/org.freedesktop.kaiming.xml --proxy=${CMAKE_CURRENT_SOURCE_DIR}/common/KMDbusProxy.h --adaptor=${CMAKE_CURRENT_SOURCE_DIR}/common/KMDbusAdptor.h)
-# execute_process(COMMAND dbusxx-xml2cpp ${CMAKE_CURRENT_SOURCE_DIR}/dbus/kmsysteminterface.xml  --adaptor=${CMAKE_CURRENT_SOURCE_DIR}/dbus/autogenserveradaptor.h)
-#execute_process(COMMAND dbusxx-xml2cpp ${CMAKE_CURRENT_SOURCE_DIR}/dbus/kmsessioninterface.xml  --adaptor=${CMAKE_CURRENT_SOURCE_DIR}/dbus/KMSessionServerAdaptor.h)
 
 # 安装二进制到 /opt/kaiming-tools/bin
 install( TARGETS kaiming
@@ -275,32 +285,31 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kylin.kaiming.service
 )
 
 # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.session.proxy.conf
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.proxy.session.conf
         DESTINATION ${ETC_PATH}/dbus-1/session.d
-)
-
-# 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.sessionsystemd.proxy.service
-        DESTINATION ${LIB_PATH}/systemd/user
+        RENAME org.kaiming.proxy.conf
 )
 
 # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.session.proxy.service
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.proxy.session.service
         DESTINATION ${USR_SHARE_PATH}/dbus-1/services
+        RENAME org.kaiming.proxy.service
+)
+
+# 安装 systme dbus 运行所需文件，没有则会开启 dbus 失败
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.proxy.system.conf
+        DESTINATION ${ETC_PATH}/dbus-1/system.d
+        RENAME org.kaiming.proxy.conf
+)
+
+# 安装 system dbus 运行所需文件，没有则会开启 dbus 失败
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.proxy.system.service
+        DESTINATION ${USR_SHARE_PATH}/dbus-1/system-services
+        RENAME org.kaiming.proxy.service
 )
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kylin.kaiming.policy
     DESTINATION ${USR_SHARE_PATH}/polkit-1/actions
-)
-
-# 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.system.proxy.conf
-        DESTINATION ${ETC_PATH}/dbus-1/system.d
-)
-
-# 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.systemproxy.service
-        DESTINATION ${LIB_PATH}/systemd/system
 )
 
 # 安装 XDG_DATA_DIRS 环境变量设置脚本
@@ -316,28 +325,19 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/60-kaimingenv.conf
         DESTINATION ${ETC_PATH}/ostree/ostree.conf.d
 )
 
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/kaiming-system-systemd.conf
-        DESTINATION ${ETC_PATH}/systemd/system.conf.d
-)
-
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/kaiming-user-systemd.conf
-        DESTINATION ${ETC_PATH}/systemd/user.conf.d
-)
-
-# 生成自启服务软链接
-# execute_process(COMMAND systemctl enable org.kylin.kaiming.service)
-
 # 安装 kaiming 命令补全脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming_completion.sh
         DESTINATION ${ETC_PATH}/bash_completion.d
 )
 
 # 安装 kaiming-custom.xml
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/doc/kaiming-custom.xml
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/resources/mime/packages/kaiming-custom.xml
         DESTINATION ${USR_SHARE_PATH}/mime/packages/
 )
 
-# execute_process(COMMAND chmod +x /etc/bash_completion.d/kaiming_completion.sh)
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/hicolor/scalable/mimetypes/application-x-kaiming.svg
+        DESTINATION ${USR_SHARE_PATH}/icons/hicolor/scalable/mimetypes/
+)
 
 # 安装 kaiming 版本检查脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming_version.sh
@@ -346,6 +346,20 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming_version.sh
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/install_files.sh
         DESTINATION /opt/kaiming-tools/bin
+)
+
+#  安装wayland兼容x11脚本
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/x11-ext.sh
+        PERMISSIONS
+        OWNER_READ OWNER_WRITE OWNER_EXECUTE
+        GROUP_READ GROUP_EXECUTE
+        WORLD_READ WORLD_EXECUTE
+        DESTINATION /opt/kaiming-tools/bin
+)
+
+#  安装pulse兼容配置
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/pulse-config
+        DESTINATION /opt/kaiming-tools/config
 )
 
 #  安装 crun 分离检查脚本
@@ -374,36 +388,10 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/shells
         FILES_MATCHING PATTERN "*.trigger"
 )
 
-# 安装其他文件
-# if(NOT EXISTS "/opt/kaiming/repo")
-#     file(MAKE_DIRECTORY /opt/kaiming)
-#     install(DIRECTORY data/repo DESTINATION /opt/kaiming/)
-# endif()
-
 # 设置 PO 文件和目标 MO 文件的路径
 # set(POT_FILE ${CMAKE_SOURCE_DIR}/po/kaiming.pot)
 set(PO_FILE ${CMAKE_SOURCE_DIR}/po/kaiming.po)
 set(MO_FILE ${CMAKE_SOURCE_DIR}/po/kaiming.mo)  # 在构建目录下生成 .mo 文件
-
-# 需要添加翻译的文件
-# set(SOURCE_FILE ../app/builder/KMBuildExport.cpp) 
-
-# # 生成pot
-# add_custom_command(
-#     # generate_pot
-#     OUTPUT ${POT_FILE}
-#     COMMAND xgettext -k_ --from-code=UTF-8 -o ${POT_FILE} ${SOURCE_FILE}
-#     DEPENDS ${SOURCE_FILE}
-#     COMMENT "Generating ${POT_FILE}"
-# )
-
-# # 更新po,文件添加需要新翻译的内容时使用
-# add_custom_command(
-#     OUTPUT ${PO_FILE}
-#     COMMAND msgmerge -U ${PO_FILE} ${POT_FILE}
-#     DEPENDS ${POT_FILE}
-#     COMMENT "Generating ${PO_FILE}"
-# )
 
 # 添加自定义命令，将 .po 文件转换为 .mo 文件
 add_custom_command(

@@ -69,7 +69,6 @@ typedef enum
     KM_ERROR_UNINSTALL_FAILED,               // Failed to uninstall app
     KM_ERROR_INSTALL_FAILED,                 // Not all the package is online package or offline package
     KM_ERROR_NO_LAYERS_FOUND,                // No layers found
-    KM_ERROR_FORCE_INSTALL,                  // Force install
     KM_ERROR_NO_MD5_FILES,                   // No md5 files
     KM_ERROR_SIGN_FAILED,                    // Sign failed
     KM_ERROR_NOT_SUPPORT_ARCH,               // Not support arch
@@ -82,7 +81,85 @@ typedef enum
     KM_ERROR_USER_ABORTED,                   // User aborted installation
     KM_ERROR_CREATE_FILE_FAILED,             // Failed to create file
     KM_ERROR_MD5_CHECK_FAILED,               // MD5 check failed
-    KM_ERROR_REPAIR_FAILED                   //Can not repair
+    KM_ERROR_REPAIR_FAILED,                  // Can not repair
+    KM_ERROR_CANNOT_UNINSTALL                // Can not uninstall
 } KMErrorCodeEnum;
+
+namespace KMErrorMsg
+{
+    const std::map<int, std::string> Messages = {
+        {KM_ERROR_NO, "没有错误，操作成功"},
+        {KM_ERROR_CHECK_ENV_FAILED, "检测系统环境失败"},
+        {KM_ERROR_GET_SUMMARY_COMMIT_FAILED, "得到摘要commit失败"},
+        {KM_ERROR_INVALID_ARGS, "非法传入参数"},
+        {KM_ERROR_NEED_NEW_VERSION, "软件包或运行时需要更新的版本"},
+        {KM_ERROR_ALREADY_INSTALLED, "系统已安装该软件包"},
+        {KM_ERROR_NOT_INSTALLED, "系统未安装软件包"},
+        {KM_ERROR_NOT_UNINSTALLED, "软件包已安装"},
+        {KM_ERROR_INSTALL_ONLY_PULLED, "软件包或运行时只拉取到本地仓库，但不安装"},
+        {KM_ERROR_DIFFERENT_REMOTE, "软件包或运行时已安装，但是来自于不同的远程仓库源"},
+        {KM_ERROR_INSTALL_SKIPPED, "软件包运行或软件或运行时因为更早的错误跳过安装"},
+        {KM_ERROR_REMOTE_NOT_FOUND, "未找到具体的远程仓库源"},
+        {KM_ERROR_RUNTIME_NOT_FOUND, "未找到运行时"},
+        {KM_ERROR_REF_NOT_FOUND, "未找到完整的ref引用"},
+        {KM_ERROR_REF_NOT_INSTALLED, "未安装指定ref"},
+        {KM_ERROR_REF_COMMIT_NOT_FOUND, "未找到ref对应的commit信息"},
+        {KM_ERROR_DOWNGRADE, "拉取的commit是一个更新包，但更新包不被允许安装"},
+        {KM_ERROR_PULL_FAILED, "拉取失败"},
+        {KM_ERROR_INVALID_REF, "非法的ref引用"},
+        {KM_ERROR_INVALID_DATA, "非法的数据"},
+        {KM_ERROR_SETUP_FAILED, "沙箱建立失败"},
+        {KM_ERROR_EXPORT_FAILED, "导出数据失败"},
+        {KM_ERROR_REMOTE_USED, "远程仓库不允许卸载"},
+        {KM_ERROR_RUNTIME_USED, "运行时不允许被卸载"},
+        {KM_ERROR_INVALID_NAME, "非法的软件包、运行时或仓库源名称"},
+        {KM_ERROR_OUT_OF_SPACE, "磁盘用尽，需要更多磁盘空间"},
+        {KM_ERROR_WRONG_USER, "错误用户试图操作，比如非root用户试图执行root权限操作"},
+        {KM_ERROR_NOT_CACHED, "得到摘要失败"},
+        {KM_ERROR_PERMISSION_DENIED, "由于系统策略，该操作不被允许"},
+        {KM_ERROR_DECOMPRESSION_FAILED, "文件解压失败"},
+        {KM_ERROR_CURL_DOWNLOAD_FAILED, "curl下载文件失败"},
+        {KM_ERROR_CURL_CHECK_URL_FAILED, "url不可用"},
+        {KM_ERROR_SUMMARY_JSON_INVALID, "summary.json无效"},
+        {KM_ERROR_LOAD_FILE_FAILED, "加载文件失败"},
+        {KM_ERROR_GET_SUBSUMMARY_GVARIANT_FAILED, "解析摘要信息失败"},
+        {KM_ERROR_GET_REF_INFO_FAILED, "获取ref信息失败"},
+        {KM_ERROR_NO_COLLECTIONID, "没有collection id"},
+        {KM_ERROR_NOTHING_TO_DO, "无事可做"},
+        {KM_ERROR_GET_COMMIT_DATA_FAILED, "获取commit数据失败"},
+        {KM_ERROR_DEPLOY_DATA_FAILED, "部署数据到系统失败"},
+        {KM_ERROR_FOUND_REMOTE_REF_FAILED, "未找到远程仓库对应的ref"},
+        {KM_ERROR_DELETE_EXPORT_FILES_FAILED, "删除exports文件失败"},
+        {KM_ERROR_DELETE_DIRECTORY_FAILED, "删除目录失败"},
+        {KM_ERROR_DELETE_DEPLOY_TAG_FAILED, "删除deploy tag失败"},
+        {KM_ERROR_DELETE_REF_TAG_FAILED, "删除ref tag失败"},
+        {KM_ERROR_PRUNE_REPO_FAILED, "精简仓库失败"},
+        {KM_ERROR_NOT_NEED_UPDATE, "不需要更新"},
+        {KM_ERROR_LOAD_METADATA_FILE_FAILED, "加载 metadata 文件失败"},
+        {KM_ERROR_UNINSTALL_FAILED, "卸载应用失败"},
+        {KM_ERROR_INSTALL_FAILED, "需要所有软件包都是离线或者在线包"},
+        {KM_ERROR_NO_LAYERS_FOUND, "无法找到layers"},
+        {KM_ERROR_NO_MD5_FILES, "签名文件不存在"},
+        {KM_ERROR_SIGN_FAILED, "软件包验证失败，拒绝安装。"},
+        {KM_ERROR_NOT_SUPPORT_ARCH, "不支持本机架构"},
+        {KM_ERROR_DEPLOY_CONFICTS, "安装冲突"},
+        {KM_ERROR_CONFIG_NOT_FOUND, "config文件未找到"},
+        {KM_ERROR_CONFIG_WRITE_FAILED, "修改config文件失败"},
+        {KM_ERROR_INVALID_PARAM, "无效参数"},
+        {KM_ERROR_SETLABEL_FAILED, "设置label失败"},
+        {KM_ERROR_GET_SAFE_MODE_FAILED, "获取安装模式失败"},
+        {KM_ERROR_USER_ABORTED, "用户忽略安装信息"},
+        {KM_ERROR_CREATE_FILE_FAILED, "创建文件失败"},
+        {KM_ERROR_MD5_CHECK_FAILED, "MD5检测失败"},
+        {KM_ERROR_REPAIR_FAILED, "repair修复失败"},
+        {KM_ERROR_CANNOT_UNINSTALL, "无法卸载该软件包"},
+    };
+
+    static std::string getErrorMessage(int errorCode)
+    {
+        auto it = Messages.find(errorCode);
+        return it != Messages.end() ? it->second : "Unknown error";
+    }
+}
 
 #endif // KMERROR_H

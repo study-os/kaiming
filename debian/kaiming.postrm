@@ -12,6 +12,14 @@ lib_path="/opt/system/lib"
 usr_share="/opt/system/resource"
 bin_path="/opt/kaiming-tools/bin"
 
+if systemctl is-active org.kylin.kaiming.service >/dev/null 2>&1; then
+    systemctl stop org.kylin.kaiming.service
+fi
+
+if systemctl is-enabled org.kylin.kaiming.service >/dev/null 2>&1; then
+    systemctl disable org.kylin.kaiming.service
+fi
+
 is_V11=0
 
 if [ -e "$input_file" ]; then
@@ -33,24 +41,23 @@ if [ $is_V11 -eq 0 ]; then
         rm "$lib_path_ln/systemd/system/org.kylin.kaiming.service"
     fi
 
-    # 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$lib_path_ln/systemd/user/org.kaiming.sessionsystemd.proxy.service" ]; then
-        rm "$lib_path_ln/systemd/user/org.kaiming.sessionsystemd.proxy.service"
+    # 移除 system dbus 运行所需文件
+    if [ -L "$usr_share_ln/dbus-1/system-services/org.kaiming.proxy.service" ]; then
+        rm "$usr_share_ln/dbus-1/system-services/org.kaiming.proxy.service"
     fi
 
-    # 安装 session dbus 运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$usr_share_ln/dbus-1/services/org.kaiming.session.proxy.service" ]; then
-        rm "$usr_share_ln/dbus-1/services/org.kaiming.session.proxy.service"
-    fi
-
-    # 安装 session dbus systemd运行所需文件，没有则会开启 dbus 失败
-    if [ -L "$lib_path_ln/systemd/system/org.kaiming.systemproxy.service" ]; then
-        rm "$lib_path_ln/systemd/org.kaiming.systemproxy.service"
+    # 移除 session dbus 运行所需文件
+    if [ -L "$usr_share_ln/dbus-1/services/org.kaiming.proxy.service" ]; then
+        rm "$usr_share_ln/dbus-1/services/org.kaiming.proxy.service"
     fi
 
     # 安装 kaiming-custom.xml
     if [ -L "$usr_share_ln/mime/packages/kaiming-custom.xml" ]; then
         rm "$usr_share_ln/mime/packages/kaiming-custom.xml"
+    fi
+
+    if [ -L "$usr_share_ln/icons/hicolor/scalable/mimetypes/application-x-kaiming.svg" ]; then
+        rm "$usr_share_ln/icons/hicolor/scalable/mimetypes/application-x-kaiming.svg"  > /dev/null 2>&1
     fi
 
     # 安装 .mo 文件到指定的系统目录

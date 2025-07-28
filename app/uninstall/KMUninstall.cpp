@@ -46,9 +46,7 @@ private:
 public:
     bool m_bHelp;
     bool m_assumeYes;
-    bool m_unusedYes;
     bool m_deleteDataYes;
-    string m_arch;
 
     string m_sideload;
     string m_repoPath;
@@ -85,8 +83,6 @@ void KMUninstall::Options::addOptions()
     addOption("assumeyes", "y", KMOption::value<bool>(&m_assumeYes)->defaultValue(false), _("automatic answer to all questions is yes"));
     //应用选项
     addOption("delete-data", "", KMOption::value<bool>(&m_deleteDataYes)->defaultValue(false), _("delete user data"));
-    addOption("unused", "", KMOption::value<bool>(&m_unusedYes)->defaultValue(false), _("delete unused dependices"));
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
 
     //位置选项
     addPositionOption("REFS", KMOption::value<std::vector<std::string>>(&m_vecRefs), -1, _("specify the application REF"));
@@ -137,9 +133,7 @@ int KMUninstall::process(const vector<string> &vectorAppIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.assumeYes = m_dPtr->m_options->m_assumeYes;
-    pmOptions.unusedYes = m_dPtr->m_options->m_unusedYes;
     pmOptions.deletedataYes = m_dPtr->m_options->m_deleteDataYes;
-    pmOptions.arch = m_dPtr->m_options->m_arch;
     pmOptions.relativeRepoPath = m_dPtr->m_options->m_repoPath;
 
     int ret = m_dPtr->m_packageManager->processTask(TASK_TYPE_UNINSTALL, vectorAppIds, pmOptions);
@@ -159,7 +153,6 @@ void KMUninstall::Options::checkUnknownOptions(int argc, char** argv)
         "--assumeyes", "-y",
         "--delete-data",
         "--unused",
-        "--arch",
         "--loglevel",
         "--verbose", "-v",
     };

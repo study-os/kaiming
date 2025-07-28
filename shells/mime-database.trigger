@@ -14,10 +14,6 @@ etc_path="/etc"
 
 . $etc_path/profile.d/kaiming.sh
 
-if command -v update-mime-database >/dev/null && test -d "$1/exports/share/mime/packages"; then
-    exec update-mime-database "$1/exports/share/mime"
-fi
-
 if command -v update-mime-database >/dev/null && test -d "$1/share/mime/packages"; then
-    exec update-mime-database "$1/share/mime"
+    update-mime-database "$1/share/mime"
 fi
