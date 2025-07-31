@@ -309,7 +309,9 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             else 
             {
                 // 如果已存在，比较版本号，保留更高的版本
-                if (KMVersion::compare(infoJson.version, it->second) > 0) // infoJson.version > it->second
+                KMVersion version1 = KMVersion::parse(infoJson.version, false);
+                KMVersion version2 = KMVersion::parse(it->second, false);
+                if (version1 > version2) // version1 > version2
                 {
                     d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
                 }

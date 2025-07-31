@@ -371,6 +371,15 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/start.sh
         DESTINATION /opt/kaiming-tools/bin
 )
 
+#  安装试用模式脚本
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/trialmode.sh
+        PERMISSIONS
+        OWNER_READ OWNER_WRITE OWNER_EXECUTE
+        GROUP_READ GROUP_EXECUTE
+        WORLD_READ WORLD_EXECUTE
+        DESTINATION /opt/kaiming-tools/bin
+)
+
 # 安装dbus客户端
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/dbus-cli.sh
         PERMISSIONS

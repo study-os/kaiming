@@ -61,6 +61,8 @@ private:
      * @brief 创建appdate子目录
      * @return true 成功 false 失败
      */
+    bool isTrialMode();
+    
     bool ensureAppDataDir();
 
     /**

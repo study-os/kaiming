@@ -62,7 +62,7 @@ void KMContainer::initTemplate()
     IDMap gidMap = IDMap{ 0, 0, 65536 };
     d_ptr->cfg.linuxConfig->uidMappings = std::vector<IDMap>{ uidMap };
     d_ptr->cfg.linuxConfig->gidMappings = std::vector<IDMap>{ uidMap };
-    d_ptr->cfg.linuxConfig->namespaces = { { "mount" }, { "uts" }, { "user" } };
+    d_ptr->cfg.linuxConfig->namespaces = { { "mount" }, { "uts" } };
     overlayRootless();
 }
 

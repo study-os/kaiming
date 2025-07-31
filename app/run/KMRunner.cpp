@@ -54,6 +54,25 @@ public:
     KMUnixSocketServer server;
 };
 
+static const std::vector<int> defCap = {
+    CAP_CHOWN,
+    CAP_DAC_READ_SEARCH,
+    CAP_FOWNER,
+    CAP_FSETID,
+    CAP_MKNOD,
+    CAP_KILL,
+    CAP_SETGID,
+    CAP_SETUID,
+    CAP_SETFCAP,
+    CAP_SETPCAP,
+    CAP_NET_BIND_SERVICE,
+    CAP_NET_ADMIN,
+    CAP_NET_RAW,
+    CAP_SYS_RAWIO,
+    CAP_SYS_CHROOT,
+    CAP_SYS_ADMIN
+};
+
 static const std::vector<int> allCap = {
     CAP_CHOWN,
     CAP_DAC_OVERRIDE,
@@ -200,6 +219,19 @@ bool KMRunner::start()
     {
         KMError("assemble process env failed");
         return false;
+    }
+
+    // 试用模式处理
+    if (isTrialMode())
+    {
+        std::string cmd = "/opt/kaiming-tools/bin/trialmode.sh " + d_ptr->appDir + " " + d_ptr->runtimeDir + " " + d_ptr->baseDir + " " + KMUtil::getLibraryDir() + " " + d_ptr->runCommands;
+        int ret = system(cmd.c_str());
+        if (ret != 0)
+        {
+            KMError("Failed to run trial mode");
+            return false;
+        }
+        return true;
     }
 
     // 判断是否已经运行,若已经运行则进入已运行的容器环境内运行
@@ -373,6 +405,20 @@ bool KMRunner::getLayersDirs()
     KMDebug("app dir: " + d_ptr->appDir + ", base dir: " + d_ptr->baseDir + ", runtime dir: " + d_ptr->runtimeDir);
 
     return true;
+}
+
+bool KMRunner::isTrialMode()
+{
+    std::ifstream cmdline("/proc/cmdline");
+    if (!cmdline.is_open())
+    {
+        KMError("failed to open /proc/cmdline");
+        return false;
+    }
+
+    std::string line;
+    std::getline(cmdline,line);
+    return line.find("live") != std::string::npos;
 }
 
 /**
@@ -565,7 +611,7 @@ bool KMRunner::setProcessCmd()
         return false;
     }
 
-    if (!setProcessCap(allCap))
+    if (!setProcessCap(defCap))
     {
         KMError("set default capability failed");
         return false;
@@ -657,6 +703,8 @@ bool KMRunner::privileged()
     //去除user命名空间才能插入ko,fanotify等功能
     d_ptr->container->rmNameSpace("user");
 
+    setProcessCap(allCap);
+
     return true;
 }
 
@@ -671,7 +719,12 @@ bool KMRunner::setProcessCap(const std::vector<int> &cap)
     d_ptr->container->setProcessBoundingCapabilities(cap);
     d_ptr->container->setProcessAmbientCapabilities(cap);
     d_ptr->container->setProcessEffectiveCapabilities(cap);
-    d_ptr->container->setProcessInheritableCapabilities(cap);
+
+    if (d_ptr->annotations.privilege)
+    {
+        d_ptr->container->setProcessInheritableCapabilities(cap);
+    }
+
     d_ptr->container->setProcessPermittedCapabilities(cap);
 
     return true;
