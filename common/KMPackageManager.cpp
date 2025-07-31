@@ -916,6 +916,10 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                 {
                     pmRef.ref.arch = arch;
                 }
+                else if (KMUtil::kmGetArch() == "longarch64" && arch == "long64")
+                {
+                    pmRef.ref.arch = arch;
+                }
             }
 
             pmRef.completedRef = KMUtil::dupKMPMCompletedRef(pmRef);
@@ -5910,11 +5914,14 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
         }
     }
 
+    std::string bakpath = exportPath + "_bak"; 
     // 将修改后的内容写回 .desktop 文件
-    if (!setDataToKVFile(exportPath, desktopDatas))
+    if (!setDataToKVFile(bakpath, desktopDatas))
     {
         kmlogger.error("Desktop file modified failed.");
     }
+
+    std::rename(bakpath.c_str(),exportPath.c_str());
 
     fs::path userDir = KMStorageDir::getUserDirLocation();
     size_t pos = exportDesktopFilePath.rfind('/');

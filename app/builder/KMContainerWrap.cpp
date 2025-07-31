@@ -1686,10 +1686,34 @@ void KMContainerWrap::setupProcessEnvs()
     d->m_container->setProcessEnv(envs);
 }
 
+static bool isSudoOrRoot()
+{
+    uid_t euid = ::geteuid();
+    if (euid == 0)
+    {
+        return true;
+    }
+
+    const char *user = std::getenv("USER");
+    if (user != nullptr && std::string(user) == "root")
+    {
+        return true;
+    }
+    return false;
+}
+
 void KMContainerWrap::setupUserMap()
 {
-    setUidMappings({ { getuid(), getuid(), 1 } });
-    setGidMappings({ { getgid(), getgid(), 1 } });
+    if (isSudoOrRoot())
+    {
+        d->m_container->setNameSpace({ { "mount" }, { "uts" } });
+    }
+    else
+    {
+        setUidMappings({ { getuid(), getuid(), 1 } });
+        setGidMappings({ { getgid(), getgid(), 1 } });
+        d->m_container->setNameSpace({ { "mount" }, { "uts" }, { "user" } });
+    }
 }
 
 /**
