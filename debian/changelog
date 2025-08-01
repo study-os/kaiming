@@ -1,4 +1,4 @@
-kaiming (1.0.0-ok1k0.19.5) v11-2603-preview; urgency=medium
+kaiming (1.0.0-ok1k0.19.6) v11-2603-preview; urgency=medium
 
   * BUG: #374603 【系统启动】开机启动过程中kaiming不应该放在graphical.target之前
   * 任务: 无
@@ -24,6 +24,10 @@ kaiming (1.0.0-ok1k0.19.5) v11-2603-preview; urgency=medium
                   19.解决书生阅读器任务栏图标显示错误问题
                   20.修复退出状态获取错误情况 && 输出格式修复 && 注释增加
                   21.修复uos不能运行的问题
+                  22.xdg-desktop-portals问题修复/只读属性删除文件问题修复
+                  23.create desktop shortcuts for container apps
+                  24.set ksaf exectl for hostapp
+                  25.修复版本号问题
 
   * 其他改动影响域: 安装、运行
 

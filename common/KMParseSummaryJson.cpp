@@ -697,9 +697,9 @@ std::vector<std::string> KMParseSummaryJson::printSearchJson(const string &searc
                         }
 
                         if (!versionVector.empty()) {
-                            KMVersion maxVersion = KMVersion::parse(versionVector.front(), true);
+                            KMVersion maxVersion = KMVersion::parse(versionVector.front(), false);
                             for (const auto &version : versionVector) {
-                                KMVersion ver = KMVersion::parse(version, true);
+                                KMVersion ver = KMVersion::parse(version, false);
                                 if (maxVersion < ver) {
                                     maxVersion = ver;
                                 }

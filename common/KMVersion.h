@@ -184,7 +184,7 @@ public:
      * @param strict 是否是严格模式
      * @return KMVersion 解析后的版本号字符串
      */
-    static KMVersion parse(const std::string &versionString, bool strict = true);
+    static KMVersion parse(const std::string &versionString, bool strict = false);
 
     static bool isThreeVersion;
 

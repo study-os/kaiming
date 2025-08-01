@@ -198,8 +198,8 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
 
             if (!remoteVersion.empty() && !ids.second.empty())
             {
-                KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
-                KMVersion appVersion = KMVersion::parse(ids.second, true);
+                KMVersion parseVersion = KMVersion::parse(remoteVersion, false);
+                KMVersion appVersion = KMVersion::parse(ids.second, false);
                 if (!remoteId.empty() && appVersion < parseVersion)
                 {
                     vectorIds.push_back(remoteId);

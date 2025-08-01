@@ -458,7 +458,7 @@ public:
      * @return true 网络正常
      * @return false 网络异常
      */
-    static bool checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler);
+    static int checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler);
 
     /**
      * @brief 检测网络断开是否超过10s
@@ -614,6 +614,16 @@ public:
     void modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFilePath, const string exportPath);
 
     /**
+     * @brief Create a Desktop Shortcut object
+     * 
+     * @param pmRef 
+     * @param shortcutPath 快捷方式路径
+     * @return true 
+     * @return false 
+     */
+    bool createDesktopShortcut(const KMPMRef &pmRef, const std::string& shortcutPath);
+
+    /**
      * @brief 创建一个 entries/bin/ref.id shell脚本，写入执行内容，并赋予0755权限
      *
      * @param fileName
@@ -749,6 +759,8 @@ public:
      * @return bool 执行结果
      */
     bool isKylinFileSignToolPresent();
+
+    bool isV10Sp1();
 
     /**
      * @brief 获取安全模式

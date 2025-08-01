@@ -61,7 +61,6 @@ public:
     bool m_isHostapp = false;                               // 是否是hostapp
     bool m_isOffInstall = false;                            // 是否是离线安装
     KMPMRef m_pmRef;                                        // 单独ref,用于存储到 d->m_refUserList中
-    std::string m_desktopPath;                              // desktop路径
     std::vector<KMPMRef> m_pmRefDownloadList;               // 实际上需要安装的软件列表
     std::vector<KMPMRef> m_pmRefOfflineList;                // 实际上需要安装的软件列表
     std::vector<std::string> m_pmFuzzyMatchRefs;            // 从依赖文件中模糊匹配到的 ref 列表
@@ -2343,8 +2342,8 @@ int KMPackageManager::filterIdsNotInRemote(PackageManagerOptions pmOptions)
                 remoteVersion = splitPath[5];
             }
 
-            KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
-            KMVersion appVersion = KMVersion::parse(app.second, true);
+            KMVersion parseVersion = KMVersion::parse(remoteVersion, false);
+            KMVersion appVersion = KMVersion::parse(app.second, false);
             if (!remoteId.empty() && appVersion < parseVersion)
             {
                 d->m_upgragableList.push_back({remoteId, remoteVersion, remoteArch, remoteModule});
@@ -3825,9 +3824,18 @@ static bool isPrintFailed = false;
 
 void KMPackageManager::checkAndHandleNetwork(std::shared_ptr<KMOSTreeHandler> handler)
 {
-    if (!checkNetworkConnection(handler))
+    int networkStatus = checkNetworkConnection(handler);
+
+    if (networkStatus == -1) 
     {
-        if (!isNetworkDisconnected)
+        // ping 不存在，跳过网络检查（默认网络正常）
+        kmlogger.info("无法检测网络(ping 不存在)，继续执行");
+        return;  // 直接返回，不处理网络断开逻辑
+    }
+    else if (networkStatus == 0) 
+    {
+        // 网络断开
+        if (!isNetworkDisconnected) 
         {
             // 第一次检测到网络断开
             networkDisconnectedTime = g_get_monotonic_time();
@@ -3835,19 +3843,18 @@ void KMPackageManager::checkAndHandleNetwork(std::shared_ptr<KMOSTreeHandler> ha
             clearOldProgress();
             std::cout << _("Network disconnected, trying to reconnect...") << std::endl;
         }
-        else
+        else 
         {
             guint64 disconnectedDuration = (g_get_monotonic_time() - networkDisconnectedTime) / G_USEC_PER_SEC;
-            if (disconnectedDuration > 10)
+            if (disconnectedDuration > 10) 
             {
-                // clearOldProgress();
                 std::cout << "\n" << std::endl;
                 KMError(_("Network connection failed. Check network settings or retry."));
                 exit(1);
             }
         }
     }
-    else if (isNetworkDisconnected)
+    else if (isNetworkDisconnected) 
     {
         // 网络恢复
         isNetworkDisconnected = false;
@@ -4154,7 +4161,7 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
  * 检查网络连接状态
  * @return true 网络正常，false 网络断开
  */
-bool KMPackageManager::checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler)
+int KMPackageManager::checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler)
 {
     std::string ostreeRepoUrl = handler->getRemoteUrl(REPO_NAME);
     
@@ -4182,12 +4189,21 @@ bool KMPackageManager::checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> h
             hostPart = hostPart.substr(0, colonPos);
     }
 
+    // 先检查 ping 命令是否存在
+    int pingCheck = system("command -v ping >/dev/null 2>&1");
+    if (pingCheck != 0) 
+    {
+        kmlogger.info("ping 命令不存在，跳过网络检查");
+        return -1;  // -1 表示 ping 不可用，跳过检查
+    }
+
     // 构造 ping 命令
     std::string pingCmd = "ping -c 1 " + hostPart + " > /dev/null 2>&1";
 
     // 执行
     int ret = system(pingCmd.c_str());
-    return (ret == 0);
+    kmlogger.info("Ping %s: %s", hostPart.c_str(), ret == 0 ? "success" : "failed");
+    return (ret == 0) ? 1 : 0;  // 1=成功，0=失败
 }
 
 void KMPackageManager::clearOldProgress()
@@ -5921,7 +5937,7 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
         kmlogger.error("Desktop file modified failed.");
     }
 
-    std::rename(bakpath.c_str(),exportPath.c_str());
+    std::rename(bakpath.c_str(), exportPath.c_str());
 
     fs::path userDir = KMStorageDir::getUserDirLocation();
     size_t pos = exportDesktopFilePath.rfind('/');
@@ -5960,6 +5976,67 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
     d->m_installedFiles.insert(appDesktop);
 
     return;
+}
+
+bool KMPackageManager::createDesktopShortcut(const KMPMRef &pmRef, const std::string &shortcutPath)
+{
+    fs::path basePath = d->m_folder->getPath();
+    const fs::path infoFile = basePath / "layers" / pmRef.completedRef / "info.json";
+
+    if (!fs::exists(infoFile))
+    {
+        kmlogger.debug("can't find app info file: %s", infoFile.string().c_str());
+        return false;
+    }
+
+    KMInfoJson infoJson;
+    infoJson.loadFile(infoFile);
+
+    if(infoJson.getAnnotations().desktops.empty()) { return false; }
+
+    std::vector<fs::path> userDesktopDirs;
+    DIR *dir = opendir("/home");
+    if (dir)
+    {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr)
+        {
+            if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+            {
+                fs::path path = fs::path("/home") / entry->d_name / "桌面";
+                if (fs::exists(path))
+                {
+                    userDesktopDirs.push_back(path);
+                }
+            }
+        }
+        closedir(dir);
+    }
+
+    fs::path sourceFile = shortcutPath;
+    fs::path fileName = fs::path(shortcutPath).filename();
+
+    for (const auto &userDesktop : userDesktopDirs)
+    {
+        fs::path userTargetFile = userDesktop / fileName;
+        try
+        {
+            if (fs::exists(sourceFile))
+            {
+                fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
+                chmod(userTargetFile.c_str(), 0755);
+                d->m_installedFiles.insert(userTargetFile.string());
+                kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
+            }
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Failed to copy desktop file to user desktop: %s : %s", userTargetFile.string().c_str(), e.what());
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool KMPackageManager::createExportBinShellScript(KMPMRef pmRef, string fileName)
@@ -6137,6 +6214,7 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                     if (KMStringUtils::endsWith(srcFilePath, ".desktop"))
                     {
                         modifyDesktopFile(pmRef, srcFilePath, destFilePath);
+                        createDesktopShortcut(pmRef, destFilePath);
                         kmlogger.info(".desktop srcPath: %s destFilePath: %s", srcFilePath.c_str(), destFilePath.c_str());
 
                         // 在 /opt/kaiming/share/idtodesktop 文件中记录映射关系
@@ -6164,7 +6242,6 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
 
                         setDataToKVFile(idToDesktopFile, idToDesktopFileDatas);
                         d->m_installedFiles.insert(destFilePath);
-                        d->m_desktopPath = destFilePath;
                         continue;
                     }
 
@@ -6414,12 +6491,34 @@ std::string KMPackageManager::getPemCN(KMLibHandle& lib, const std::string& pemF
     }
 }
 
+bool KMPackageManager::isV10Sp1()
+{
+    std::ifstream file("/etc/os-release");
+    
+    bool isV10Sp1 = false;
+    if (file.is_open())
+    {
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
+            {
+                isV10Sp1 = true;
+                kmlogger.info("The system is V10");
+                break;
+            }
+        }
+    }
+
+    return isV10Sp1;
+}
+
 int KMPackageManager::verifySignature(std::string id, std::string kind, fs::path path) 
 {
-    // 判断是否是 base 或 runtime，若是，则暂时不需要验签，直接安装
-    if (kind == "base" || kind == "runtime") 
+    // base,runtime类型不验签，v10sp1不验签
+    if (kind == "base" || kind == "runtime" || isV10Sp1()) 
     {
-        kmlogger.info("base 或 runtime 不需要验签，直接部署");
+        kmlogger.info("base,runtime类型不验签, v10sp1不验签, 直接部署");
         return KM_ERROR_NO;
     }
 
@@ -6709,7 +6808,7 @@ KMErrorCodeEnum KMPackageManager::setKsafLabelAndExectl(const std::set<std::stri
 
         kmlogger.info("set label successfully");
 
-        if (kind == "app")
+        if (kind == "app" || d->m_isHostapp)
         {
             // exectl only set app
             auto exectl_xattr_multi_set = exectlHandle.loadSymbol<XattrSetFunc>("exectl_wlist_multi_add");
