@@ -32,6 +32,8 @@ public:
 
     void setBundleFilesystem(const std::string &filesystem);
 
+    void setCompression(const std::string &compression);
+
     void setModulePaths(const std::string &moduleName, const std::string& paths);
     
     void appendLayer(Layer layer);

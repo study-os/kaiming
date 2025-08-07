@@ -13,13 +13,12 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 id=$1
+
 architecture=$(arch)
 
 base_dir="/opt/kaiming/layers/stable/${architecture}"
-
 found_dir=$(find $base_dir -type d -name "$id" 2>/dev/null)
 if [ -n "$found_dir" ]; then
-    echo "$found_dir"
     found_id=$(find $found_dir -type d -name "files" 2>/dev/null)
     if [ -n "$found_id" ]; then
         sudo rm -rf $found_id
@@ -41,4 +40,5 @@ if [ -n "$found_dir" ]; then
     fi
 else
     echo "未安装${architecture}架构的${id}"
+    exit 1
 fi

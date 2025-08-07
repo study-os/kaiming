@@ -10,6 +10,10 @@
 
 #include <cassert>
 #include <cstdlib>
+#include <sys/types.h>
+#include <pwd.h>
+#include <grp.h>
+#include <unistd.h>
 
 #include "config.h"
 #include "KMUtil.h"
@@ -129,6 +133,25 @@ std::string KMStorageDir::getLoginUser()
     const auto ret = KMProcessUtils::execCmd(command);
 
     return ret.first.empty() ? "" : ret.first;
+}
+
+std::string KMStorageDir::getLoginUserPrimaryGroup() {
+    std::string username = getLoginUser();
+    if (username.empty()) {
+        return "";
+    }
+
+    struct passwd *pwd = getpwnam(username.c_str());
+    if (!pwd) {
+        return "";
+    }
+
+    struct group *grp = getgrgid(pwd->pw_gid);
+    if (!grp) {
+        return "";
+    }
+
+    return grp->gr_name;
 }
 
 /**

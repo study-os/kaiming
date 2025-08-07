@@ -625,6 +625,9 @@ msgstr "指定bundle使用的文件系统。支持squashfs、erofs，默认squas
 msgid "Use the ref pattern."
 msgstr "使用REF模式，用于导出已经安装的包。"
 
+msgid "--comp=<comp [extra options]>. Select <comp> compression, squashfs filesystem's <comp> see command mksquashfs, for example : --comp=xz or --comp='zstd -Xcompression-level 18'; erofs filesystem's <comp> see command mkfs.erofs, for example : --comp=lz4hc"
+msgstr "--comp=<comp [extra options]>。 选择开明包压缩算法<comp>，squashfs文件系统支持的压缩算法见命令mksquashfs，样例 : --comp=xz 或 --comp='zstd -Xcompression-level 18'；erofs文件系统支持的压缩算法见命令mkfs.erofs，样例：--comp=lz4hc。不指定则使用默认压缩算法。"
+
 msgid "The build dir"
 msgstr "包数据目录"
 

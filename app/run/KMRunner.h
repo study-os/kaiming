@@ -62,7 +62,7 @@ private:
      * @return true 成功 false 失败
      */
     bool isTrialMode();
-    
+
     bool ensureAppDataDir();
 
     /**
@@ -166,6 +166,12 @@ private:
      * @return true 成功 false 失败
      */
     bool mountSocket();
+
+    /**
+     * @brief 叠加share目录
+     * @return true 成功 false 失败
+     */
+    bool overlayShare();
 
     /**
      * @brief 挂载share,包含字体,icon等
@@ -295,14 +301,7 @@ private:
      * @brief 处理依赖应用问题
      * @return true 成功 false 失败
      */
-    bool handleDepandApps();
-
-    /**
-     * @brief 创建二进制链接文件
-     * @param appFile 应用文件路径
-     * @return true 成功 false 失败
-     */
-    bool createBinaryFile(const std::string &appFile);
+    bool mountDepandApps();
 
     /**
      * @brief 提权
@@ -353,6 +352,12 @@ private:
      * @return 返回 std::string类型的cmd字符串
      */
     std::string assembleRunCommand(const std::string &containerId, const std::string &runDir);
+
+    /**
+     * @brief 挂载GPU显卡驱动 
+     * @return true 存在 false 不存在
+     */
+    bool mountGpu();
 
 private:
     class Private;

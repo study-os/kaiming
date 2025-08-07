@@ -86,6 +86,13 @@ public:
     static std::string getLoginUser();
 
     /**
+     * @brief Get the Login User Primary Group object
+     * 
+     * @return std::string user primary group
+     */
+    static std::string getLoginUserPrimaryGroup();
+
+    /**
      * @brief : 获取开明包用户devel数据目录
      * @return: 开明包用户devel数据目录
      */

@@ -29,5 +29,6 @@ while IFS= read -r id; do
     echo "$id"
   else
     echo "[未找到] $id" >&2  # 输出到标准错误（可选）
+    exit 1
   fi
 done <<< "$kaiming_ids"

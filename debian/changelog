@@ -1,4 +1,27 @@
-kaiming (1.0.0-ok1k0.19.6) v11-2603-preview; urgency=medium
+kaiming (1.0.0-ok1k0.22) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修改安装后脚本中重启服务的逻辑
+                   2.增加黑盒测试脚本
+  * 其他改动影响域: 生成开明包 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 07 Aug 2025 10:55:27 +0800
+
+kaiming (1.0.0-ok1k0.21) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.叠加挂载desktop所在目录
+                   2.build-export子命令增加支持压缩算法的选择
+                   3.去掉安装后脚本中的systemctl daemon-reload
+  * 其他改动影响域: 生成开明包 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 05 Aug 2025 16:55:27 +0800
+
+kaiming (1.0.0-ok1k0.20) v11-2603-preview; urgency=medium
 
   * BUG: #374603 【系统启动】开机启动过程中kaiming不应该放在graphical.target之前
   * 任务: 无

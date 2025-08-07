@@ -2074,6 +2074,7 @@ bool KMPackageManager::removeSpecificDeployFiles(const std::string &str)
 
     deleteFilesIfExist(allUniqueLines);
     removeEmptyDirs(allUniqueLines);
+    kmlogger.info("正在卸载 completedRef: %s", str.c_str());
 
     return true;
 }
@@ -4402,8 +4403,7 @@ int KMPackageManager::deploy()
             layersPath = basePath / "layers";
         }
 
-        kmlogger.info("completedRef: %s", downloadRef.completedRef.c_str());
-
+        kmlogger.info("正在部署 completedRef: %s", downloadRef.completedRef.c_str());
         fs::path idPath = layersPath / downloadRef.ref.channel / downloadRef.ref.arch / downloadRef.ref.kind / downloadRef.ref.id;
 
         fs::path versionDataPath = layersPath / downloadRef.completedRef;
@@ -4870,7 +4870,7 @@ void KMPackageManager::modifyDirOwnership(const fs::path &path)
         return;
     }
 
-    string ownerShip = loginUser + ":" + loginUser;
+    string ownerShip = KMStorageDir::getLoginUserPrimaryGroup() + ":" + loginUser;
 
     // 更改用户属组为当前登录用户
     std::vector<std::string> args;
@@ -5781,6 +5781,17 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
             "TryExec",         // 注释 TryExec 字段，否则org.gnome.Gitg和org.ggsoft.etw在开始菜单无法点击运行
             "StartupWMClass="};
 
+        // 检查是否已经存在StartupWMClass字段
+        bool hasStartupWMClass = false;
+        for (const auto& line: desktopDatas)
+        {
+            if (line.find("StartupWMClass=") == 0)
+            {
+                hasStartupWMClass = true;
+                break;
+            }
+        }
+
         bool needAnnotation = false;
         for (auto it = annotationVector.begin(); it != annotationVector.end(); ++it)
         {
@@ -5791,7 +5802,7 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
             }
         }
 
-        if (needAnnotation)
+        if (needAnnotation && !hasStartupWMClass)
         {
             line = "# " + line;
             i++;
@@ -5877,17 +5888,22 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
                     }
                 }
             }
-            if (i + 1 < desktopDatas.size())
+
+            // 不存在StartupWMClass字段才新增
+            if (!hasStartupWMClass)
             {
-                desktopDatas.insert(desktopDatas.begin() + i + 1, "StartupWMClass=" + baseName);
-                i += 2; // 跳过新增行
+                if (i + 1 < desktopDatas.size())
+                {
+                    desktopDatas.insert(desktopDatas.begin() + i + 1, "StartupWMClass=" + baseName);
+                    i += 2; // 跳过新增行
+                }
+                else
+                {
+                    desktopDatas.push_back("StartupWMClass=" + baseName);
+                    i++;
+                }
+                continue;
             }
-            else
-            {
-                desktopDatas.push_back("StartupWMClass=" + baseName);
-                i++;
-            }
-            continue;
         }
 
         // 保留，暂不修改 Icon 字段
@@ -6024,6 +6040,7 @@ bool KMPackageManager::createDesktopShortcut(const KMPMRef &pmRef, const std::st
             if (fs::exists(sourceFile))
             {
                 fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
+                modifyDirOwnership(userTargetFile);
                 chmod(userTargetFile.c_str(), 0755);
                 d->m_installedFiles.insert(userTargetFile.string());
                 kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
@@ -6189,7 +6206,24 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                 continue;
             }
 
-            if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
+	    if (srcFilePath.find("entries/share/pixmaps/") != std::string::npos)
+            {
+                string destDir = "/opt/kaiming/share/icons/hicolor/32x32/apps/";
+                string destDir2 = "/opt/kaiming/share/icons/hicolor/scalable/apps/";
+                size_t pos = srcFilePath.find("entries/share/pixmaps/");
+                std::string basename = srcFilePath.substr(pos + 22);
+                std::string destPath = destDir + basename;
+                std::string destPath2 = destDir2 + basename;
+                fs::path p(destPath);
+                fs::path parent_path = p.parent_path();
+                fs::path p2(destPath2);
+                fs::path parent_path2 = p2.parent_path();
+                std::string dataDestPath = parent_path.string();
+                std::string dataDestPath2 = parent_path2.string();
+                handleSpecialFileInstall(srcFilePath, dataDestPath, false);
+                handleSpecialFileInstall(srcFilePath, dataDestPath2, false);
+            }
+	    else if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
             {
 
                 // 如果是 .desktop, .service, .svg 文件，则创建相对路径软链接到目标目录

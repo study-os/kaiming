@@ -33,6 +33,7 @@ public:
 
     std::string m_icon;
     std::string m_bundleFilesystem{ BUNDLE_FILESYSTE_EROFS };
+    std::string m_compression;
     std::vector<Layer> m_layers;
 
     KMOABMetadata m_metadata;
@@ -57,6 +58,11 @@ void KMOKPackager::setIcon(const std::string &icon)
 void KMOKPackager::setBundleFilesystem(const std::string &filesystem)
 {
     d->m_bundleFilesystem = filesystem;
+}
+
+void KMOKPackager::setCompression(const std::string &compression)
+{
+    d->m_compression = compression;
 }
 
 void KMOKPackager::setModulePaths(const std::string &moduleName, const std::string& paths)
@@ -407,7 +413,14 @@ void KMOKPackager::generateErofsBundle(const std::string &bundleFile, const std:
     KMInfo("Doing mkfs.erofs ...");
 
     std::vector<std::string> args;
-    args.push_back("-zlz4hc");
+    if (d->m_compression.empty())
+    {
+        args.push_back("-zlz4hc");
+    }
+    else
+    {
+        args.push_back("-z" + d->m_compression);
+    }
     // args.push_back("-b4096");
     args.push_back("-d3");
     args.push_back(bundleFile);
@@ -441,8 +454,20 @@ void KMOKPackager::generateSquashfsBundle(const std::string &bundleFile, const s
     args.push_back(bundleDir);
     args.push_back(bundleFile);
     // args.push_back("-info");
-    // args.push_back("-comp");
-    // args.push_back("xz");
+
+    if (!d->m_compression.empty())
+    {
+        std::vector<std::string> splits = KMStringUtils::splitString(d->m_compression, " ");
+        std::vector<std::string> comps{ "gzip", "lzo", "lz4", "xz", "zstd", "lzma"};
+        if (splits.size() > 0 && KMStringUtils::contains(comps, splits.at(0)))
+        {
+            args.push_back("-comp");
+            for (const std::string& item : splits)
+            {
+                args.push_back(item);
+            }
+        }
+    }
 
     if (!KMProcessUtils::spawn("mksquashfs", args))
     {
