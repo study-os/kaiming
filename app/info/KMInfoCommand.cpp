@@ -233,7 +233,7 @@ string KMInfoCommand::getLocalInfo(const string &name, int &errorCode)
     }
     else
     {
-        packInfoToJson = KMDbusJson::packLocalInfoToJson(d->m_localInfo.id, d->m_localInfo.version, std::to_string(uint64_t(d->m_localInfo.size)), d->m_localInfo.branch,
+        packInfoToJson = KMDbusJson::packLocalInfoToJson(d->m_localInfo.id, d->m_localInfo.name, d->m_localInfo.version, std::to_string(uint64_t(d->m_localInfo.size)), d->m_localInfo.branch,
                                                             d->m_localInfo.arch, d->m_localInfo.module, d->m_localInfo.description);
     }
 
@@ -414,6 +414,8 @@ void KMInfoCommand::findInfoJsonFiles(const fs::path &dirPath, const std::string
                     d->m_localInfo.branch = infoJson.channel;
                     d->m_localInfo.description = infoJson.description;
                     d->m_localInfo.arch = localInfo.arch;
+                    d->m_localInfo.name = infoJson.name;
+                    d->m_localInfo.module = infoJson.module;
                 }
             }
             else

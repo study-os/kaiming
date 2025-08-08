@@ -1,4 +1,22 @@
-kaiming (1.0.0-ok1k0.22) v11-2603-preview; urgency=medium
+kaiming (1.0.0-ok1k0.22.1) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修复显卡驱动
+                  2.删除prestart工作以及检测内核版本号问题
+                  3.获取本地信息新增获取name
+                  4.增加/opt/system/resoure share叠加挂载
+                  5.挂载用户/run/user/1000目录
+                  6.修复/etc/mtab问题
+                  7.修复share叠加问题
+                  8.删除upperdir多余目录问题
+                  9.删除/etc/xproj问题
+  * 其他改动影响域: 生成开明包 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Tue, 08 Aug 2025 10:55:27 +0800
+
+kaiming (1.0.0-ok1k0.22.1) v11-2603-preview; urgency=medium
 
   * BUG: 无
   * 任务: 无

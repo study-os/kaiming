@@ -25,7 +25,7 @@ public:
     /**
      * @brief : 封装本地包的信息为json字符串
      */
-    static std::string packLocalInfoToJson(const std::string &name, const std::string &version, const std::string &size, const std::string &branch, const std::string &arch, const std::string &module, const std::string &description);
+    static std::string packLocalInfoToJson(const std::string &id, const std::string &name, const std::string &version, const std::string &size, const std::string &branch, const std::string &arch, const std::string &module, const std::string &description);
     /**
      * @brief : 封装在线进度条数据为 JSON 字符串
      */

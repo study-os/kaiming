@@ -61,9 +61,10 @@ const std::vector<std::string> gpus = {
     "/usr/share/X11/xorg.conf.d",
     "/usr/share/alsa",
     "/usr/share/pulseaudio",
-    "/usr/lib/arch-linux-gnu/dri",
+    "/usr/lib/myarch-linux-gnu/dri",
     "/usr/lib/myarch-linux-gnu/gbm",
     "/usr/lib/myarch-linux-gnu/vdpau",
+    "/usr/lib/myarch-linux-gnu/musa",
     "/usr/lib/xorg/modules",
     "/usr/lib/dri",
     "/usr/lib/kgc",
@@ -118,7 +119,6 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libvlk_xdxgpu.so.1",
     "/usr/lib/myarch-linux-gnu/libxdxgpu-ml.so",
     "/usr/lib/myarch-linux-gnu/libxdxgpu_vpp_process.so",
-    "/usr/lib/xorg/modules/drivers/xdxgpu_drv.so",
 
     // innogpu-fh2m
     "/usr/lib/myarch-linux-gnu/libEGL_inno.so.0",
@@ -159,9 +159,6 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libutil_ljm.so.1",
     "/usr/lib/myarch-linux-gnu/libvulkan_ljm.so",
     "/usr/lib/myarch-linux-gnu/libvulkan_ljm.so.1",
-    "/usr/lib/myarch-linux-gnu/vdpau/libvdpau_ljm.so",
-    "/usr/lib/myarch-linux-gnu/vdpau/libvdpau_ljm.so.1",
-    "/usr/lib/myarch-linux-gnu/vdpau/libvdpau_ljm.so.1.0",
     "/usr/lib/myarch-linux-gnu/libGLES_CM_ljm.so",
     "/usr/lib/myarch-linux-gnu/libGLESv1_CM_ljm.so",
     "/usr/lib/myarch-linux-gnu/libGLESv2_ljm.so",
@@ -206,9 +203,16 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libSPIRV_jm.so",
     "/usr/lib/myarch-linux-gnu/libdrm_jmgpu.so",
     "/usr/lib/myarch-linux-gnu/libgbm_jm.so",
+    "/usr/lib/myarch-linux-gnu/libgbm_mwv207.so",
+    "/usr/lib/myarch-linux-gnu/libgbm_mwv207.so.1",
+    "/usr/lib/myarch-linux-gnu/libglapi_mwv207.so",
+    "/usr/lib/myarch-linux-gnu/libglapi_mwv207.so.0",
+    "/usr/lib/myarch-linux-gnu/libmwv207OpenCL.so",
+    "/usr/lib/myarch-linux-gnu/libmwv207OpenCL.so.1",
+    "/usr/lib/myarch-linux-gnu/libmwv207OpenCL.so.1.0",
+    "/usr/lib/myarch-linux-gnu/libmwv207OpenCL.so.1.0.0",
 
     // mwv206
-
     "/usr/lib/myarch-linux-gnu/libmwv206api.so",
     "/usr/lib/myarch-linux-gnu/libmwv206dec.so ",
     "/usr/lib/myarch-linux-gnu/mwv206",
@@ -219,6 +223,12 @@ const std::vector<std::string> gpus = {
     // rxview
     "/usr/lib/myarch-linux-gnu/libvpu.so",
     "/usr/lib/myarch-linux-gnu/rxview",
+
+    // musa-aarch64
+    "/usr/lib/arm-linux-gnueabihf/musa",
+    "/usr/lib/arm-linux-gnueabihf/dri",
+    "/usr/lib/arm-linux-gnueabihf/gbm",
+    "/usr/lib/arm-linux-gnu/gbm"
 
 };
 

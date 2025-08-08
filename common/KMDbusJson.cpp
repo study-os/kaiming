@@ -17,10 +17,11 @@
  * @param branch 分支名，如 "stable"
  * @return std::string
  */
-std::string KMDbusJson::packLocalInfoToJson(const std::string &name, const std::string &version, const std::string &size, const std::string &branch, 
+std::string KMDbusJson::packLocalInfoToJson(const std::string &id, const std::string &name, const std::string &version, const std::string &size, const std::string &branch, 
                                                                     const std::string &arch, const std::string &module, const std::string &description)
 {
     nlohmann::json infoJson;
+    infoJson["id"] = id;
     infoJson["name"] = name;
     infoJson["version"] = version;
     infoJson["size"] = size;
@@ -55,6 +56,7 @@ std::string KMDbusJson::packProgressOffInfoToJson(const std::string &refId, int 
 std::string KMDbusJson::errorLocalJson()
 {
     nlohmann::json infoJson;
+    infoJson["id"] = "";
     infoJson["name"] = "";
     infoJson["version"] = "";
     infoJson["size"] = "";

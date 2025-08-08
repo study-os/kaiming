@@ -692,15 +692,6 @@ bool KMRunner::setProcessCmdArgs()
 
     d_ptr->container->genRunDir(d_ptr->runDir, d_ptr->containerId);
 
-    uid_t uid = getuid();
-    gid_t gid = getgid();
-    if (uid != 0)
-    {
-        std::string dir = d_ptr->runDir + "/rootfs/run/user/" + std::to_string(uid);
-        std::string mode = std::to_string(uid) + ":" + std::to_string(gid);
-        d_ptr->container->setPrestart({ Hook{ "/usr/bin/chown", { { "chown", "-R", mode, dir } }, {} } });
-    }
-
     int polkit = 0;
     std::error_code ec;
     std::string polkitDir = d_ptr->appDir + "/entries/share/polkit-1/actions";
@@ -1062,7 +1053,7 @@ bool KMRunner::mountBase()
     options = { "rbind", "rprivate" };
     mountDir(src, dst, type, options);
 
-    // 挂载用户信息
+    // 挂载用户运行信息
     src = string("/run/user/") + std::to_string(getuid());
     dst = src;
     options = { "rbind", "rprivate" };
@@ -1243,7 +1234,9 @@ bool KMRunner::overlayShare()
     string lowerOpt = "lowerdir=";
 
     // 叠加share目录
-    std::vector<std::string> shareDirs = { d_ptr->appDir + "/files/share", d_ptr->appDir + "/depends/usr/share", d_ptr->runDir + "/files/share", d_ptr->baseDir + "/files/share", "/opt/kaiming/exports/share", "/opt/kaiming/share", "/usr/share" };
+    std::vector<std::string> shareDirs = { d_ptr->appDir + "/files/share", d_ptr->appDir + "/depends/usr/share", d_ptr->runDir + "/files/share",
+                                           d_ptr->baseDir + "/files/share", "/opt/kaiming/exports/share", "/opt/kaiming/share", "/opt/system/resource",
+                                           "/usr/share" };
     for (auto const &dir : shareDirs)
     {
         appendLowerDir(lowerOpt, dir);
@@ -1927,6 +1920,10 @@ bool KMRunner::mountDconf()
     std::error_code ec;
     if (fs::exists(dconf, ec))
     {
+        d_ptr->container->addMount(Mount{ .source = dconf, .destination = dconf, .type = type, .options = options });
+        std::string runDconf = std::string("/run/user/") + std::to_string(getuid()) + "/dconf";
+        mountDir(runDconf, runDconf, type, options);
+
         string userDirs = d_ptr->homeDir + "/.config/user-dirs.dirs";
         mountDir(userDirs, userDirs, type, options);
 

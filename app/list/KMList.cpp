@@ -408,6 +408,7 @@ std::vector<std::string> KMList::getAllLocalInfo()
     {
         packInfoToJson = KMDbusJson::packLocalInfoToJson(
             entry.id,
+            entry.name,
             entry.version,
             entry.size,
             entry.channel,
