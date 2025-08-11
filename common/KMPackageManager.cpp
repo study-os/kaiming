@@ -14,6 +14,8 @@
 #include <iostream>
 #include <sstream>
 #include <dlfcn.h>
+#include <sys/file.h>
+#include <fcntl.h>
 
 #include "KMPackageManager.h"
 
@@ -118,30 +120,49 @@ int KMPackageManager::processTask(TaskType taskType, const vector<string> &vecto
 
     d->m_folder->ensureRepoForSudo(false);
 
+    if (!acquireInstallLock()) {
+        std::cerr << "Another processis already in progress" << std::endl;
+        return KM_ERROR_INSTALLING;
+    }
+    int ret = 0;
     // 根据任务类型执行不同的任务
     switch (taskType)
     {
     case TASK_TYPE_INSTALL:
-        return install(vectorIds, pmOptions);
+        ret = install(vectorIds, pmOptions);
+        releaseInstallLock();
+        return ret;
 
     case TASK_TYPE_UPDATE:
-        return update(vectorIds, pmOptions);
+        ret = update(vectorIds, pmOptions);
+        releaseInstallLock();
+        return ret;
 
     case TASK_TYPE_SEARCH:
-        return search(vectorIds[0], pmOptions);
+        ret = search(vectorIds[0], pmOptions);
+        releaseInstallLock();
+        return ret;
 
     case TASK_TYPE_UNINSTALL:
-        return uninstall(vectorIds, pmOptions);
+        ret =  uninstall(vectorIds, pmOptions);
+        releaseInstallLock();
+        return ret;
 
     case TASK_TYPE_REPAIR:
-        return repair(vectorIds, pmOptions);
+        ret = repair(vectorIds, pmOptions);
+        releaseInstallLock();
+        return ret;
 
     case TASK_TYPE_UPGRADE:
-        return install(vectorIds, pmOptions);
+        ret = install(vectorIds, pmOptions);
+        releaseInstallLock();
+        return ret;
     default:
+        releaseInstallLock();
         break;
     }
 
+    releaseInstallLock();
     return KM_ERROR_NO;
 }
 
@@ -5955,41 +5976,41 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
 
     std::rename(bakpath.c_str(), exportPath.c_str());
 
-    fs::path userDir = KMStorageDir::getUserDirLocation();
-    size_t pos = exportDesktopFilePath.rfind('/');
-    std::string basename = exportDesktopFilePath.substr(pos + 1);
-    auto appDir = userDir / ".var" / "app" / pmRef.ref.id / "upperdir" / "usr" / "share" / "applications";
+    // fs::path userDir = KMStorageDir::getUserDirLocation();
+    // size_t pos = exportDesktopFilePath.rfind('/');
+    // std::string basename = exportDesktopFilePath.substr(pos + 1);
+    // auto appDir = userDir / ".var" / "app" / pmRef.ref.id / "upperdir" / "usr" / "share" / "applications";
 
-    bool chowner = false;
-    if (! fs::exists(fs::path(userDir / ".var" / "app")))
-    {
-        chowner = true;
-    }
+    // bool chowner = false;
+    // if (! fs::exists(fs::path(userDir / ".var" / "app")))
+    // {
+    //     chowner = true;
+    // }
 
-    if (!fs::create_directories(appDir))
-    {
-        kmlogger.error ("Error creating directory: %s", appDir.c_str());
-        return;
-    }
+    // if (!fs::exists(appDir) && !fs::create_directories(appDir))
+    // {
+    //     kmlogger.error ("Error creating directory: %s", appDir.c_str());
+    //     return;
+    // }
 
-    std::string appDesktop = appDir / basename;
+    // std::string appDesktop = appDir / basename;
 
-    if (!setDataToKVFile(appDesktop, desktopDatas))
-    {
-        kmlogger.error("Desktop file modified failed.");
-    }
+    // if (!setDataToKVFile(appDesktop, desktopDatas))
+    // {
+    //     kmlogger.error("Desktop file modified failed.");
+    // }
 
-    if (chowner)
-    {
-        modifyDirOwnership(userDir / ".var");
-    }
-    else
-    {
-        modifyDirOwnership(userDir / ".var" / "app" / pmRef.ref.id);
-    }
+    // if (chowner)
+    // {
+    //     modifyDirOwnership(userDir / ".var");
+    // }
+    // else
+    // {
+    //     modifyDirOwnership(userDir / ".var" / "app" / pmRef.ref.id);
+    // }
 
-    kmlogger.info(" destFilePath: %s", appDesktop.c_str());
-    d->m_installedFiles.insert(appDesktop);
+    // kmlogger.info(" destFilePath: %s", appDesktop.c_str());
+    // d->m_installedFiles.insert(appDesktop);
 
     return;
 }
@@ -7140,5 +7161,35 @@ void KMPackageManager::modifyBaseDir(std::string baseDir)
                 kmlogger.info("Successfully changed owner to root :%s", target.c_str());
             }
         }
+    }
+}
+
+bool KMPackageManager::acquireInstallLock() {
+    const char* lockFile = "/opt/kaiming/install.lock";
+    int fd = open(lockFile, O_CREAT | O_RDWR, 0666);
+    if (fd == -1) {
+        kmlogger.error("Failed to open lock file: %s", strerror(errno));
+        return false;
+    }
+
+    // 尝试获取独占锁（LOCK_EX），非阻塞（LOCK_NB）
+    if (flock(fd, LOCK_EX | LOCK_NB) == -1) {
+        if (errno == EWOULDBLOCK) {
+            kmlogger.error("Another install is already running!");
+        } else {
+            kmlogger.error("Failed to acquire lock: %s", strerror(errno));
+        }
+        close(fd);
+        return false;
+    }
+
+    return true;
+}
+
+void KMPackageManager::releaseInstallLock() {
+    if (lockFd != -1) {
+        flock(lockFd, LOCK_UN);
+        close(lockFd);
+        lockFd = -1;
     }
 }

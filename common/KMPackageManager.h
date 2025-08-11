@@ -829,6 +829,10 @@ public:
 
     void modifyBaseDir(std::string baseDir);
 
+    bool acquireInstallLock();
+
+    void releaseInstallLock();
+
 private:
     bool removeHostAppDeployFiles(const std::string &strPath);
 
@@ -862,6 +866,7 @@ private:
     std::vector<KMfilterInfo> m_upgragableList; // 可更新的列表
     std::unordered_map<std::string, KMInfoJson> m_infoMap;
     std::map<std::string, std::variant<std::string, CallbackFunc>> fixedModifications;
+    int lockFd = -1;
 };
 
 #endif
