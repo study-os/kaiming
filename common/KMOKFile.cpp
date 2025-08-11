@@ -136,6 +136,21 @@ std::string KMOKFile::getMetaInfo(Elf_Scn *section)
     return std::string(static_cast<char *>(data->d_buf), data->d_size);
 }
 
+std::string KMOKFile::getMetaInfo()
+{
+    Elf_Scn *scn = getHeaderSection(KMOABMETADATA_PREFIX ".meta");
+    if (scn == nullptr)
+    {
+        scn = getHeaderSection("kaiming.meta");
+        if (scn == nullptr)
+        {
+            KMError("Failed to get section : " KMOABMETADATA_PREFIX ".meta");
+            return "";
+        }
+    }
+    return getMetaInfo(scn);
+}
+
 bool KMOKFile::setMountPoint(const std::string &mountPoint)
 {
     if (!fs::exists(mountPoint))
@@ -172,9 +187,18 @@ bool KMOKFile::setMountPoint(const std::string &mountPoint)
     return true;
 }
 
+void KMOKFile::clearMountPoint()
+{
+    d->m_vecMountPoint.clear();
+}
+
 void KMOKFile::setOKFilePath(const std::string &filePath)
 {
     d->m_strFilePath = filePath;
+}
+
+std::string KMOKFile::getOKFilePath() {
+    return d->m_strFilePath;
 }
 
 Elf64_Off KMOKFile::getSectionOffset(Elf_Scn *section)
@@ -189,35 +213,19 @@ Elf64_Off KMOKFile::getSectionOffset(Elf_Scn *section)
 
 bool KMOKFile::mountOK(const std::string &strMountPath)
 {
-    // std::cout << "Mounting ok file: " << d->filePath << std::endl;
-
     // 解析 metaInfo 并挂载 section。
-    Elf_Scn *scn = nullptr;
-    scn = getHeaderSection(KMOABMETADATA_PREFIX ".meta");
-    if (scn == nullptr)
-    {
-        scn = getHeaderSection("kaiming.meta");
-        if (scn == nullptr)
-        {
-            KMError("Failed to get meta info.");
-            return false;
-        }
-    }
-    std::string metaInfo = getMetaInfo(scn);
-
-    // 解析 .meta 数据
-    d->m_okMetadata->parse(metaInfo);
-    std::string bundleName = d->m_okMetadata->sections.bundle;
-
-    // std::cout << "Bundle name: " << bundleName << std::endl;
-
+    std::string metaInfo = getMetaInfo();
     if (metaInfo.empty())
     {
         KMError("Failed to get meta info.");
         return false;
     }
-    // std::cout << "Meta info: " << metaInfo << std::endl;
 
+    // 解析 .meta 数据
+    d->m_okMetadata->parse(metaInfo);
+    std::string bundleName = d->m_okMetadata->sections.bundle;
+
+    Elf_Scn *scn = nullptr;
     if (d->m_okMetadata->bundleFilesystem == BUNDLE_FILESYSTE_EROFS || d->m_okMetadata->bundleFilesystem.empty())
     {
         // 解析 bundler 并挂载 section。
@@ -233,7 +241,6 @@ bool KMOKFile::mountOK(const std::string &strMountPath)
 
         // 拼接 erofsfuse 挂载命令。
         std::string erofsCmd = "erofsfuse --offset=" + std::to_string(offset) + " " + KMUtil::escapePath(d->m_strFilePath) + " " + KMUtil::escapePath(strMountPath);
-        // std::cout << "Mount command: " << erofsCmd << std::endl;
 
         // 执行 erofsfuse 挂载命令。
         int ret = system(erofsCmd.c_str());
@@ -275,6 +282,92 @@ bool KMOKFile::mountOK(const std::string &strMountPath)
     return true;
 }
 
+/**
+ * @brief : 挂载bundle
+ * @param : [in], mountPath 挂载目录
+ * @return: true-挂载成功；false-挂载失败
+ * @note  : 
+ *          1、和mountOK稍有区别，mountOK只能root用户使用；mountBundle是用pkexec给普通用户提权，从而普通用户也可以挂载
+ *          2、需要和umountBundle卸载成对使用
+ */
+bool KMOKFile::mountBundle(const std::string& mountPath)
+{
+    // 解析metaInfo
+    std::string metaInfo = getMetaInfo();
+    if (metaInfo.empty())
+    {
+        KMError("Failed to get meta info.");
+        return false;
+    }
+    d->m_okMetadata->parse(metaInfo);
+
+    // 挂载bundle
+    std::string bundleName = d->m_okMetadata->sections.bundle;
+    Elf_Scn * scn = scn = getHeaderSection(bundleName);
+    if (!scn)
+    {
+        KMError("Failed to get bundler section.");
+        return false;
+    }
+
+    Elf64_Off offset = getSectionOffset(scn);
+    if (d->m_okMetadata->bundleFilesystem == BUNDLE_FILESYSTE_SQUASHFS)
+    {
+        std::vector<std::string> args;
+        args.push_back("/usr/bin/mount");
+        args.push_back("-o");
+        args.push_back("loop,offset=" + std::to_string(offset));
+        args.push_back("-t");
+        args.push_back("squashfs");
+        args.push_back(d->m_strFilePath);
+        args.push_back(mountPath);
+
+        if (!KMProcessUtils::spawn("pkexec", args))
+        {
+            KMError("Failed to mount squashfs ok file.");
+            return false;
+        }
+    }
+    else // if (d->m_okMetadata->bundleFilesystem == BUNDLE_FILESYSTE_EROFS)
+    {
+        std::vector<std::string> args;
+        args.push_back("--offset=" + std::to_string(offset));
+        args.push_back(d->m_strFilePath);
+        args.push_back(mountPath);
+
+        if (!KMProcessUtils::spawn("erofsfuse", args))
+        {
+            KMError("Failed to erofsfuse mount bundle to " + mountPath);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * @brief : 卸载bundle
+ * @param : [in], mountPath 卸载目录
+ * @return: true-卸载成功；false-卸载失败
+ * @note  : 
+ *          1、和umountOK稍有区别，umountOK只能root用户使用；umountBundle是用pkexec给普通用户提权，从而普通用户也可以挂载
+ *          2、需要和mountBundle成对使用
+ */
+bool KMOKFile::umountBundle(const std::string& mountPath)
+{
+    std::vector<std::string> args;
+    args.push_back("/usr/bin/umount");
+    args.push_back(mountPath);
+
+    if (!KMProcessUtils::spawn("pkexec", args))
+    {
+        KMError("Failed to umount " + mountPath);
+        return false;
+    }
+
+    return true;
+}
+
 int KMOKFile::umountOK()
 {
     for (auto &mountPoint : d->m_vecMountPoint)
@@ -284,10 +377,16 @@ int KMOKFile::umountOK()
         // std::cout << "Umount command: " << umountCmd << std::endl;
 
         // 执行 umount 挂载命令。
-        int ret = system(umountCmd.c_str());
-        if (ret != 0)
+
+        if (system(umountCmd.c_str()) != 0)
         {
-            KMError("Failed to umount ok file: " + mountPoint);
+            umountCmd = "umount -l " + KMUtil::escapePath(mountPoint);
+            int ret = system(umountCmd.c_str());
+            if (ret != 0)
+            {
+                KMError("Failed to umount ok file: " + mountPoint);
+                continue;
+            }
         }
     }
 

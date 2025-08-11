@@ -17,13 +17,18 @@
  * @param branch 分支名，如 "stable"
  * @return std::string
  */
-std::string KMDbusJson::packLocalInfoToJson(const std::string &name, const std::string &version, const std::string &size, const std::string &branch)
+std::string KMDbusJson::packLocalInfoToJson(const std::string &id, const std::string &name, const std::string &version, const std::string &size, const std::string &branch, 
+                                                                    const std::string &arch, const std::string &module, const std::string &description)
 {
     nlohmann::json infoJson;
+    infoJson["id"] = id;
     infoJson["name"] = name;
     infoJson["version"] = version;
     infoJson["size"] = size;
     infoJson["branch"] = branch;
+    infoJson["arch"] = arch;
+    infoJson["module"] = module;
+    infoJson["description"] = description;
 
     return infoJson.dump();
 }
@@ -39,13 +44,26 @@ std::string KMDbusJson::packProgressInfoToJson(const std::string &refId, int pro
     return progressInfo.dump();
 }
 
+std::string KMDbusJson::packProgressOffInfoToJson(const std::string &refId, int progress)
+{
+    nlohmann::json progressInfo;
+    progressInfo["refId"] = refId;
+    progressInfo["progress"] = progress;
+
+    return progressInfo.dump();
+}
+
 std::string KMDbusJson::errorLocalJson()
 {
     nlohmann::json infoJson;
+    infoJson["id"] = "";
     infoJson["name"] = "";
     infoJson["version"] = "";
     infoJson["size"] = "";
     infoJson["branch"] = "";
+    infoJson["arch"] = "";
+    infoJson["module"] = "";
+    infoJson["description"] = "";
 
     return infoJson.dump();
 }
@@ -53,28 +71,30 @@ std::string KMDbusJson::errorLocalJson()
 std::string KMDbusJson::parseRemotePathToJson(std::string& stringPath) 
 {
     // 分割路径
-    std::string::size_type pos = 0;
-    std::string token;
     std::vector<std::string> pathParts;
+    pathParts.reserve(8);
 
+    std::string::size_type pos = 0;
     while ((pos = stringPath.find('/')) != std::string::npos) {
-        token = stringPath.substr(0, pos);
+        std::string token = stringPath.substr(0, pos);
         if (!token.empty()) {
-            pathParts.push_back(token);
+            pathParts.push_back(std::move(token));
         }
         stringPath.erase(0, pos + 1);
     }
 
     if (!stringPath.empty()) {
-        pathParts.push_back(stringPath);
+        pathParts.push_back(std::move(stringPath));
     }
 
-    nlohmann::json infoJson;
-    infoJson["branch"] = pathParts[0];
-    infoJson["id"] = pathParts[3];
-    infoJson["size"] = pathParts[7];
+    if (pathParts.size() >= 8) {
+        return "{\"branch\":\"" + pathParts[0] + 
+               "\",\"id\":\"" + pathParts[3] + 
+               "\",\"version\":\"" + pathParts[5] + 
+               "\",\"size\":\"" + pathParts[7] + "\"}";
+    }
 
-    return infoJson.dump();
+    return "{}";
 }
 
 std::string KMDbusJson::errorRemoteJson()
@@ -82,7 +102,18 @@ std::string KMDbusJson::errorRemoteJson()
     nlohmann::json infoJson;
     infoJson["branch"] = "";
     infoJson["id"] = "";
+    infoJson["version"] = "";
     infoJson["size"] = "";
+
+    return infoJson.dump();
+}
+
+std::string KMDbusJson::packRemoteStatusToJson(const std::string &updateTime, bool signStatus, const std::string &signCN)
+{
+    nlohmann::json infoJson;
+    infoJson["updateTime"] = updateTime;
+    infoJson["signStatus"] = signStatus;
+    infoJson["signCN"] = signCN;
 
     return infoJson.dump();
 }

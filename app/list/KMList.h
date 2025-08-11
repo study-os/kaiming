@@ -63,6 +63,7 @@ public:
     void init();
     int start(const std::vector<string> &vec_name);
     const map<std::string, std::string>& getLocalAppIds(const bool &isPrint);
+    std::vector<std::string> getAllLocalInfo();
 
 private:
     std::string formatFileSize(double size) const;

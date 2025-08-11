@@ -12,18 +12,20 @@
 #include <sstream>
 #include <unistd.h>
 #include <unordered_set>
+#include <future>
 
 #include "common/KMConfigData.h"
+#include "common/KMDbusProxyCall.h"
 #include "common/KMCrun.h"
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
+#include "common/KMUnixSocketServer.h"
 
 REGISTER_SUBCOMMAND_DYNCREATE(enter, KMEnter)
 
-using namespace std;
 /**
- * @brief 安装子命令的参数解析
- */
+   * @brief 安装子命令的参数解析
+   */
 class KMEnter::Options : public KMOption::Options
 {
 public:
@@ -32,26 +34,25 @@ public:
 
 protected:
     /**
-    * @brief 命令行参数解析后操作
-    */
+      * @brief 命令行参数解析后操作
+      */
     void preParseHook() override;
 
     /**
-    * @brief 命令行参数解析后操作
-    */
+      * @brief 命令行参数解析后操作
+      */
     void postParseHook() override;
 
 private:
     /**
-    * @brief 命令行参数添加描述选项
-    */
+      * @brief 命令行参数添加描述选项
+      */
     void addOptions();
 
 public:
     bool m_bHelp;
-    string commandArgs;
-    string ref;
-    vector<string> args;
+    std::string ref;
+    std::vector<string> args;
     std::string m_splitOfArgs;
 };
 
@@ -61,8 +62,8 @@ void KMEnter::Options::preParseHook()
 }
 
 /**
- * @brief 命令行参数解析后操作
- */
+   * @brief 命令行参数解析后操作
+   */
 void KMEnter::Options::postParseHook()
 {
     if (m_bHelp)
@@ -70,6 +71,7 @@ void KMEnter::Options::postParseHook()
         showUsage();
         exit(EXIT_SUCCESS);
     }
+
     args.clear();
     int posRef = getPositionalOptionIndex("ref");
     int steps = m_splitOfArgs.empty() ? 1 : 2;
@@ -82,8 +84,8 @@ void KMEnter::Options::postParseHook()
     }
 }
 /**
- * @brief 命令行参数添加描述选项
- */
+   * @brief 命令行参数添加描述选项
+   */
 void KMEnter::Options::addOptions()
 {
     setDescription(_("\nUsage:\n \tkaiming enter [options...] ref [--] commands - run commands in a running container\n"));
@@ -93,7 +95,10 @@ void KMEnter::Options::addOptions()
 
     //位置选项
     std::stringstream ss;
-    ss << _("ref support types:") << "\n"<< std::setw(34) << " " << _("containerId containerId")<< "\n" << std::setw(34) << " " << _("pid processID")<<"\n" << std::setw(34) << " " << _("id applicationID");
+    ss << _("ref support types:") << "\n"
+       << std::setw(34) << " " << _("containerId containerId") << "\n"
+       << std::setw(34) << " " << _("pid processID") << "\n"
+       << std::setw(34) << " " << _("id applicationID");
     addPositionOption("ref", KMOption::value<std::string>(&ref), 1, ss.str());
     addPositionOption("--", KMOption::value(&m_splitOfArgs), 1, _("The start flag of command's arguments(not kaiming's options)"));
     addPositionOption("args", KMOption::value<std::vector<std::string>>(&args), -1, _("command parameter\n"));
@@ -104,10 +109,12 @@ class KMEnter::Private
 public:
     shared_ptr<Options> m_options;
     vector<string> commandArg;
+    std::string sockPath;
+    KMUnixSocketServer server;
 };
 
 KMEnter::KMEnter()
-    : m_dPtr(make_shared<Private>())
+    : d_ptr(make_shared<Private>())
 {
     init();
 }
@@ -115,8 +122,7 @@ KMEnter::KMEnter()
 KMEnter::~KMEnter() = default;
 
 /**
- * @brief enter
- * 在正在运行的容器中运行命令
+ * @brief 在正在运行的容器中运行命令
  * @param argc 参数个数
  * @param argv 参数列表
  * @return int 0:成功,非0:失败
@@ -141,16 +147,105 @@ int KMEnter::dispose(int argc, char **argv)
 bool KMEnter::parseArgs(int argc, char **argv)
 {
     // 参数解析
-    m_dPtr->m_options->parseCommandLine(argc, argv);
+    d_ptr->m_options->parseCommandLine(argc, argv);
 
-    for (auto &arg : m_dPtr->m_options->args)
+    for (auto &arg : d_ptr->m_options->args)
     {
-        m_dPtr->commandArg.emplace_back(arg);
+        d_ptr->commandArg.emplace_back(arg);
     }
-    
-    if (m_dPtr->commandArg.empty())
+
+    if (d_ptr->commandArg.empty())
     {
-        m_dPtr->commandArg.emplace_back("bash");
+        d_ptr->commandArg.emplace_back("/bin/bash");
+    }
+
+    return true;
+}
+
+/**
+ * @brief 获取命令
+ * @param cmd 命令
+ * @return std::string 命令名称
+ */
+bool KMEnter::getCmd(std::string &cmd)
+{
+    std::tuple<int, std::string> reply;
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    bool ret = dbusCall.methodCallSync<std::tuple<int, std::string>>("ps", nullptr, "(is)", reply, true);
+    if (!ret)
+    {
+        KMError("dbus call failed");
+        return false;
+    }
+
+    auto [reti, msg] = reply;
+    if (reti != 0)
+    {
+        KMError(msg);
+        return false;
+    }
+
+    KMPSInfoList psInfos;
+    try
+    {
+        nlohmann::json j = nlohmann::json::parse(msg);
+        psInfos = j.get<KMPSInfoList>();
+    }
+    catch (const nlohmann::json::exception &e)
+    {
+        KMError((std::string("Failed to parse response JSON: ") + e.what()));
+        return false;
+    }
+
+    bool isFind = false;
+    std::string containerId;
+    string id = d_ptr->m_options->ref;
+    for (const auto &i : psInfos.infolist)
+    {
+        if (id == i.cid || id == i.appid || id == to_string(i.pid))
+        {
+            containerId = i.cid;
+            isFind = true;
+            break;
+        }
+    }
+    if (!isFind)
+    {
+        KMError("[enter] can not find " + id);
+        return false;
+    }
+
+    if (!assembleCommand(containerId, cmd))
+    {
+        KMError("assemble command failed");
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * @brief 调用dbus 进入容器 
+ * @param cmd 命令
+ * @return true 运行成功 false 运行失败
+ */
+bool KMEnter::enter(std::string cmd)
+{
+    std::tuple<int, std::string> reply_is;
+    GVariant *var_s = g_variant_new("(s)", cmd.c_str());
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    bool ret = dbusCall.methodCallSync<std::tuple<int, std::string>>("enter", var_s, "(is)", reply_is, true);
+    if ((!ret))
+    {
+        KMError("dbus call failed");
+        return false;
+    }
+
+    auto [reti, msg] = reply_is;
+    if (reti != 0)
+    {
+        KMError(msg);
+        return false;
     }
 
     return true;
@@ -162,100 +257,83 @@ bool KMEnter::parseArgs(int argc, char **argv)
  */
 bool KMEnter::start()
 {
-    string enterArgs = m_dPtr->m_options->ref;
-
-    int uid = getuid();
-    gid_t gid = getgid();
-    bool argsFind = false;
-    vector<KMEnterInfoList> enterInfos = getInfos();
-    for (const auto &enterInfo : enterInfos)
+    string cmd;
+    if (!startUnixSocketServer())
     {
-        if (enterArgs == enterInfo.containerid || enterArgs == enterInfo.appid || enterArgs == to_string(enterInfo.pid))
-        {
-            std::string uid_gid_stream = std::string("--user=") + to_string(uid) + std::string(":") + to_string(gid);
-            vector<std::string> args_enter = { "exec", "--tty", uid_gid_stream, enterInfo.containerid };
-            vector<string> cmdArgs = assembleCommand();
-            for (const auto &arg : cmdArgs)
-            {
-                args_enter.push_back(arg);
-            }
-            if (!KMCrun::exec(args_enter))
-            {
-                KMError(string("can not exec ") + enterArgs);
-                return EXIT_FAILURE;
-            }
-            argsFind = true;
-            break;
-        }
+        KMError("start unix socket server failed");
     }
 
-    if (!argsFind)
+    if (!getCmd(cmd))
     {
-        KMError(string("can not find ") + enterArgs);
-        return EXIT_FAILURE;
+        return false;
+    }
+    if (!enter(cmd))
+    {
+        return false;
+    }
+
+    return wait();
+}
+
+/**
+ * @brief 等待进程结束
+ * @return true 成功 false 失败
+ */
+bool KMEnter::wait()
+{
+    return d_ptr->server.wait();
+}
+
+/**
+ * @brief 组装command运行命令
+ * @param containerId 容器ID
+ * @param cmd 组装后的命令
+ * @return true 组装成功 false 组装失败
+ */
+bool KMEnter::assembleCommand(const std::string &containerId, std::string &cmd)
+{
+    if (containerId.empty())
+    {
+        return false;
+    }
+
+    uid_t uid = getuid();
+    gid_t gid = getgid();
+    cmd.append("exec --detach");
+    if (!d_ptr->sockPath.empty())
+    {
+        cmd.append(" --tty --console-socket=").append(d_ptr->sockPath);
+    }
+
+    cmd.append(" ").append("--user=").append(to_string(uid)).append(":").append(to_string(gid));
+
+    if (std::string cwdDir; KMUtil::getCwdDir(cwdDir))
+    {
+        cmd.append(" ").append("--cwd=").append(cwdDir);
+    }
+
+    cmd.append(" ").append(containerId);
+
+    for (auto const &arg : d_ptr->commandArg)
+    {
+        std::string compleArg = "\"" + arg + "\"";
+        cmd.append(" ").append(compleArg);
     }
 
     return true;
 }
 
-/**
- * @brief 组装command运行命令
- */
-vector<string> KMEnter::assembleCommand() const
-{
-    string command;
-    if (!m_dPtr->commandArg.empty())
-    {
-        for (auto const &arg : m_dPtr->commandArg)
-        {
-            command.append(" ").append(arg);
-        }
-    }
-    if (command.empty())
-    {
-        KMError("command is empty");
-    }
-
-    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
-    args.emplace_back(command);
-    args.emplace_back("; wait");
-    return args;
-}
-
-/**
- * @brief 获取信息
- */
-vector<KMEnterInfoList> KMEnter::getInfos() const
-{
-    vector<ContainerListItem> item;
-    vector<KMEnterInfoList> enterInfos;
-    string enterArgs = m_dPtr->m_options->ref;
-    if (vector<string> listArgs = { "list", "--format=json" }; !KMCrun::exec<vector<ContainerListItem>>(listArgs, item))
-    {
-        KMError(string("can not find ") + enterArgs);
-    }
-
-    for (auto const &i : item)
-    {
-        KMEnterInfoList enterInfo;
-        enterInfo.containerid = i.id;
-        enterInfo.pid = i.pid;
-        enterInfo.path = i.bundle;
-        State itemAppid;
-        vector<string> stateArgs = { "state", enterInfo.containerid };
-
-        if (!KMCrun::exec<State>(stateArgs, itemAppid))
-        {
-            continue;
-        }
-
-        enterInfo.appid = itemAppid.annotations.value_or(map<string, string>{})["kaiming.app.id"];
-        enterInfos.emplace_back(enterInfo);
-    }
-    return enterInfos;
-}
-
 void KMEnter::init()
 {
-    m_dPtr->m_options = make_shared<Options>();
+    d_ptr->m_options = make_shared<Options>();
+}
+
+bool KMEnter::startUnixSocketServer()
+{
+    if (!d_ptr->server.create())
+        return false;
+
+    d_ptr->sockPath = d_ptr->server.getPath();
+
+    return d_ptr->server.run();
 }

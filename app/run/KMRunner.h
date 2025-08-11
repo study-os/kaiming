@@ -36,6 +36,12 @@ public:
      */
     bool start();
 
+    /**
+     * @brief 运行
+     * @return true 成功 false 失败
+     */
+    bool run();
+
 private:
     /**
      * @brief 解析命令行参数
@@ -55,7 +61,14 @@ private:
      * @brief 创建appdate子目录
      * @return true 成功 false 失败
      */
+    bool isTrialMode();
+
     bool ensureAppDataDir();
+
+    /**
+     *@brief 设置容器annotation信息
+     */
+    void setAnnotationInfo();
 
     /**
      * @brief 挂载app,base,runtime目录
@@ -64,10 +77,22 @@ private:
     bool mountLayers();
 
     /**
+     * @brief 持久化存储家目录信息
+     * @return true 成功 false 失败
+    */
+    bool PerStorageHome();
+
+    /**
      * @brief 挂载基础路径
      * @return true 成功 false 失败
      */
     bool mountBase();
+
+    /**
+     * @brief 挂载var目录
+     * @return true 成功 false 失败
+     */
+    bool mountVar();
 
     /**
      * @brief 挂载数据配置路径
@@ -115,13 +140,13 @@ private:
      * @brief 挂载依赖应用目录
      * @return true 成功 false 失败
      */
-     bool mountDependAppsDir();
+    bool mountDependAppsDir();
 
     /**
-     * @brief 挂载运行结束时需要删除的目录
+     * @brief 挂载启动程序
      * @return true 成功 false 失败
      */
-    bool mountCleanDir();
+    bool mountStartsh();
 
     /**
      * @brief 管控设备文件
@@ -141,6 +166,12 @@ private:
      * @return true 成功 false 失败
      */
     bool mountSocket();
+
+    /**
+     * @brief 叠加share目录
+     * @return true 成功 false 失败
+     */
+    bool overlayShare();
 
     /**
      * @brief 挂载share,包含字体,icon等
@@ -173,15 +204,16 @@ private:
     bool mountPulseaudio();
 
     /**
+     * @brief 挂载alsa配置
+     * @return true 成功 false 失败
+     */
+    bool mountAlsa();
+
+    /**
      * @brief 挂载dbus配置
      * @return true 成功 false 失败
      */
     bool mountDbus();
-
-    /**
-     * @brief 挂载xdg-open,解决xdg-open穿透问题
-     */
-    void mountXdgOpen();
 
     /**
      * @brief 挂载x11-wayland兼容层
@@ -243,9 +275,8 @@ private:
     /**
      * @brief 叠加目录
      * @param dir overlay目录路径
-     * @param isOverlayHost 是否叠加宿主机目录
      */
-    void overlayDir(const std::string &dir, bool isOverlayHost = true);
+    void overlayDir(const std::string &dir);
 
     /**
      * @brief 挂载dconf目录
@@ -266,10 +297,10 @@ private:
     std::string pathFromAddress(const std::string &address) const;
 
     /**
-     * @brief 检查当前系统是否支持 `userxattr` 文件系统特性
-     * @return bool 如果支持 `userxattr` 特性则返回 `true`，否则返回 `false`。
+     * @brief 处理依赖应用问题
+     * @return true 成功 false 失败
      */
-    bool supportsUserXAttr();
+    bool mountDepandApps();
 
     /**
      * @brief 提权
@@ -289,16 +320,60 @@ private:
     bool bluetoothRestricted();
 
     /**
-     * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
-     * @return true indexoff false indexon
-     */
-    bool isOverlayFsIndexOff();
-
-    /**
      * @brief 家目录是否存在
      * @return true 存在 false 不存在
      */
     bool isExistHomeDir();
+
+    /**
+     * @brief 创建socket服务套接字
+     * @return true 创建成功 false 创建失败
+    */
+    bool startUnixSocketServer();
+
+    /**
+     * @brief 设置交互tty
+     * @return true 成功 false 失败
+    */
+    bool setupInterTty();
+
+    /**
+     * @brief 获取登录用的uid
+     * @param uid 用户ID
+     * @return true 存在 false 不存在
+    */
+    bool getLoginUid(uid_t &uid);
+
+    /**
+     * @brief 构建run参数
+     * @param containerId 容器ID
+     * @param runDir 运行目录
+     * @return 返回 std::string类型的cmd字符串
+     */
+    std::string assembleRunCommand(const std::string &containerId, const std::string &runDir);
+
+    /**
+     * @brief 创建usr子目录软连接
+     * @param link 软连接文件
+     * @param target 软连接目标
+     * @return true 成功 false 失败
+     */
+    void createUsrSymlinkSubdir(const std::string &link, const std::string &target);
+
+    /**
+     * @brief 挂载overlay 
+     * @param lowers目录
+     * @param upper目录
+     * @param merge目录
+     * @return true 成功 false 失败
+     */
+    bool mountOverlay(const std::vector<std::string> &lowers, const std::string &upper, const std::string &merge);
+
+    /**
+     * @brief 挂载GPU显卡驱动 
+     * @return true 存在 false 不存在
+     */
+    bool mountGpu();
 
 private:
     class Private;

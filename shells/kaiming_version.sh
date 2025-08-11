@@ -8,18 +8,22 @@
 # See the LICENSE file for more details.
 #
 
-KAIMING_VERSION=$(awk '/^Package: kaiming$/,/^$/ {if ($0 ~ /^Version:/) {print $2; exit}}' /var/lib/dpkg/status)
+KAIMING_VERSION=""
+VERSION_NUMBER=""
 
+if command -v dpkg-query >/dev/null 2>&1; then
+    KAIMING_VERSION=$(dpkg-query -W -f='${Version}' kaiming 2>/dev/null)
 
-if [ -z "$KAIMING_VERSION" ] || [ "$KAIMING_VERSION" = "(无)" ]; then  
-    exit 1
-fi
+    if [ -z "$KAIMING_VERSION" ] || [ "$KAIMING_VERSION" = "(无)" ]; then  
+        exit 0
+    fi
  
-VERSION_NUMBER=$(echo "$KAIMING_VERSION" | awk -F'.' '{print $1}')  
+    VERSION_NUMBER=$(echo "$KAIMING_VERSION" | awk -F'.' '{print $1}')  
 
-# 判断是否成功提取实际版本号
-if [ -z "$VERSION_NUMBER" ]; then
-    exit 1
+    # 判断是否成功提取实际版本号
+    if [ -z "$VERSION_NUMBER" ]; then
+        exit 0
+    fi
 fi
 
 if [ ! -e /run/dbus/system_bus_socket ]; then 

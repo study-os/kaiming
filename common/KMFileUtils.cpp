@@ -1361,6 +1361,28 @@ bool KMFileUtils::cpRfAllStar(const std::string &src, const std::string &dest)
     return false;
 }
 
+/**
+ * @brief : 使用rsync同步目录中的内容
+ * @param : [in] src, 源目录
+ * @param : [in] dest, 目标目录
+ * @return : true-成功；false-失败
+ */
+bool KMFileUtils::rsyncDir(const std::string &src, const std::string &dest)
+{
+    std::vector<std::string> args;
+    args.push_back("-rlpt");
+    args.push_back("--ignore-errors");
+    args.push_back(src + "/");
+    args.push_back(dest + "/");
+
+    if (!KMProcessUtils::spawn("rsync", args, true))
+    {
+        return false;
+    }
+
+    return true;
+}
+
 std::vector<std::string> KMFileUtils::parseTxt(const std::string &path)
 {
     std::vector<std::string> lines;
@@ -1486,4 +1508,40 @@ bool KMFileUtils::isNonExecExt(const fs::path& path) {
     }
 
     return false;
+}
+
+std::string KMFileUtils::copyFilesByExtension(const fs::path &sourceDir, const fs::path &destDir, const std::string &extension, const std::string &fileType, std::set<std::string> &installedFiles)
+{
+    if (!fs::exists(sourceDir))
+    {
+        kmlogger.info("Source directory does not exist: %s", sourceDir.string().c_str());
+        return "";
+    }
+
+    if (!fs::exists(destDir))
+    {
+        fs::create_directories(destDir);
+    }
+
+    std::string destfile;
+    for (const auto &entry : fs::directory_iterator(sourceDir))
+    {
+        if (entry.is_regular_file() && entry.path().extension() == extension)
+        {
+            fs::path dest = destDir / entry.path().filename();
+            destfile = dest.c_str();
+            try
+            {
+                fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing);
+                installedFiles.insert(dest);
+                kmlogger.info("Copy %s file %s to %s", fileType.c_str(), entry.path().c_str(), dest.c_str());
+            }
+            catch (const std::exception &e)
+            {
+                destfile = "";
+                kmlogger.error("Failed to copy %s: %s", entry.path().c_str(), e.what());
+            }
+        }
+    }
+    return destfile;
 }

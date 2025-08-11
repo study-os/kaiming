@@ -8,6 +8,9 @@
 
 #include "KMStringUtils.h"
 
+#include <uuid/uuid.h>
+#include <array>
+
 /**
  * @brief : 判断字符串前缀
  * @param : [in] src，原始字符串
@@ -36,6 +39,22 @@ bool KMStringUtils::endsWith(const std::string &src, const std::string &sufix)
     size_t srcLen = src.length();
 
     return pos + sufix.length() == src.length();
+}
+
+/**
+ * @brief : 生成uuid
+ * @return: uuid
+ */
+std::string KMStringUtils::generateUUID()
+{
+    uuid_t uuidtime;
+    // 生成基于时间的UUID
+    uuid_generate_time(uuidtime);
+
+    // 将UUID转换为字符串格式
+    std::array<char, 64> uuidarray;
+    uuid_unparse(uuidtime, uuidarray.data());
+    return std::string(uuidarray.data());
 }
 
 /**

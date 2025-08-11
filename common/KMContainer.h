@@ -291,10 +291,25 @@ public:
     std::vector<Mount> getMounts();
 
     /**
-     * @brief 运行容器
-     * @return 运行成功返回true，否则返回false
+     * @brief 设置进程默认参数
      */
-    bool run(const bool &wait = true);
+    void setProcessTerminal(const bool &terminal);
+
+    /**
+     * @brief 运行前准备
+     * @param runDir 工作目录
+     * @param containerID 容器ID
+     * @param isBuild 是否是编译工作运行
+     * @return 成功true，失败 false
+     */
+    bool preRun(std::string &runDir, std::string &containerid, const bool &isBuild = false);
+
+    /**
+     * @brief 运行容器,同步方式,前后端不分离
+     * @param isBuild 是否是编译工作运行, 默认为true是为了兼容旧版本代码
+     * @return 成功true，失败 false
+     */
+    bool run(const bool &isBuild = true);
 
 public:
     /**
@@ -329,7 +344,6 @@ public:
      * @brief 生成运行参数
      * @return true 成功，false 失败
     */
-
     bool genRunDir(std::string &dir, std::string &uuid, bool isBuild = false);
 
     /**
@@ -337,21 +351,26 @@ public:
      * @param dir 运行目录
      * @return true 成功 false 失败
      */
-    bool clearRunDir(const std::string &dir);
+    bool clearRunDir(const std::string &dir, const bool &isBuild);
 
 public:
+    /**
+     * @brief 设置seccomp配置
+     * @param seccomp seccomp配置
+     * @return true 成功 false 失败
+     */
     bool setSeccomp(const Seccomp &seccomp);
+
     /**
      * @brief 设置Linux的capabilities的权限能力
      * @param ids 权限 ID 的列表
      */
-
     void setLinuxCapabilities(const std::vector<int> &ids);
+
     /**
      * @brief 设置process的capabilities的bounding的权限能力
      * @param ids 权限 ID 的列表
      */
-
     void setProcessBoundingCapabilities(const std::vector<int> &ids);
 
     /**
@@ -395,6 +414,23 @@ public:
      * @param config, KMConfigDbata对象
      */
     void setCfg(const KMConfigDbata &config);
+
+    /**
+     * @brief 获取宿主主机名
+     * @return string 主机名
+     */
+    std::string getHostName();
+
+    /**
+     * @brief 获取主机域名
+     * @return string 主机名
+     */
+    std::string getHostDomainName();
+
+    /**
+     * @brief overlay支持rootless挂载处理
+     */
+    void overlayRootless();
 
 private:
     class Private;

@@ -19,56 +19,190 @@
 
 struct StartBinaryTask
 {
-    int userId;
+    ProxySystem *conn;
+    int pid;
     std::string command;
     std::string pwd;
 };
 
-class KMSystemProxy
+struct TaskResult
 {
-public:
-    static void onStartBinaryAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
-    {
-        auto *data = static_cast<StartBinaryTask *>(taskData);
-        kmlogger.debug("[DBus] system uid: %d, command: %s", data->userId, data->command.c_str());
-        runGtaskCommand(data->command, data->pwd, task);
-    }
-
-    static void onStartBinaryDone(GObject *, GAsyncResult *res, gpointer userData)
-    {
-        GError *error = nullptr;
-        GTask *task = G_TASK(res);
-        GDBusMethodInvocation *invocation = G_DBUS_METHOD_INVOCATION(g_task_get_source_object(task));
-        gchar *result = static_cast<gchar *>(g_task_propagate_pointer(task, &error));
-        if (error)
-        {
-            g_dbus_method_invocation_return_gerror(invocation, error);
-            g_error_free(error);
-        }
-        else
-        {
-            proxy_system_complete_start_binary_as_user(PROXY_SYSTEM(userData), invocation, result);
-            g_free(result);
-        }
-    }
-
-    static gboolean onHandleStartBinaryAsUser(ProxySystem *, GDBusMethodInvocation *invocation, gint uid, const gchar *binary, const gchar *pwd, gpointer userData)
-    {
-        auto *data = new StartBinaryTask{ uid, binary, pwd };
-        auto *task = g_task_new(invocation, nullptr, onStartBinaryDone, userData);
-        g_task_set_task_data(task, data, [](gpointer d) {
-            delete static_cast<StartBinaryTask *>(d);
-        });
-        g_task_run_in_thread(task, onStartBinaryAsync);
-        return TRUE;
-    }
+    int ret;
+    std::string msg;
 };
+
+struct CleanTask
+{
+    std::string runDir;
+    ProxySystem *object;
+    GDBusMethodInvocation *invocation;
+};
+
+static void taskReply(void *taskData, const char *reply)
+{
+    kmlogger.debug("reply: %s", reply);
+    auto *data = static_cast<StartBinaryTask *>(taskData);
+    proxy_system_emit_binary_reply(data->conn, data->pid, reply);
+}
+
+static void onStartBinaryAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
+{
+    auto *data = static_cast<StartBinaryTask *>(taskData);
+    kmlogger.debug("[DBus] system pid: %d, command: %s", data->pid, data->command.c_str());
+    runGtaskCommand(task, data->command, data->pwd, taskReply, taskData);
+    taskReply(taskData, "start binary done");
+}
+
+static void onStartBinaryDone(GObject *, GAsyncResult *res, gpointer userData)
+{
+    GError *error = nullptr;
+    GTask *task = G_TASK(res);
+    GDBusMethodInvocation *invocation = G_DBUS_METHOD_INVOCATION(g_task_get_source_object(task));
+    gchar *result = static_cast<gchar *>(g_task_propagate_pointer(task, &error));
+    if (error)
+    {
+        g_dbus_method_invocation_return_gerror(invocation, error);
+        g_error_free(error);
+    }
+    else
+    {
+        proxy_system_complete_start_binary_as_user(PROXY_SYSTEM(userData), invocation, result);
+        g_free(result);
+    }
+}
+
+static gboolean onHandleStartBinaryAsUser(ProxySystem *object, GDBusMethodInvocation *invocation, gint uid, const gchar *binary, const gchar *pwd, gpointer userData)
+{
+    auto *data = new StartBinaryTask{ object, uid, binary, pwd };
+    auto *task = g_task_new(invocation, nullptr, onStartBinaryDone, userData);
+    g_task_set_task_data(task, data, [](gpointer d) {
+        delete static_cast<StartBinaryTask *>(d);
+    });
+    g_task_run_in_thread(task, onStartBinaryAsync);
+    return true;
+}
+
+static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
+{
+    gchar *command = static_cast<gchar *>(taskData);
+    pid_t pid = fork();
+    if (pid == -1)
+    {
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "fork failed");
+        return;
+    }
+
+    if (pid == 0)
+    {
+        std::string cmd;
+        cmd.append(KAIMING_BOX).append(" ").append(command);
+        const char *args[] = { "/bin/bash", "-c", cmd.c_str(), nullptr };
+        execv("/bin/bash", const_cast<char *const *>(args));
+        KMError("exec command failed !");
+        exit(EXIT_FAILURE);
+    }
+    else
+    {
+        // 等待子进程结束
+        int status = 0;
+        waitpid(pid, &status, 0);
+        int ret = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        TaskResult *result = new TaskResult{ ret, strerror(ret) };
+        g_task_return_pointer(task, result, [](void *data) {
+            TaskResult *res = static_cast<TaskResult *>(data);
+            delete res;
+        });
+    }
+}
+
+static void onCommandDone(GObject *, GAsyncResult *res, gpointer userData)
+{
+    GError *error = nullptr;
+    GTask *task = G_TASK(res);
+    GDBusMethodInvocation *invocation = G_DBUS_METHOD_INVOCATION(g_task_get_source_object(task));
+    TaskResult *result = static_cast<TaskResult *>(g_task_propagate_pointer(task, &error));
+    if (error)
+    {
+        g_dbus_method_invocation_return_gerror(invocation, error);
+        g_error_free(error);
+    }
+    else
+    {
+        proxy_system_complete_run(PROXY_SYSTEM(userData), invocation, result->ret, result->msg.c_str());
+        g_free(result);
+    }
+}
+
+static gboolean asyncTask(GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
+{
+    if (command == nullptr)
+    {
+        g_dbus_method_invocation_return_error(invocation, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Command cannot be empty");
+        return false;
+    }
+
+    auto *data = strdup(command);
+    auto *task = g_task_new(invocation, nullptr, onCommandDone, userData);
+    g_task_set_task_data(task, data, g_free);
+    g_task_run_in_thread(task, onCommandAsync);
+    return true;
+}
+
+static gboolean onHandleRun(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
+{
+    return asyncTask(invocation, command, userData);
+}
+
+static gboolean onHandleEnter(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
+{
+    return asyncTask(invocation, command, userData);
+}
+
+static gboolean onHandleKill(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *id, gpointer userData)
+{
+    int ret = 0;
+    std::string msg;
+    kmkill(ret, msg, id);
+    proxy_system_complete_kill(PROXY_SYSTEM(userData), invocation, ret, msg.c_str());
+    return true;
+}
+
+static gboolean onHandlePs(ProxySystem *object, GDBusMethodInvocation *invocation, gpointer userData)
+{
+    int ret = 0;
+    std::string msg;
+    ps(ret, msg);
+    proxy_system_complete_ps(PROXY_SYSTEM(userData), invocation, ret, msg.c_str());
+    return true;
+}
+
+static gboolean onHandleClean(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *runDir, gpointer userData)
+{
+    proxy_system_complete_clean(PROXY_SYSTEM(userData), invocation, true);
+    return true;
+}
+
+static gboolean onHandleGetRunStatus(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *appId, const gchar *uid, gpointer userData)
+{
+    bool ret;
+    std::string containerid;
+    ret = getRunStatus(appId, uid, containerid);
+    proxy_system_complete_get_run_status(PROXY_SYSTEM(userData), invocation, ret, containerid.c_str());
+    return true;
+}
 
 static void onBusAcquired(GDBusConnection *connection, const gchar *, gpointer)
 {
     GError *error = nullptr;
     auto *service = proxy_system_skeleton_new();
-    g_signal_connect(service, "handle-start-binary-as-user", G_CALLBACK(KMSystemProxy::onHandleStartBinaryAsUser), nullptr);
+    g_signal_connect(service, "handle-start-binary-as-user", G_CALLBACK(onHandleStartBinaryAsUser), nullptr);
+    g_signal_connect(service, "handle-run", G_CALLBACK(onHandleRun), nullptr);
+    g_signal_connect(service, "handle-enter", G_CALLBACK(onHandleEnter), nullptr);
+    g_signal_connect(service, "handle-ps", G_CALLBACK(onHandlePs), nullptr);
+    g_signal_connect(service, "handle-kill", G_CALLBACK(onHandleKill), nullptr);
+    g_signal_connect(service, "handle-clean", G_CALLBACK(onHandleClean), nullptr);
+    g_signal_connect(service, "handle_get_run_status", G_CALLBACK(onHandleGetRunStatus), nullptr);
+
     g_dbus_interface_skeleton_export(G_DBUS_INTERFACE_SKELETON(service), connection, KAIMING_DBUS_PATH, &error);
     if (error)
     {

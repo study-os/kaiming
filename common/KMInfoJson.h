@@ -43,6 +43,8 @@ struct Annotations
 {
     bool privilege = false;
     bool sysapp = false;
+    bool polkit= false;
+    bool gpu = false;
     std::vector<std::string> depends;
     bool hostapp = false;
     std::vector<std::string> service;

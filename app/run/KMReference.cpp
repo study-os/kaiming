@@ -8,8 +8,6 @@
 
 #include "KMReference.h"
 
-#include <regex>
-
 #include "common/KMStorageDir.h"
 #include "common/KMUtil.h"
 #include "common/KMLogger.h"
@@ -161,6 +159,9 @@ bool KMReference::getPackageDir(bool isDevel)
     }
     d_ptr->annotations = info.getAnnotations();
     KMRef baseRef = info.baseRef();
+
+    //获取version
+    d_ptr->version = info.version;
 
     // 获取命令列表
     d_ptr->commands = info.commands;
@@ -336,6 +337,17 @@ bool KMReference::getCommands(std::vector<std::string> &commands)
 {
     commands = d_ptr->commands;
     return true;
+}
+
+/**
+ * @brief 获取Version
+ * @param version 版本号
+ * @return true 成功，false 失败
+ */
+bool KMReference::getVersion(std::string &version) const
+{
+   version = d_ptr->version;
+   return true;
 }
 
 /**

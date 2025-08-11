@@ -56,7 +56,6 @@ fi
 
 if [ -e ${etc_path}/bash_completion.d/kaiming_completion.sh ]; then
 	chmod +x ${etc_path}/bash_completion.d/kaiming_completion.sh
-	#source /etc/bash_completion.d/kaiming_completion.sh
 fi
 
 # if [ ! -d "${kaimingrepo}" ]; then
@@ -69,24 +68,36 @@ fi
 # fi
 
 if [ -e /opt/kaiming-tools/bin/kaiming_version.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
-    /opt/kaiming-tools/bin/kaiming_version.sh
+	chmod +x /opt/kaiming-tools/bin/kaiming_version.sh
+	/opt/kaiming-tools/bin/kaiming_version.sh
 fi
 
 if [ -e /opt/kaiming-tools/bin/start.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/start.sh 
+	chmod +x /opt/kaiming-tools/bin/start.sh
+fi
+
+if [ -e /opt/kaiming-tools/bin/trialmode.sh ]; then
+	chmod +x /opt/kaiming-tools/bin/trialmode.sh
 fi
 
 if [ -e /opt/kaiming-tools/bin/dbus-cli.sh ]; then
-    chmod +x /opt/kaiming-tools/bin/dbus-cli.sh 
+	chmod +x /opt/kaiming-tools/bin/dbus-cli.sh
 fi
 
-if pgrep -f "kaiming-system-dbus" > /dev/null; then
-    killall kaiming-system-dbus > /dev/null 2>&1
+if [ -e /opt/kaiming-tools/bin/x11-ext.sh ]; then
+	chmod +x /opt/kaiming-tools/bin/x11-ext.sh
 fi
 
-if pgrep -f "kaiming-systemproxy-dbus" > /dev/null; then
-    killall kaiming-systemproxy-dbus > /dev/null 2>&1
+if pgrep -f "kaiming-system-dbus" >/dev/null; then
+	killall kaiming-system-dbus >/dev/null 2>&1
+fi
+
+if pgrep -f "kaiming-systemproxy-dbus" >/dev/null; then
+	killall kaiming-systemproxy-dbus >/dev/null 2>&1
+fi
+
+if pgrep -f "kaiming-sessionproxy-dbus" >/dev/null; then
+	killall kaiming-sessionproxy-dbus >/dev/null 2>&1
 fi
 
 # 适配V11不可变
@@ -95,8 +106,25 @@ chmod +x /opt/kaiming-tools/bin/install_files.sh
 
 find "/opt/kaiming-tools/lib" -type f -name "ld-linux*.so*" -exec chmod +x {} \;
 
-systemctl enable $lib_path/systemd/system/org.kylin.kaiming.service
-systemctl enable $lib_path/systemd/system/org.kaiming.systemproxy.service
+if [ "$1" = "configure" ] || [ "$1" = "abort-upgrade" ] || [ "$1" = "abort-deconfigure" ] || [ "$1" = "abort-remove" ] ; then
+	deb-systemd-helper unmask 'org.kylin.kaiming.service' >/dev/null || true
+
+	if deb-systemd-helper --quiet was-enabled 'org.kylin.kaiming.service'; then
+		deb-systemd-helper enable 'org.kylin.kaiming.service' >/dev/null || true
+	else
+		deb-systemd-helper update-state 'org.kylin.kaiming.service' >/dev/null || true
+	fi
+
+	if [ -d /run/systemd/system ]; then
+		systemctl --system daemon-reload >/dev/null || true
+		if [ -n "$2" ]; then
+			_dh_action=restart
+		else
+			_dh_action=start
+		fi
+		deb-systemd-invoke $_dh_action 'org.kylin.kaiming.service' >/dev/null || true
+	fi
+fi
 
 exit 0
 

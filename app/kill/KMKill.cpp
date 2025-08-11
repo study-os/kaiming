@@ -15,6 +15,7 @@
 
 #include "common/KMContainer.h"
 #include "common/KMCrun.h"
+#include "common/KMDbusProxyCall.h"
 #include "common/KMConfigData.h"
 
 using namespace std;
@@ -25,8 +26,7 @@ public:
     Options() = default;
     ~Options() override = default;
 
-    void checkUnknownOptions(int argc, char** argv);
-
+    void checkUnknownOptions(int argc, char **argv);
 
 protected:
     /**
@@ -47,7 +47,7 @@ private:
 
 public:
     bool m_bHelp;
-    std::string args;
+    std::string id;
 };
 
 void KMKill::Options::preParseHook()
@@ -83,7 +83,7 @@ void KMKill::Options::addOptions()
        << std::setw(34) << " " << _("containerId containerId") << "\n"
        << std::setw(34) << " " << _("pid processID") << "\n"
        << std::setw(34) << " " << _("id applicationID");
-    addPositionOption("ref", KMOption::value<std::string>(&args), 1, ss.str());
+    addPositionOption("ref", KMOption::value<std::string>(&id), 1, ss.str());
 }
 
 REGISTER_SUBCOMMAND_DYNCREATE(kill, KMKill)
@@ -105,24 +105,33 @@ KMKill::~KMKill()
 }
 
 /**
- * @brief 清空容器运行目录
- * @param dir 运行目录
- * @return true 成功 false 失败
+ * @brief 调用dbus接口杀死进程
+ * @param id 应用名
  */
-bool KMKill::clearRunDir(const std::string &dir)
+bool KMKill::kill(std::string id)
 {
-    if (dir.empty())
+    if (id.empty())
     {
-        return true;
+        KMError("ref is not empty!");
+        return false;
     }
 
-    if (fs::exists(dir))
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    std::tuple<int, std::string> reply;
+    GVariant *var = g_variant_new("(s)", id.c_str());
+    bool ret = dbusCall.methodCallSync<std::tuple<int, std::string>>("kill", var, "(is)", reply, true);
+    if (!ret)
     {
-        std::error_code ec;
-        if (!fs::remove_all(dir, ec))
-        {
-            KMError("clear run directory failed: " + ec.message());
-        }
+        KMError("dbus call failed");
+        return false;
+    }
+
+    auto [reti, msg] = reply;
+
+    if (reti != 0)
+    {
+        KMError(msg);
+        return false;
     }
 
     return true;
@@ -138,71 +147,24 @@ int KMKill::dispose(int argc, char **argv)
 {
     m_dPtr->options->checkUnknownOptions(argc, argv);
     m_dPtr->options->parseCommandLine(argc, argv);
-    string app = m_dPtr->options->args;
-
-    std::vector<ContainerListItem> item;
-    std::vector<string> arg = { "list", "--format=json" };
-    //这里调用了crun函数 exec族函数
-    if (!KMCrun::exec<std::vector<ContainerListItem>>(arg, item))
-    {
-        KMError(string("can not find ") + app);
-        return EXIT_FAILURE;
-    }
-    uid_t id = getuid();
-    bool bFind = false;
-    for (const auto &i : item)
-    {
-        State itemContainerId;
-        std::vector<string> argContainerId = { "state", i.id };
-        KMCrun::exec<State>(argContainerId, itemContainerId);
-
-        if (app == itemContainerId.id || app == itemContainerId.annotations.value().at("kaiming.app.id") || app == std::to_string(itemContainerId.pid.value()))
-        {
-            std::vector<string> args_kill = { "kill", i.id, "SIGKILL" };
-            if (!KMCrun::exec(args_kill))
-            {
-                KMError(string("can not kill ") + app);
-                return EXIT_FAILURE;
-            }
-            bFind = true;
-            std::string kaimingDir = string("/run/user/") + to_string(id) + string("/kaiming/") + itemContainerId.annotations.value().at("kaiming.app.id");
-            std::string crunDir = " ";
-            if (id == 0)
-            {
-                crunDir = string("/run/crun/") + itemContainerId.id;
-            }
-            else
-            {
-                crunDir = string("/run/user/") + to_string(id) + string("/crun/") + itemContainerId.id;
-            }
-
-            clearRunDir(kaimingDir);
-            clearRunDir(crunDir);
-        }
-    }
-
-    if (!bFind)
-    {
-        KMError(string("can not find ") + app);
-        return EXIT_FAILURE;
-    }
-
-    return EXIT_SUCCESS;
+    return kill(m_dPtr->options->id);
 }
 
-void KMKill::Options::checkUnknownOptions(int argc, char** argv)
+void KMKill::Options::checkUnknownOptions(int argc, char **argv)
 {
     std::unordered_set<std::string> validOptions = {
-        "--help", "-h",
+        "--help",
+        "-h",
         "--loglevel",
-        "--verbose", "-v",
+        "--verbose",
+        "-v",
     };
 
-    for (int i = 1; i < argc; ++i) 
+    for (int i = 1; i < argc; ++i)
     {
         std::string arg(argv[i]);
 
-        if (arg.size() >= 1 && arg[0] == '-') 
+        if (arg.size() >= 1 && arg[0] == '-')
         {
             std::string opt = arg;
             auto eq_pos = opt.find('=');
@@ -211,10 +173,10 @@ void KMKill::Options::checkUnknownOptions(int argc, char** argv)
                 opt = opt.substr(0, eq_pos);
             }
 
-            if (validOptions.find(opt) == validOptions.end()) 
+            if (validOptions.find(opt) == validOptions.end())
             {
                 KMError(_("Unrecognized option “") + arg + "”");
-                std::cerr << _("Please use ") << ("'kaiming kill --help'") << _(" to see available options.") << std::endl;
+                KMError("Please use 'kaiming kill --help' to see available options.");
                 exit(EXIT_FAILURE);
             }
         }

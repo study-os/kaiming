@@ -13,23 +13,28 @@ if [ $# -eq 0 ]; then
 fi
 kind=$1
 
-base_dir="/opt/kaiming/layers/stable/"
+base_dirs=("/opt/kaiming/layers/stable/" "$HOME/.local/share/kaiming/layers/stable/")
 
 # 初始化数组
 third_level_dirs=()
 
 # 使用 find 查找子目录，并将其名称存入数组
-while IFS= read -r dir; do
-    # 去掉前缀路径，只保留三层目录
-    relative_path=${dir#"$base_dir"}
-    # 修改 awk 命令来检查第2个字段是否等于 $kind
-    three_levels=$(echo "$relative_path" | awk -F'/' -v kind="$kind" '$2==kind {print $3"/"$4"/"$5}')
-    # 只有当 three_levels 不为空时才添加到数组
-    if [ ! -z "$three_levels" ]; then
-        third_level_dirs+=("$three_levels")
+for base_dir in "${base_dirs[@]}"; do
+    if [ ! -d "$base_dir" ]; then
+        echo "警告: 路径不存在 -> $base_dir"
+        continue
     fi
-done < <(find "$base_dir" -mindepth 5 -maxdepth 5 -type d)
-
+    while IFS= read -r dir; do
+        # 去掉前缀路径，只保留三层目录
+        relative_path=${dir#"$base_dir"}
+        # 修改 awk 命令来检查第2个字段是否等于 $kind
+        three_levels=$(echo "$relative_path" | awk -F'/' -v kind="$kind" '$2==kind {print $3"/"$4"/"$5}')
+        # 只有当 three_levels 不为空时才添加到数组
+        if [ ! -z "$three_levels" ]; then
+            third_level_dirs+=("$three_levels")
+        fi
+    done < <(find "$base_dir" -mindepth 5 -maxdepth 5 -type d)
+done
 # 输出数组内容
 IFS=$'\n' sorted_refs=($(printf "%s\n" "${third_level_dirs[@]}" | sort -u))
 unset IFS

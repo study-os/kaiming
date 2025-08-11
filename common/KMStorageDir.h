@@ -86,6 +86,13 @@ public:
     static std::string getLoginUser();
 
     /**
+     * @brief Get the Login User Primary Group object
+     * 
+     * @return std::string user primary group
+     */
+    static std::string getLoginUserPrimaryGroup();
+
+    /**
      * @brief : 获取开明包用户devel数据目录
      * @return: 开明包用户devel数据目录
      */
@@ -119,6 +126,19 @@ public:
      * @return: 开明包部署路径
      */
     static std::string getDeployedDir(const KMRef &ref);
+
+    /**
+     * @description: 获取目标用户的 XDG_RUNTIME_DIR
+     * @param {string} &username 用户名
+     * @return {*}
+     */
+    static std::string getXdgRuntimeDir(const std::string &username);
+
+    /**
+     * @brief : 获取用户目录
+     * @return: 用户目录
+     */
+    static std::string getUserDirLocation();
 
 private:
     KMStorageDir(const std::string &path, bool user);

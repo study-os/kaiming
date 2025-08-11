@@ -61,6 +61,7 @@ public:
     std::string m_destDir;
     std::string m_okIcon;
     std::string m_bundleFilesystem{ BUNDLE_FILESYSTE_SQUASHFS };
+    std::string m_compression;
 
     // position options
     std::string m_directory;
@@ -194,6 +195,7 @@ void KMBuildExport::Options::addOptions()
     addOption("icon","i", KMOption::value<std::string>(&m_okIcon), _("OK icon. Can use with '--all'."));
     addOption("bundle-filesystem","", KMOption::value(&m_bundleFilesystem), _("The filesystem for bundle. Such as squashfs、erofs，default squashfs."));
     addOption("ref-mode","",KMOption::value<bool>(&m_refMode), _("Use the ref pattern."));
+    addOption("comp","", KMOption::value<std::string>(&m_compression), _("--comp=<comp [extra options]>. Select <comp> compression, squashfs filesystem's <comp> see command mksquashfs, for example : --comp=xz or --comp='zstd -Xcompression-level 18'; erofs filesystem's <comp> see command mkfs.erofs, for example : --comp=lz4hc"));
     
     //位置选项
     addPositionOption("DIRECTORY", KMOption::value<std::string>(&m_directory_ref), 1, _("The build dir"));
@@ -350,6 +352,7 @@ int KMBuildExport::run()
         KMOKPackager packager(d->m_kmOptions->m_destDir, all);
         
         packager.setBundleFilesystem(d->m_kmOptions->m_bundleFilesystem);
+        packager.setCompression(d->m_kmOptions->m_compression);
 
         if (all)
         {

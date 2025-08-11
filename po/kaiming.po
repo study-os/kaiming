@@ -200,6 +200,36 @@ msgstr "路径"
 msgid "%-30s %-40s %-10s %-80s\n"
 msgstr "%-30s %-40s %-10s %-80s\n"
 
+#: app/compare-versions/KMCompareVersions.cpp:62
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming compare-versions <version1> <operator> <version2>\n"
+msgstr "\n用法:\n \tkaiming compare-versions <version1> <operator> <version2>\n"
+
+#: app/compare-versions/KMCompareVersions.cpp:66
+#: app/compare-versions/KMCompareVersions.cpp:68
+msgid "The version of kaiming package."
+msgstr "开明包版本号。"
+
+#: app/compare-versions/KMCompareVersions.cpp:67
+msgid "Comparison operator. Such as : lt(or '<' or \"<\"),le(or <=),eq(or ==),ne(or !=),ge(>=),gt(or '>' or \">\")"
+msgstr "比较运算符。支持：lt(或 '<' 或 \"<\"),le(或 <=),eq(或 ==),ne(或 !=),ge(或 >=),gt(或 '>' 或 \">\")。"
+
+#: app/print-meta/KMOKPrintMeta.cpp:70
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming print-meta OK-PACKAGE\n"
+msgstr "\n用法:\n \tkaiming print-meta OK-PACKAGE\n"
+
+#: app/changelog/KMOKPrintChangelog.cpp:75
+msgid ""
+"\n"
+"Usage:\n"
+" \tkaiming changelog OK-PACKAGE\n"
+msgstr "\n用法:\n \tkaiming changelog OK-PACKAGE\n"
+
 #: app/enter/KMEnter.cpp:69
 msgid ""
 "\n"
@@ -309,7 +339,7 @@ msgid ""
 "\n"
 "Usage:\n"
 " \tkaiming [SUBCOMMAND] [OPTION...] [ARGMENTS]\n"
-msgstr "\n用法：\n\tkaiming [子命令] [选项…] [参数]\n"
+msgstr "\n用法：\n\tkaiming [SUBCOMMAND] [OPTION...] [ARGMENTS]\n"
 
 #: app/KMApplication.cpp:77
 msgid "Show help options"
@@ -475,9 +505,6 @@ msgstr "搜索指定文件属于哪个软件包"
 msgid "delete user data"
 msgstr "删除用户数据"
 
-msgid "delete unused dependices"
-msgstr "删除无用依赖"
-
 msgid "Run a command in a running container"
 msgstr "在正在运行的容器中运行命令"
 
@@ -508,6 +535,15 @@ msgstr "远程仓库Url"
 msgid "Modify remote repo Url"
 msgstr "修改远程仓库url"
 
+msgid "Print the ok package's metadata info."
+msgstr "输出开明包的metadata信息到终端"
+
+msgid "Print the ok package's changelog info."
+msgstr "输出开明包的changelog信息到终端"
+
+msgid "Compare two versions. Exit status code: 0 indicates established; otherwise indicates not established"
+msgstr "比较两个包版本号。退出状态码：0表示比较关系成立；非0表示比较关系不成立"
+
 msgid "Please check your network connection"
 msgstr "请检查网络连接"
 
@@ -534,6 +570,9 @@ msgstr "正在搜索匹配的软件包...... "
 
 msgid "Signature verification failed"
 msgstr "验签失败"
+
+msgid "Signature verification success"
+msgstr "验签成功"
 
 msgid "Failed to delete temporary directory"
 msgstr "删除临时目录失败"
@@ -565,5 +604,38 @@ msgstr " 查看使用说明。"
 msgid "Missing required argument NAME. Use 'kaiming info --help' for usage."
 msgstr "缺少应用名称参数 NAME，可使用 'kaiming info --help' 查看使用说明。"
 
-msgid "Args error: No references provided"
-msgstr ""
+msgid "Network disconnected, trying to reconnect..."
+msgstr "网络已断开，正在尝试重连..."
+
+msgid "install a compatible version"
+msgstr "安装兼容版本"
+
+msgid "The directory to save the ok package. Default current working directory."
+msgstr "保存生成的开明包目录。默认为当前工作目录。"
+
+msgid "Generate ok package, include base、runtime、app, etc."
+msgstr "生成开明包，包含base、runtime、app等"
+
+msgid "OK icon. Can use with '--all'."
+msgstr "指定开明包icon。可以和--all一起使用。"
+
+msgid "The filesystem for bundle. Such as squashfs、erofs，default squashfs."
+msgstr "指定bundle使用的文件系统。支持squashfs、erofs，默认squashfs。"
+
+msgid "Use the ref pattern."
+msgstr "使用REF模式，用于导出已经安装的包。"
+
+msgid "--comp=<comp [extra options]>. Select <comp> compression, squashfs filesystem's <comp> see command mksquashfs, for example : --comp=xz or --comp='zstd -Xcompression-level 18'; erofs filesystem's <comp> see command mkfs.erofs, for example : --comp=lz4hc"
+msgstr "--comp=<comp [extra options]>。 选择开明包压缩算法<comp>，squashfs文件系统支持的压缩算法见命令mksquashfs，样例 : --comp=xz 或 --comp='zstd -Xcompression-level 18'；erofs文件系统支持的压缩算法见命令mkfs.erofs，样例：--comp=lz4hc。不指定则使用默认压缩算法。"
+
+msgid "The build dir"
+msgstr "包数据目录"
+
+msgid "The ref type is supported：\n \tid\n \tid/version\n \tid/version/module\n \tid/version/module/channel"
+msgstr "REF支持如下格式：\n \tid\n \tid/version\n \tid/version/module\n \tid/version/module/channel"
+
+msgid "Network connection failed. Check network settings or retry."
+msgstr "网络连接失败，请检查网络设置或手动重试"
+
+msgid "Network connection restored, resuming installation..."
+msgstr "网络已恢复，继续安装..."

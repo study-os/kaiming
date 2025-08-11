@@ -11,7 +11,7 @@
 install_info=()
 architecture=$(arch)
 # 使用 kaiming search "" 检索信息并提取字段
-sudo kaiming search --arm=$architecture "" | awk 'NR > 2' | while IFS= read -r line; do
+sudo kaiming search --arch=$architecture "" | awk 'NR > 2' | while IFS= read -r line; do
     
     # 提取第一个字段作为 id
     id=$(echo "$line" | awk '{print $1}')

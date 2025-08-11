@@ -173,11 +173,10 @@ TEST(KMTestPackageManager, SoftCenterPackage) {
     options.skipSignatureVerification = true;
     std::string name = "com.daidouji.oneko";
     KMPMProgressCallBack installCallback;
-    int installErrorNumber;
 
-    testManager.m_packageManager.installSoftwareCenter(name, "", installErrorNumber, installCallback);
-    testManager.m_packageManager.updateSoftwareCenter(name, "", installErrorNumber, installCallback);
-    testManager.m_packageManager.uninstallSoftwareCenter(name, installErrorNumber);
+    testManager.m_packageManager.installSoftwareCenter(name, "", installCallback);
+    testManager.m_packageManager.updateSoftwareCenter(name, "", installCallback);
+    testManager.m_packageManager.uninstallSoftwareCenter(name);
 
     std::vector<std::string> uninstallIds = {"depend.openkylin.zip", "top.openkylin.base"};
     EXPECT_EQ(testManager.m_packageManager.uninstall(uninstallIds, options), KM_ERROR_NO);

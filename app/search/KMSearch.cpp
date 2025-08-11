@@ -56,7 +56,6 @@ public:
     bool m_bHelp;
     std::string m_remote;
     // std::string m_name;
-    std::string m_arch;
     std::string m_kind;
     std::string m_module;
     vector<string> m_vecRefs;
@@ -86,7 +85,6 @@ void KMSearch::Options::addOptions()
     addOption("help", "h", KMOption::value<bool>(&m_bHelp)->defaultValue(false), _("display Help Options"));
 
     //应用选项
-    addOption("arch", "", KMOption::value<std::string>(&m_arch), _("specify architecture"));
     addOption("kind","", KMOption::value<std::string>(&m_kind), _("specify the type, such as app, runtime, base, extension"));
     addOption("module","", KMOption::value<std::string>(&m_module), _("specify the module, such as binary, devel"));
     //位置选项
@@ -148,7 +146,6 @@ int KMSearch::dbusStart(const vector<string> &vectorIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
-    pmOptions.arch = d->m_options->m_arch;
     pmOptions.kind = d->m_options->m_kind;
     pmOptions.module = d->m_options->m_module;
     if (pmOptions.arch.empty())
@@ -170,7 +167,6 @@ int KMSearch::start(const vector<string> &vectorIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
-    pmOptions.arch = d->m_options->m_arch;
     pmOptions.kind = d->m_options->m_kind;
     pmOptions.module = d->m_options->m_module;
     if (pmOptions.arch.empty())
@@ -188,7 +184,7 @@ int KMSearch::start(const vector<string> &vectorIds)
     return ret;
 }
 
-int KMSearch::getRemoteInfo(const std::string &name, std::string &strRemoteInfoJson)
+int KMSearch::getRemoteInfo(const std::string &name, std::string &strRemoteInfoJson, std::vector<std::string> &allRemoteInfoJson, std::string &remoteKind)
 {
     d->isRemoteApi = true;
     d->isSearchId = false;
@@ -196,10 +192,11 @@ int KMSearch::getRemoteInfo(const std::string &name, std::string &strRemoteInfoJ
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
     pmOptions.isPrint = false;
-    std::string strCompletePath;
-    int errorCode = d->m_packageManager->searchInfo(name, pmOptions, strCompletePath);
+    pmOptions.kind = remoteKind;
+    std::vector<std::string> allRemoteInfo;
+    int errorCode = d->m_packageManager->searchInfo(name, pmOptions, allRemoteInfo);
 
-    if (!strCompletePath.empty())
+    if (!allRemoteInfo.empty() && !allRemoteInfo[0].empty())
     {
         d->isSearchId = true;
     }
@@ -217,10 +214,17 @@ int KMSearch::getRemoteInfo(const std::string &name, std::string &strRemoteInfoJ
     }
     else
     {
-        strRemoteInfoJson = KMDbusJson::parseRemotePathToJson(strCompletePath);
+        if (!allRemoteInfo.empty())
+        {
+            for (auto &info : allRemoteInfo)
+            {
+                strRemoteInfoJson = KMDbusJson::parseRemotePathToJson(info);
+                kmlogger.info("remoteInfoJson: %s", strRemoteInfoJson.c_str());
+                allRemoteInfoJson.push_back(strRemoteInfoJson);
+            }
+            
+        }
     }
-
-    kmlogger.info("remoteInfoJson: %s", strRemoteInfoJson.c_str());
 
     return errorCode;
 }
@@ -236,7 +240,6 @@ void KMSearch::Options::checkUnknownOptions(int argc, char** argv)
 {
     std::unordered_set<std::string> validOptions = {
         "--help", "-h",
-        "--arch",
         "--kind",
         "--module",
         "--loglevel",

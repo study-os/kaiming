@@ -294,7 +294,6 @@ inline void from_json(const nlohmann::json &j, std::vector<Hook> &h)
 {
     if (j.is_array())
     {
-        // std::vector<Hook> &h_vec = h.value();
         for (const auto &item : j)
         {
             Hook h_tmp;
@@ -798,7 +797,14 @@ struct State
 
 inline void from_json(const nlohmann::json &j, State &x)
 {
-    x.annotations = j.at("annotations").get<std::map<std::string, std::string>>();
+    if (j.contains("annotations"))
+    {
+        x.annotations = j.at("annotations").get<std::map<std::string, std::string>>();
+    }
+    else
+    {
+        x.annotations = std::nullopt;
+    }
     x.bundle = j.at("bundle").get<std::string>();
     x.id = j.at("id").get<std::string>();
     x.ociVersion = j.at("ociVersion").get<std::string>();
@@ -840,6 +846,45 @@ inline void from_json(const nlohmann::json &j, std::vector<ContainerListItem> &x
         from_json(item, e);
         x.push_back(e);
     }
+}
+
+struct KMPSInfoItem
+{
+    int64_t pid = 0;
+    std::string appid;
+    std::string cid;
+    std::string path;
+};
+
+inline void from_json(const nlohmann::json &j, KMPSInfoItem &i)
+{
+    i.appid = j.at("appid").get<std::string>();
+    i.cid = j.at("cid").get<std::string>();
+    i.pid = j.at("pid").get<int64_t>();
+    i.path = j.at("path").get<std::string>();
+}
+
+inline void to_json(nlohmann::json &j, const KMPSInfoItem &i)
+{
+    j["appid"] = i.appid;
+    j["cid"] = i.cid;
+    j["pid"] = i.pid;
+    j["path"] = i.path;
+}
+
+struct KMPSInfoList
+{
+    std::vector<KMPSInfoItem> infolist;
+};
+
+inline void to_json(nlohmann::json &j, const KMPSInfoList &l)
+{
+    j = l.infolist;
+}
+
+inline void from_json(const nlohmann::json &j, KMPSInfoList &l)
+{
+  l.infolist = j.get<std::vector<KMPSInfoItem>>(); 
 }
 
 #endif // __KMCONFIG_DATA_H__

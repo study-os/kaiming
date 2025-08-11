@@ -39,16 +39,15 @@
 #include "common/KMOKFile.h"
 #include "common/KMProcessUtils.h"
 #include "common/KMHostAppDeploy.h"
-
-using namespace std;
+#include "KMLibHandle.h"
 
 #define BASE_REOMTE "kaiming-repo"
 
 typedef struct _KMPMProgressStatus
 {
-    string refId;
+    std::string refId;
     int progress;
-    string speed;
+    std::string speed;
     int timeout;
 } KMPMProgressStatus;
 
@@ -57,6 +56,7 @@ typedef struct _KMfilterInfo
     std::string id;
     std::string version;
     std::string arch;
+    std::string module;
 } KMfilterInfo;
 
 typedef function<void(std::string ProgressStatus)> KMPMProgressCallBack;
@@ -68,7 +68,7 @@ enum TaskType
     TASK_TYPE_UNINSTALL = (1 << 0), // 卸载
     TASK_TYPE_UPDATE = (1 << 1),    // 更新
     TASK_TYPE_REPAIR = (1 << 2),    // 修复
-    TASK_TYPE_SEARCH = (1 << 3),    //查询
+    TASK_TYPE_SEARCH = (1 << 3),    // 查询
     TASK_TYPE_UPGRADE = (1 << 4)    // 更新所有
 };
 
@@ -79,17 +79,17 @@ enum TaskType
 typedef struct PackageManagerOptions
 {
     bool assumeYes = false;                 // 用于自动执行操作, false 表示不自动执行操作，true 表示自动执行操作
-    string arch;                            // 用于指定架构
-    string kind;                            // 用于指定类型,如 app, runtime, base, extension, depend
-    string module;                          // 用于指定模块，如 binary, devel
+    std::string arch;                       // 用于指定架构
+    std::string kind;                       // 用于指定类型,如 app, runtime, base, extension, depend
+    std::string module;                     // 用于指定模块，如 binary, devel
     std::string relativeRepoPath;           // 相对仓库路径
-    bool isPrint = true;                    //是否打印信息
-    bool unusedYes = false;                 // 默认不卸载runtime及base
+    bool isPrint = true;                    // 是否打印信息
     bool deletedataYes = false;             // 默认不删除应用数据
     bool force = false;                     // 默认不强制安装已经安装的应用
     bool skipSignatureVerification = false; // 默认不跳过签名验证
     bool upgradable = false;                // 默认不列出可更新软件包
     bool isGetDevel = false;                // complete 默认不获取devel
+    bool compatible = false;                //安装兼容版本
 } PackageManagerOptions;
 
 /**
@@ -116,21 +116,21 @@ public:
      * @param vectorIds 解析的 ref 列表
      * @return int 任务执行返回
      */
-    int processTask(TaskType taskType, const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int processTask(TaskType taskType, const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 安装在线包
      * 
      * @return int 执行返回
      */
-    int install(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int install(const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 安装在线包
      * 
      * @return int 执行返回
      */
-    int installOfflinePackage(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int installOfflinePackage(const vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 给软件商店调用的api
@@ -139,29 +139,27 @@ public:
      * @param version 开明版本号，这里实际上是ostree
      * branch版本，暂未细化到具体子版本。空代表最新版本，如"master"
      * @param installCallback 进度回调函数
-     * @param error 是否报错
      * @return true 执行成功
      * @return false 执行失败
      */
-    int installSoftwareCenter(string name, string version, int &error, KMPMProgressCallBack installCallback);
+    int installSoftwareCenter(const std::string& name, std::string version, KMPMProgressCallBack installCallback, std::vector<std::string> &refs);
 
-    int updateSoftwareCenter(string name, string version, int &error, KMPMProgressCallBack updateCallback);
+    int updateSoftwareCenter(const std::string& name, std::string version, KMPMProgressCallBack updateCallback);
 
     /**
      * @brief 卸载软件商店调用的api
      * 
      * @param name 开明包名，如org.kde.kclock
-     * @param error 是否报错
      * @return int 执行结果
      */
-    int uninstallSoftwareCenter(string name, int &error);
+    int uninstallSoftwareCenter(const std::string& name);
 
     /**
      * @brief 兼容其他类型 OK 离线包
      * 
      * @return int 
      */
-    int installFromOK(const string &name, vector<string> &onlinePackageIds, PackageManagerOptions pmOptions, std::map<string, string> &mountMap, bool &canNotInstall);
+    int installFromOK(const std::string &name, std::vector<std::string> &onlinePackageIds, PackageManagerOptions pmOptions, std::map<std::string, std::string> &mountMap, bool &canNotInstall);
 
     /**
      * @brief 卸载软件包
@@ -170,7 +168,7 @@ public:
      * @param pmOptions 卸载时的选项参数
      * @return int 返回卸载操作的结果，成功为0
      */
-    int uninstall(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int uninstall(const vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 加载所有info.json文件，并返回其信息映射
@@ -185,13 +183,13 @@ public:
      * @param uninstallRefs 待卸载软件包的ID列表
      */
 
-    void printUninstallList();
+    void printUninstallList(const KMPMRef& pmRef);
 
     /**
      * @brief: 打印待卸载的依赖软件
      * @return true存在依赖于该软件包的软件, false不存在依赖于该软件包的软件
      */
-    bool printUninstallDependsOnList(const vector<std::string> &UninstallVector);
+    bool printUninstallDependsOnList(const std::vector<std::string> &UninstallVector);
 
     /**
      * @brief 卸载depend软件包
@@ -199,7 +197,7 @@ public:
      * @param uninstallRef 待卸载软件包的depend
      * @param UninstallVector 卸载队列
      */
-    bool removeDepend(const string name, const KMRef uninstallRef, vector<std::string> &UninstallVector);
+    bool removeDepend(const string& name, const KMRef& uninstallRef, std::vector<std::string> &UninstallVector);
 
     /**
      * @brief 打印是否选择卸载
@@ -213,14 +211,14 @@ public:
      * @param pmOptions 卸载时的选项参数
      * @return bool 用户是否选择了假设卸载操作
      */
-    bool printAssumeUninstallYesChoice(PackageManagerOptions pmOptions);
+    bool printAssumeUninstallYesChoice(const PackageManagerOptions& pmOptions, const KMPMRef& pmRef);
 
     bool removeDeployFiles(const std::string &name);
-    bool removeTmpDeployFiles(const std::string &name);
+    bool removeTmpDeployFiles(const std::string &name, const fs::path &path);
     bool removeDeployFiles();
     bool removeSpecificDeployFiles(const std::string &str);
     void deleteFilesIfExist(const std::set<std::string> &fileList);
-    vector<KMRef> reserveVersion();
+    std::vector<KMRef> reserveVersion();
 
     /**
      * @brief 从存储库中删除指定应用或运行时的引用
@@ -248,13 +246,20 @@ public:
     void removeEmptyDirs(const std::set<std::string> &files);
 
     /**
+     * @description: 关闭运行程序
+     * @param {string} &name appid
+     * @return {*}
+     */
+    void killAppid(const std::string &appId);
+
+    /**
      * @brief 更新软件包
      * 
      * @param vectorIds 解析的 ref 列表
      * @param pmOptions 用户输入的参数
      * @return int 执行返回
      */
-    int update(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int update(const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 过滤已安装但summary.json不存在的应用
@@ -279,7 +284,7 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int 
      */
-    int search(const string &strID, PackageManagerOptions pmOptions);
+    int search(const std::string &strID, PackageManagerOptions pmOptions);
 
     /**
      * @brief 调用dbus服务搜索远程所有软件包
@@ -287,7 +292,7 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int 
      */
-    int dbusSearch(const string &strID, PackageManagerOptions pmOptions);
+    int dbusSearch(const std::string &strID, PackageManagerOptions pmOptions);
 
     /**
      * @brief 更新软件包
@@ -296,14 +301,14 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int KM_ERROR_NO: 成功; 其它失败
      */
-    int searchInfo(const string &strID, PackageManagerOptions pmOptions, std::string &strCompletePath);
+    int searchInfo(const std::string &strID, PackageManagerOptions pmOptions, std::vector<std::string> &strCompletePath);
 
     /**
      * @brief 对于已安装软件包中存在损坏的文件进行修复
      * 
      * @return int 
      */
-    int repair(const vector<string> &vectorIds, PackageManagerOptions pmOptions);
+    int repair(const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
      * @brief 当前 module=binary ref 是否安装
@@ -346,7 +351,15 @@ public:
      * @param name
      * @return int
      */
-    int isInstalled(string name);
+    int isInstalled(std::string name);
+
+    /**
+     * @brief 从ok包中提取信息
+     * 
+     * @param filepath 
+     * @return std::vector<std::string>
+     */
+    std::vector<std::string> extractInfoFromOK(const std::string &filepath);
 
     /**
      * @brief 当前包是否可更新, 给软件商店使用
@@ -363,7 +376,7 @@ public:
      * @param isExpired summary.json 是否过期
      * @return  是否下载 summary.json 并解析成功, KM_ERROR_NO 表示成功
      */
-    int getRemoteSummary(const string &summaryUrl, bool isExpired);
+    int getRemoteSummary(const std::string &summaryUrl, bool isExpired);
 
     /**
      * @brief 遍历取得所有符合条件的在线包依赖列表
@@ -373,7 +386,7 @@ public:
      * @param taskType 任务类型
      * @return int 返回操作结果
      */
-    int getAllFuzzyMatchRefVector(const vector<string> &vectorIds, PackageManagerOptions pmOptions, TaskType taskType);
+    int getAllFuzzyMatchRefVector(const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions, TaskType taskType);
 
     /**
      * @brief 获取真正安装列表
@@ -383,6 +396,20 @@ public:
      * @param taskType 任务类型
      */
     void getDownloadRefList(TaskType taskType);
+
+    /**
+     * @brief Get the Completed Ref object
+     * 
+     * @param name 
+     * @param version 
+     * @param branch 
+     * @param fuzzyMatchRefs 
+     * @return true 
+     * @return false 
+     */
+    int getCompletedRef(std::string name, std::string version, std::string branch, std::vector<std::string> &pmFuzzyRef);
+
+    int getRemoteStatusInfo(const std::string name, const std::string version, const std::string branch, std::string &packInfoToJson, int &errorCode);
 
     /**
      * @brief 获取有用安装列表
@@ -397,7 +424,7 @@ public:
      * @brief  打印安装列表
      * 
      */
-    void printDownloadRefList(const vector<KMPMRef> &downloadRefs);
+    void printDownloadRefList(const std::vector<KMPMRef> &downloadRefs);
 
     /**
      * @brief 用户选择是否展示信息
@@ -425,6 +452,22 @@ public:
     static void progressCallback(ProgressStatus progressStatus);
 
     /**
+     * @brief 检查网络连接
+     *
+     * @param handler ostree handler
+     * @return true 网络正常
+     * @return false 网络异常
+     */
+    static int checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler);
+
+    /**
+     * @brief 检测网络断开是否超过10s
+     * 
+     * @param handler 
+     */
+    static void checkAndHandleNetwork(std::shared_ptr<KMOSTreeHandler> handler);
+
+    /**
      * @brief 增加最后写入对象的 3% 进度
      * 
      * @param outstandingWrites 
@@ -446,7 +489,7 @@ public:
      * @param id 当前进度条下载的id
      * @return uint64_t 安装大小
      */
-    static uint64_t getSingleSize(const string& completedRef, string &id);
+    static uint64_t getSingleSize(const std::string &completedRef, std::string &id);
 
     /**
      * @brief 更新进度信息
@@ -460,7 +503,7 @@ public:
      * @param duration ostree 返回的时间
      * @return string 格式后的时间
      */
-    static string formatDuration(guint64 duration);
+    static std::string formatDuration(guint64 duration);
 
     /**
      * @brief 计算需要下载时间
@@ -492,7 +535,7 @@ public:
      * @param name 离线包名称
      * @return int 部署状态
      */
-    int deployOfflinePackage(std::map<std::string, string> &mountMap);
+    int deployOfflinePackage(std::map<std::string, std::string> &mountMap);
 
     /**
      *  @brief 检查文件是否存在，如果不存在则创建文件并输入空字符串
@@ -509,7 +552,7 @@ public:
      * @param pmRef
      * @param serviceFileDirectoryPath
      */
-    void modifyServiceFile(KMPMRef &pmRef, const string& serviceFileDirectoryPath);
+    void modifyServiceFile(KMPMRef &pmRef, const std::string &serviceFileDirectoryPath,  const std::string destPath);
 
     /**
      * @brief 获取当前目录下的所有文件
@@ -566,8 +609,19 @@ public:
      *
      * @param pmRef
      * @param exportDesktopFilePath
+     * @param exportPath
      */
-    void modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFilePath);
+    void modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFilePath, const string exportPath);
+
+    /**
+     * @brief Create a Desktop Shortcut object
+     * 
+     * @param pmRef 
+     * @param shortcutPath 快捷方式路径
+     * @return true 
+     * @return false 
+     */
+    bool createDesktopShortcut(const KMPMRef &pmRef, const std::string& shortcutPath);
 
     /**
      * @brief 创建一个 entries/bin/ref.id shell脚本，写入执行内容，并赋予0755权限
@@ -577,7 +631,7 @@ public:
      * @return true
      * @return false
      */
-    bool createExportBinShellScript(KMPMRef pmRef, string fileName);
+    bool createExportBinShellScript(KMPMRef pmRef, std::string fileName);
 
     bool createInstalledFile(string fileName);
 
@@ -587,6 +641,16 @@ public:
      * @return {*}
      */
     void writeInstalledFilesToList(const std::string &filePath);
+
+    void writeInstalledInfoToList();
+
+    void removePackageInfoFromList(const std::string &packageId, const std::string &version, const std::string &arch, const std::string &module);
+    
+    void fillInstalledInfo(const KMPMRef &downloadRef);
+
+    std::string formatFileSize(double size) const;
+
+    KMEntry cutRef(const std::string &completeRef);
 
     /**
      * @brief 递归遍历/opt/kaiming/exports/目录并处理文件，比如创建软链接
@@ -604,7 +668,7 @@ public:
      *
      * @param cacheShellPaths
      */
-    void runMultiperTriggerUpdateCacheCommand(const vector<string> &cacheShellPaths);
+    void runMultiperTriggerUpdateCacheCommand(const std::vector<string> &cacheShellPaths);
 
     /**
      * @brief 接受不定数量的 cacheShellPath 参数，并将它们拼接到命令中，然后执行命令
@@ -631,18 +695,79 @@ public:
     int verifySignature(std::string id, std::string kind, fs::path path);
 
     /**
+     * @brief 获取配置的证书ouname
+     * 
+     * @return std::string 
+     */
+    std::string getCertificateOuname(KMLibHandle& lib);
+
+    /**
+     * @brief 获取证书CN字段
+     * 
+     * @param pemfile 
+     * @return std::string 
+     */
+    std::string getPemCN(KMLibHandle& lib, const std::string& pemFilePath);
+
+    /**
+     * @brief 去除字符串两端的空格
+     * 
+     * @param str 
+     * @return std::string 
+     */
+    std::string trim(const std::string& str);
+
+    /**
+     * @brief 分割字符串（如 "OU1,OU2" -> ["OU1", "OU2"]）
+     * 
+     * @param str 
+     * @param delimiter 
+     * @return std::vector<std::string> 
+     */
+    std::vector<std::string> splitString(const std::string& str, char delimiter);
+
+    /**
+     * @brief 检查 CN 是否在 OU 列表中
+     * 
+     * @param ouname 
+     * @param certCN 
+     * @return bool
+     */
+    bool verifyCertCN(const std::string& ouname, const std::string& certCN);
+
+    /**
+     * @brief 验证证书
+     * 
+     * @param lib 
+     * @param pemFile 
+     * @return bool 
+     */
+    bool verifyCertificate(KMLibHandle& lib, const std::string& pemFile);
+    
+    /**
+     * @brief 命令行验签
+     * 
+     * @param md5File 
+     * @param sigFile 
+     * @param pemFile 
+     * @return std::string 
+     */
+    int executeSignatureVerification(const std::string& md5File, const std::string& sigFile, const std::string& pemFile);
+    /**
      * @brief 判断签名工具是否存在
      * 
      * @return bool 执行结果
      */
     bool isKylinFileSignToolPresent();
 
+    bool isV10Sp1();
+
     /**
      * @brief 获取安全模式
      * 
      * @return int 安全模式：1:关闭, 2:警告, 3:阻止, -1:失败
      */
-    int getSafeMode();
+    int getSafeMode(KMLibHandle& lib);
 
     /**
      * @brief 根据安全模式获取验签失败后的处理方式
@@ -669,30 +794,40 @@ public:
 
     string addOkPrefix(const string &original, const std::string id);
 
-    string addKillPrefix(const string &original,const std::string id);
+    string addKillPrefix(const string &original, const std::string id);
 
     string formatExecStart(const std::string &line, const std::string id);
 
-    string changeTasks(const string &original);
+    string changeTasks(const std::string &original);
 
-    bool isField(const string &line, const string &field);
+    bool isField(const std::string &line, const std::string &field);
 
     //修改service文件
-    void modifyAppServiceFile(KMPMRef &pmRef, string serviceFile, string destPath);
+    void modifyAppServiceFile(KMPMRef &pmRef, std::string serviceFile, std::string destPath);
 
     //修改service文件字段
-    string modifyFixedField(const string &line, const string id);
+    string modifyFixedField(const std::string &line, const std::string id);
 
     //获取service文件
-    vector<string> getServiceName(const vector<string> &files);
+    std::vector<string> getServiceName(const std::vector<std::string> &files);
 
     //定义回调函数类型
-    using CallbackFunc = function<string(const string &, const string &)>;
+    using CallbackFunc = function<string(const std::string &, const std::string &)>;
 
-    string getRemoteUrl(const string &remoteName);
+    string getRemoteUrl(const std::string &remoteName);
 
     //删除硬链接
-    void removeHardlinksInPlace(const fs::path& dir);
+    void removeHardlinksInPlace(const fs::path &dir);
+
+    /**
+     * @brief 处理特殊文件的拷贝和安装
+     * @param srcFilePath 源文件路径
+     * @param destDir 目标目录
+     * @return 是否成功
+     */
+    bool handleSpecialFileInstall(const std::string& srcFilePath, const std::string& destDir, bool isDir);
+
+    void modifyBaseDir(std::string baseDir);
 
 private:
     bool removeHostAppDeployFiles(const std::string &strPath);
@@ -702,7 +837,7 @@ private:
      * @param {string} &id : 包名
      * @return true: 成功
      */
-    bool clearCacheFiles(const string &id);
+    bool clearCacheFiles(const std::string &id);
 
     /**
      * @description: 统一处理服务文件
@@ -712,6 +847,13 @@ private:
      * @return {*}
      */
     void processServiceFiles(const fs::path &sourceDir, const std::string &destDir, KMPMRef &downloadRef, std::set<std::string> &installedFiles);
+
+    /**
+     * @description: start自启动服务
+     * @param {path} &sourceDir
+     * @return {*}
+     */
+    void startTargetWantsServices(const fs::path &sourceDir);
 
 private:
     class Private;

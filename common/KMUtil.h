@@ -72,7 +72,12 @@ static std::map<std::string, std::string> globalEnvDefault = {
 };
 
 static std::map<std::string, std::string> globalEnvDevel = {
-    { "ACLOCAL_PATH", "/app/share/aclocal" }, { "C_INCLUDE_PATH", "/app/include" }, { "CPLUS_INCLUDE_PATH", "/app/include" }, { "LDFLAGS", "-L/app/lib " }, { "PKG_CONFIG_PATH", "/app/lib/pkgconfig:/app/share/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig" }, { "LC_ALL", "en_US.utf8" }
+    { "ACLOCAL_PATH", "/app/share/aclocal" },
+    { "C_INCLUDE_PATH", "/app/include" },
+    { "CPLUS_INCLUDE_PATH", "/app/include" },
+    { "LDFLAGS", "-L/app/lib " },
+    { "PKG_CONFIG_PATH", "/app/lib/pkgconfig:/app/share/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig" },
+    { "LC_ALL", "en_US.utf8" }
 };
 
 static std::set<std::string> globalEnvCopy = { "PWD", "GDMSESSION", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "EMAIL_ADDRESS", "HOME", "HOSTNAME", "LOGNAME", "REAL_NAME", "TERM", "USER", "USERNAME" };
@@ -81,7 +86,7 @@ static std::set<std::string> globalEnvCopyNoDevel = { "LANG", "LANGUAGE", "LC_AL
 
 static std::vector<std::string> exportDirs = { "share/applications", "share/icons", "share/dbus-1/services", "share/gnome-shell/search-providers", "share/mime/packages", "share/metainfo", "bin" };
 
-static std::vector<std::string> globalOfflinePackageSourceType = {".ok", ".layer"};
+static std::vector<std::string> globalOfflinePackageSourceType = { ".ok", ".layer" };
 
 // 创建枚举值与字符串的绑定映射
 static std::unordered_map<KMPackageSourceType, std::string> packageSourceTypeWithString = { { KMPACKAGE_SOURCE_TYPE_ONLINE, "online" },
@@ -97,7 +102,7 @@ public:
     /**
      * @brief : 获取当前主机对应的开明包arch信息
      * @note  : 注意此方法仅用于开明包arch使用，不是真正的主机架构值；如主机架构aarch64会转换为arm64
-     */ 
+     */
     static const std::string kmGetArch();
     static const std::string kmGetDefaultModule();
     static const std::string kmGetDefaultChannel();
@@ -119,6 +124,21 @@ public:
      * @return false 不是 json 文件
      */
     static bool isJsonFile(const std::string &filePath);
+
+    /**
+     * @brief 获取当前工作目录
+     * 
+     * @param cwd 当前工作目录
+     * @return true 成功 false 失败 
+     */
+    static bool getCwdDir(std::string &cwd);
+
+    /**
+     * @brief 获取家目录
+     * @param home 家目录 
+     * @return true 成功 false 失败 
+    */
+    static bool getHomeDir(std::string &homeDir);
 
     /**
      * @brief 判断一个 double 类型值是否是0
@@ -161,7 +181,7 @@ public:
      * @return true  是离线包
      * @return false 不是离线包
      */
-    static bool isOfflinePackageSourceType(const std::string& ref);
+    static bool isOfflinePackageSourceType(const std::string &ref);
 
     /**
      * @brief 获取包来源类型
@@ -169,7 +189,7 @@ public:
      * @param ref 判断的 ref
      * @return KMPackageSourceType 返回来源类型为：在线包、离线包（.layer, .ok）
      */
-    static KMPackageSourceType getPackageSourceType(const std::string& ref);
+    static KMPackageSourceType getPackageSourceType(const std::string &ref);
 
     /**
      * @brief 通过枚举 KMPackageSourceType 获取对应的字符串
@@ -226,7 +246,6 @@ public:
      * @return std::string 返回完整的 ostree ref, 和 summary.json 保持一致
      */
     static std::string dupKMPMCompletedRef(const KMPMRef &pmRef);
-
 
     /**
      * @brief 打印 KMRef 结构体
@@ -388,28 +407,32 @@ public:
     static void replaceInt(std::optional<int64_t> &param, const int64_t &from, const int64_t &to);
     static void replaceInt(std::optional<uint64_t> &param, const int64_t &from, const int64_t &to);
     static void replaceInt(std::optional<std::vector<int64_t>> &param, const int64_t &from, const int64_t &to);
-    
+
     /**
      * @brief: 安全转义路径,避免特殊字符（如 (、)、空格）被 shell 错误解析
      * @return 返回转义后的路径
      */
-    template <typename T>
-    static std::string escapePath(const T& path) {
+    template<typename T>
+    static std::string escapePath(const T &path)
+    {
         std::string str;
 
-        if constexpr (std::is_convertible_v<T, std::filesystem::path>) {
+        if constexpr (std::is_convertible_v<T, std::filesystem::path>)
+        {
             str = std::filesystem::path(path).string();
-        } else {
+        }
+        else
+        {
             str = path;
         }
 
-        if (!str.empty() && str.back() != '/') {
+        if (!str.empty() && str.back() != '/')
+        {
             str += '/';
         }
 
         return "\"" + str + "\"";
     }
-
 };
 
 #endif // KMUTIL_H

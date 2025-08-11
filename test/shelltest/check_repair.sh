@@ -13,13 +13,12 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 id=$1
+
 architecture=$(arch)
 
 base_dir="/opt/kaiming/layers/stable/${architecture}"
-
 found_dir=$(find $base_dir -type d -name "$id" 2>/dev/null)
 if [ -n "$found_dir" ]; then
-    echo "$found_dir"
     found_id=$(find $found_dir -type d -name "files" 2>/dev/null)
     if [ -n "$found_id" ]; then
         sudo rm -rf $found_id
@@ -28,7 +27,7 @@ if [ -n "$found_dir" ]; then
             echo "警告: 删除文件失败 (状态码: $rm_status)"
         fi
     fi
-    if ! sudo kaiming repair -y  $id; then
+    if ! sudo kaiming repair $id; then
         echo "错误: kaiming repair 命令执行失败"
         exit 1
     fi
@@ -41,4 +40,5 @@ if [ -n "$found_dir" ]; then
     fi
 else
     echo "未安装${architecture}架构的${id}"
+    exit 1
 fi

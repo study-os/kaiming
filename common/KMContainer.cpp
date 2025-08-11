@@ -7,8 +7,6 @@
  */
 
 #include "KMContainer.h"
-#include "KMConfigData.h"
-#include "KMCrun.h"
 
 #include <filesystem>
 #include <fstream>
@@ -17,7 +15,9 @@
 #include <unordered_set>
 #include <uuid/uuid.h>
 
-#include "common/KMLogger.h"
+#include "KMOverlay.h"
+#include "KMConfigData.h"
+#include "KMCrun.h"
 
 extern char **environ;
 
@@ -51,18 +51,18 @@ KMContainer::~KMContainer()
  */
 void KMContainer::initTemplate()
 {
+    std::string hostname = getHostName();
+    std::string domainname = getHostDomainName();
     d_ptr->cfg.ociVersion = "1.0.1";
-    d_ptr->cfg.hostname = "kaiming";
-    d_ptr->cfg.domainname = "kaiming";
+    d_ptr->cfg.hostname = hostname;
+    d_ptr->cfg.domainname = domainname;
     d_ptr->cfg.root = Root{ "rootfs", false };
     d_ptr->cfg.linuxConfig = Linux{};
-    IDMap uidMap =
-        (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getuid(), getuid(), 1 };
-    IDMap gidMap =
-        (getuid() == 0) ? IDMap{ 0, 0, 65536 } : IDMap{ getgid(), getgid(), 1 };
+    IDMap uidMap = IDMap{ 0, 0, 65536 };
+    IDMap gidMap = IDMap{ 0, 0, 65536 };
     d_ptr->cfg.linuxConfig->uidMappings = std::vector<IDMap>{ uidMap };
     d_ptr->cfg.linuxConfig->gidMappings = std::vector<IDMap>{ uidMap };
-    d_ptr->cfg.linuxConfig->namespaces = { { "pid" }, { "mount" }, { "uts" }, { "user" } };
+    d_ptr->cfg.linuxConfig->namespaces = { { "mount" }, { "uts" } };
 }
 
 /**
@@ -75,7 +75,6 @@ void KMContainer::setUidMappings(const std::vector<IDMap> &uidMappings)
     {
         d_ptr->cfg.linuxConfig = Linux{};
         d_ptr->cfg.linuxConfig->namespaces = {
-            { "pid" },
             { "mount" },
             { "uts" },
             { "user" }
@@ -95,7 +94,6 @@ void KMContainer::setGidMappings(const std::vector<IDMap> &gidMappings)
     {
         d_ptr->cfg.linuxConfig = Linux{};
         d_ptr->cfg.linuxConfig->namespaces = {
-            { "pid" },
             { "mount" },
             { "uts" },
             { "user" }
@@ -161,7 +159,7 @@ void KMContainer::rmNameSpace(const std::string &ns)
     }
 
     auto &def = d_ptr->cfg.linuxConfig->namespaces;
-    auto rm = std::remove_if(def.begin(), def.end(), [&](NameSpace it) {
+    auto rm = std::remove_if(def.begin(), def.end(), [&](const NameSpace &it) {
         return (it.linuxNamespace == ns);
     });
     def.erase(rm, def.end());
@@ -223,6 +221,8 @@ void KMContainer::initBaseEnv()
                                                   "USER",
                                                   "USERNAME",
                                                   "XAUTHORITY",
+                                                  "XDG_SESSION_CLASS",
+                                                  "XDG_SESSION_ID",
                                                   "XDG_SESSION_DESKTOP",
                                                   "D_DISABLE_RT_SCREEN_SCALE",
                                                   "XMODIFIERS",
@@ -249,7 +249,6 @@ void KMContainer::initBaseEnv()
                                                   "QT_WAYLAND_SHELL_INTEGRATION",
                                                   "GDMSESSION",
                                                   "QT_WAYLAND_FORCE_DPI",
-                                                  "GIO_LAUNCHED_DESKTOP_FILE",
                                                   "GNOME_DESKTOP_SESSION_ID",
                                                   "PYTHONPATH",
                                                   "PERLLIB",
@@ -552,6 +551,18 @@ void KMContainer::initProcessDefault()
 }
 
 /**
+ * @brief 设置进程默认参数
+ */
+void KMContainer::setProcessTerminal(const bool &terminal)
+{
+    if (!d_ptr->cfg.process)
+    {
+        d_ptr->cfg.process = Process{};
+    }
+    d_ptr->cfg.process->terminal = terminal;
+}
+
+/**
  * @brief 获取进程启动参数
  * @return args 启动参数
  */
@@ -767,22 +778,21 @@ Linux KMContainer::getLinux()
 }
 
 /**
- * @brief 运行容器应用
- * @param dir 工作目录
+ * @brief 运行前准备
+ * @param isBuild 是否是编译工作
+ * @param runDir 工作目录
  * @param containerID 容器ID
  * @return 运行成功返回true，否则返回false
  */
-bool KMContainer::run(const bool &wait)
+bool KMContainer::preRun(std::string &runDir, std::string &containerid, const bool &isBuild)
 {
-    string progress = KMCrun::getCrun();
-    if (!fs::exists(progress))
+    if (!fs::exists(KAIMING_BOX))
     {
         KMError("crun do not exist, please install crun first");
         return false;
     }
 
-    string runDir{}, containerID{};
-    if (!genRunDir(runDir, containerID, wait))
+    if (!genRunDir(runDir, containerid, isBuild))
     {
         KMError("generate run directory failed");
         return false;
@@ -794,19 +804,31 @@ bool KMContainer::run(const bool &wait)
         return false;
     }
 
-    vector<string> args = { "--cgroup-manager=disabled", "run", "-b", runDir };
-    if (!wait)
+    return true;
+}
+
+/**
+ * @brief 运行容器,同步方式,前后端不分离
+ * @param isBuild 是否是编译工作运行, 默认为true是为了兼容旧版本代码
+ * @return 成功true，失败 false
+ */
+bool KMContainer::run(const bool &isBuild)
+{
+    string runDir, containerID;
+    if (!preRun(runDir, containerID, isBuild))
     {
-        args.emplace_back("--detach");
-    }
-    args.emplace_back(containerID);
-    if (!KMCrun::exec(args, wait))
-    {
-        clearRunDir(runDir);
         return false;
     }
 
-    if (!clearRunDir(runDir))
+    vector<string> args = { "--cgroup-manager=disabled", "run", "-b", runDir };
+    args.emplace_back(containerID);
+    if (!KMCrun::exec(args))
+    {
+        clearRunDir(runDir, isBuild);
+        return false;
+    }
+
+    if (!clearRunDir(runDir, isBuild))
     {
         KMError("clear run dir failed");
     }
@@ -832,7 +854,16 @@ std::string KMContainer::generateUUID()
  */
 bool KMContainer::genRunDir(std::string &dir, std::string &uuid, bool isBuild)
 {
-    dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") + d_ptr->id;
+    // 编包目录和运行目录不同
+    if (isBuild)
+    {
+        dir = string("/run/user/") + to_string(getuid()) + string("/kaiming-builder/") + d_ptr->id;
+    }
+    else
+    {
+        dir = string("/run/user/") + to_string(getuid()) + string("/kaiming/") + d_ptr->id;
+    }
+
     if (isBuild || !fs::exists(dir))
     {
         uuid = generateUUID();
@@ -849,6 +880,7 @@ bool KMContainer::genRunDir(std::string &dir, std::string &uuid, bool isBuild)
             if (fs::is_directory(entry.status()))
             {
                 uuid = entry.path().filename().string();
+                break;
             }
         }
         if (uuid.empty())
@@ -922,7 +954,7 @@ bool KMContainer::genConfig(const std::string &dir)
  * @param dir 运行目录
  * @return true 成功 false 失败
  */
-bool KMContainer::clearRunDir(const std::string &dir)
+bool KMContainer::clearRunDir(const std::string &dir, const bool &isBuild)
 {
     if (dir.empty())
     {
@@ -934,8 +966,14 @@ bool KMContainer::clearRunDir(const std::string &dir)
         return true;
     }
 
+    std::string clDir = dir;
+    if (!isBuild)
+    {
+        clDir = fs::path(dir).parent_path().string();
+    }
+
     std::error_code ec;
-    if (!fs::remove_all(dir, ec))
+    if (!fs::remove_all(clDir, ec))
     {
         KMError("clear run directory failed: " + ec.message());
         return false;
@@ -1129,6 +1167,28 @@ void KMContainer::setCfg(const KMConfigDbata &config)
     d_ptr->cfg = config;
 }
 
+/**
+ * @brief overlay支持rootless挂载处理
+ */
+void KMContainer::overlayRootless()
+{
+    if (!d_ptr->cfg.linuxConfig)
+    {
+        d_ptr->cfg.linuxConfig = Linux{};
+        return;
+    }
+
+    if (!KMOverlay::isOverlayRootless())
+    {
+        rmNameSpace("user");
+    }
+}
+
+/**
+ * @brief 设置seccomp配置
+ * @param seccomp seccomp配置
+ * @return true 成功 false 失败
+ */
 bool KMContainer::setSeccomp(const Seccomp &seccomp)
 {
     if (!d_ptr->cfg.linuxConfig)
@@ -1141,4 +1201,44 @@ bool KMContainer::setSeccomp(const Seccomp &seccomp)
     }
     d_ptr->cfg.linuxConfig->seccomp = seccomp;
     return true;
+}
+
+/**
+ * @brief 获取宿主主机名
+ * @return string 主机名
+ */
+std::string KMContainer::getHostName()
+{
+    std::string name;
+    char hostname[65] = { 0 };
+    if (gethostname(hostname, sizeof(hostname)) != 0)
+    {
+        name = "kaiming";
+    }
+    else
+    {
+        name = hostname;
+    }
+
+    return name;
+}
+
+/**
+ * @brief 获取主机域名
+ * @return string 主机名
+ */
+std::string KMContainer::getHostDomainName()
+{
+    std::string name;
+    char domainname[65] = { 0 };
+    if (getdomainname(domainname, sizeof(domainname)) != 0)
+    {
+        name = "kaiming";
+    }
+    else
+    {
+        name = domainname;
+    }
+
+    return name;
 }

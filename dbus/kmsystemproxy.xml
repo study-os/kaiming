@@ -1,11 +1,44 @@
   <!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
- <node name="org.kylin.proxy">
+ <node>
   <interface name="org.kaiming.proxy.system">
     <method name="startBinaryAsUser">
-      <arg type="i" name="uid" direction="in"/>
+      <arg type="i" name="pid" direction="in"/>
       <arg type="s" name="binary" direction="in"/>
       <arg type="s" name="pwd" direction="in"/>
       <arg type="s" name="output" direction="out"/>
     </method>
+    <signal name="binaryReply">
+      <arg type="i" name="pid" direction="out"/>
+      <arg type="s" name="out" direction="out"/>
+    </signal>
+    <method name="run">
+      <arg type="s" name="command" direction="in"/>
+      <arg type="i" name="ret" direction="out"/>
+      <arg type="s" name="msg" direction="out"/>
+    </method>
+    <method name="enter">
+      <arg type="s" name="command" direction="in"/>
+      <arg type="i" name="ret" direction="out"/>
+      <arg type="s" name="msg" direction="out"/>
+    </method>
+    <method name="ps">
+      <arg type="i" name="ret" direction="out"/>
+      <arg type="s" name="msg" direction="out"/>
+    </method>
+    <method name="kill">
+      <arg type="s" name="id" direction="in"/>
+      <arg type="i" name="ret" direction="out"/>
+      <arg type="s" name="msg" direction="out"/>
+    </method>
+    <method name="clean">
+      <arg type="s" name="runDir" direction="in"/>
+      <arg type="b" name="ret" direction="out"/>
+    </method>
+    <method name="getRunStatus">
+      <arg type="s" name="appId" direction="in"/>
+      <arg type="s" name="uid" direction="in"/>
+      <arg type="b" name="ret" direction="out"/>
+      <arg type="s" name="containerId" direction="out"/>
+    </method>    
   </interface>
 </node>

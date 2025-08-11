@@ -8,6 +8,7 @@
 
 #include "KMHostAppDeploy.h"
 #include "common/KMLogger.h"
+#include "common/KMFileUtils.h"
 
 #include <iostream>
 #include <sstream>
@@ -78,12 +79,26 @@ void KMHostAppDeploy::setHostAppConfig(const fs::path &versionPath, const std::s
 
 void KMHostAppDeploy::collectSynchronizedFiles()
 {
+    handleKareDriver();
+    exportDesktopFile();
+
     fs::path m_extractDir = d->m_versionDataPath / "files";
+
     for (const auto &entry : fs::recursive_directory_iterator(m_extractDir))
     {
-        if (fs::is_regular_file(entry) && entry.path().parent_path() != m_extractDir)
+        std::string relativePath = entry.path().string().substr(m_extractDir.string().length());
+
+        if (entry.path() == m_extractDir) {
+            continue;
+        }
+
+        if (fs::is_regular_file(entry) || fs::is_directory(entry) || fs::is_symlink(entry))
         {
-            std::string relativePath = entry.path().string().substr(m_extractDir.string().length());
+            if (fs::is_symlink(entry.path()) && fs::read_symlink(entry.path()) == entry.path())
+            {
+                continue;
+            }
+
             d->m_SynchronizedFiles.insert(relativePath);
         }
     }
@@ -615,4 +630,90 @@ std::set<std::string> KMHostAppDeploy::readSynchronizedFileList(const fs::path &
     }
 
     return fileSet;
+}
+
+void KMHostAppDeploy::handleKareDriver()
+{
+    fs::path sourceDir = d->m_versionDataPath / "files";
+    if (fs::exists(sourceDir) && fs::is_directory(sourceDir))
+    {
+        for (const auto &entry : fs::directory_iterator(sourceDir))
+        {
+            if (entry.path().extension() == ".deb")
+            {
+                const fs::path targetDir = "/opt/kaiming/share/driver";
+                fs::create_directories(targetDir);
+
+                fs::path debFilePath = entry.path();
+                fs::path targetFilePath = targetDir / debFilePath.filename();
+
+                fs::copy(debFilePath, targetFilePath, fs::copy_options::overwrite_existing);
+                d->m_SynchronizedFiles.insert(targetFilePath);
+                kmlogger.info("Copy deb file: %s -> %s", debFilePath.string().c_str(), targetFilePath.string().c_str());
+
+                std::string command = "kare -e v10sp1 -i " + targetFilePath.string();
+                kmlogger.info("Executing kare: %s", command.c_str());
+
+                int result = system(command.c_str());
+                if (result != 0)
+                {
+                    kmlogger.error("Failed to execute kare command for file: %s", targetFilePath.string().c_str());
+                }
+                else
+                {
+                    kmlogger.info("Successfully installed deb package: %s", targetFilePath.string().c_str());
+                }
+
+                return;
+            }
+        }
+    }
+}
+
+void KMHostAppDeploy::exportDesktopFile()
+{
+    fs::path sourceDir = d->m_versionDataPath / "files";
+    const fs::path applicationsDir = sourceDir / "opt/system/resource/applications";
+    const fs::path targetDir = KMFileUtils::isV11() ? "/opt/kaiming/share/applications/" : "/opt/kaiming/exports/share/applications/";
+
+    if (!fs::exists(applicationsDir) || !fs::is_directory(applicationsDir))
+    {
+        return;
+    }
+
+    fs::create_directories(targetDir);
+
+    for (const auto &entry : fs::directory_iterator(applicationsDir))
+    {
+        const auto &filePath = entry.path();
+
+        if (!fs::is_regular_file(filePath) || filePath.extension() != ".desktop")
+        {
+            continue;
+        }
+
+        std::string content;
+        std::ifstream inFile(filePath);
+        if (!inFile)
+            continue;
+
+        content.assign(std::istreambuf_iterator<char>(inFile), std::istreambuf_iterator<char>());
+
+        const size_t pos = content.find("[Desktop Entry]");
+        if (pos != std::string::npos)
+        {
+            content.insert(pos + 15, "\nX-Kaiming=" + d->m_downloadRefId);
+        }
+
+        std::ofstream outFile(filePath, std::ios::trunc);
+        if (!outFile)
+            continue;
+
+        outFile << content;
+        outFile.close();
+
+        const fs::path targetPath = targetDir / (d->m_downloadRefId + ".desktop");
+        fs::rename(filePath, targetPath);
+        d->m_SynchronizedFiles.insert(targetPath.string());
+    }
 }

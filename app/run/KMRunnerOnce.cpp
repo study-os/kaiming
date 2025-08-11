@@ -12,87 +12,121 @@
 #include "common/KMUtil.h"
 #include "common/KMConfigData.h"
 #include "common/KMCrun.h"
+#include "common/KMDbusProxyCall.h"
+
+/**
+ * @brief 再次运行应用
+ * @param appid 应用ID
+ * @param commandArgs 运行命令及参数
+ * @param sockPath 套接字路径
+ * @return true 成功 false 失败
+ */
+bool KMRunnerOnce::run(const std::string &appid, const std::string &commandArgs, const std::string &sockPath, const std::vector<std::string> &envs)
+{
+    std::string containerid;
+    if (!isAlreadyRun(appid, containerid))
+    {
+        KMDebug("Application is not running: " + appid);
+        return false;
+    }
+
+    std::string cmd;
+    if (!assembleRunOnceCmd(containerid, commandArgs, sockPath, envs, cmd))
+    {
+        return false;
+    }
+
+    if (!runCmd(cmd))
+    {
+        KMError("Failed to run command: " + cmd);
+        return false;
+    }
+
+    return true;
+}
 
 /**
  * @brief 应用是否已运行
  * @return true 成功 false 失败
  */
-bool KMRunnerOnce::isAlreadyRun(const std::string &appId, std::string &containerid)
+bool KMRunnerOnce::isAlreadyRun(const std::string &appid, std::string &containerid)
 {
-    if (appId.empty())
+    if (appid.empty())
     {
         return false;
     }
-
-    uint uid = getuid();
-    std::string runDir = std::string("/run/user/") + std::to_string(uid) + std::string("/kaiming/") + appId;
-    if (!fs::exists(runDir))
+    //获取运行状态
+    std::tuple<bool, std::string> reply;
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    GVariant *var = g_variant_new("(ss)", appid.c_str(), std::to_string(getuid()).c_str());
+    if (!dbusCall.methodCallSync("getRunStatus", var, "(bs)", reply, true))
     {
+        KMError("getRunStatus failed.");
         return false;
     }
-    if (fs::is_empty(runDir))
-    {
-        return false;
-    }
-
-    vector<ContainerListItem> items;
-    vector<string> args = { "list", "--format=json" };
-    if (!KMCrun::exec<vector<ContainerListItem>>(args, items))
-    {
-        return false;
-    }
-
-    for (const auto &item : items)
-    {
-        std::string containerId = fs::path(item.bundle).filename().string();
-        if (item.status == "stopped")
-        {
-            std::string crunDir = (uid == 0) ? std::string("/run/crun/") + containerId : std::string("/run/user/") + std::to_string(uid) + "/crun/" + containerId;
-            if (fs::exists(crunDir))
-            {
-                std::error_code ec;
-                fs::remove_all(crunDir, ec);
-            }
-            continue;
-        }
-        std::string appid = fs::path(item.bundle).parent_path().filename().string();
-        if (appid == appId)
-        {
-            containerid = containerId;
-            return true;
-        }
-    }
-
-    return false;
+    auto [status, cid] = reply;
+    containerid = cid;
+    return status;
 }
 
 /**
- * @brief 再次运行
- * @param containerid 容器id
- * @param commandArgs 运行命令及参数
+ * @brief 运行命令
+ * @param cmd 运行命令及参数
  * @return true 成功 false 失败
  */
-bool KMRunnerOnce::runOnce(const std::string &containerid, const std::string &commandArgs)
+bool KMRunnerOnce::runCmd(const std::string &cmd)
 {
-    if (commandArgs.empty())
+    std::tuple<int, std::string> reply;
+    GVariant *var = g_variant_new("(s)", cmd.c_str());
+    KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
+    if (!dbusCall.methodCallSync("run", var, "(is)", reply, true))
     {
-        KMError("run command is empty");
+        KMError("run dbus call failed");
         return false;
+    }
+
+    auto [reti, msg] = reply;
+    return (reti == 0) ? true : false;
+}
+
+/**
+ * @brief 组装二次运行命令
+ * @param containerid 容器id
+ * @param commandArgs 运行命令及参数
+ * @param sockPath 套接字路径
+ * @param envs 环境变量
+ * @param cmd 输出的命令字符串
+ * @return true 成功 false 失败
+ */
+bool KMRunnerOnce::assembleRunOnceCmd(const std::string &containerid, const std::string &commandArgs, const std::string &sockPath, const std::vector<std::string> &envs, std::string &cmd)
+{
+    if (commandArgs.empty() || containerid.empty())
+    {
+        KMError("run command or containerid is empty");
+        return false;
+    }
+
+    cmd.append("exec --detach");
+    for(const auto &env : envs)
+    {
+        cmd.append(" --env=").append(env);
+    }
+
+    if (!sockPath.empty())
+    {
+        cmd.append(" --tty ");
+        cmd.append(" --console-socket=").append(sockPath);
+    }
+
+    if (std::string cwdDir; KMUtil::getCwdDir(cwdDir))
+    {
+        cmd.append(" --cwd=").append(cwdDir);
     }
 
     std::string user = std::string("--user=") + to_string(getuid()) + std::string(":") + to_string(getgid());
-    vector<std::string> enterArgs = { "exec", user, containerid };
-    enterArgs.emplace_back("/bin/bash");
-    enterArgs.emplace_back("--login");
-    enterArgs.emplace_back("-e");
-    enterArgs.emplace_back("-c");
-    enterArgs.emplace_back(commandArgs);
+    cmd.append(" ").append(user);
 
-    if (!KMCrun::exec(enterArgs, false))
-    {
-        KMError("crun exec commands failds");
-        return false;
-    }
+    cmd.append(" ").append(containerid).append(" ").append(commandArgs);
 
     return true;
 }

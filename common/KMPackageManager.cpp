@@ -2,7 +2,7 @@
  * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
  *
  * kaiming is licensed under the GPL v2.0+.
- * 
+ *
  * See the LICENSE file for more details.
  */
 
@@ -29,7 +29,7 @@
 
 #define TEST_ONLINE 1
 
-static vector<KMPMRef> globalRefDownloadListForProgress;         // 实际上需要安装的软件列表,用于进度展示
+static vector<KMPMRef> g_refDownloadListForProgress;             // 实际上需要安装的软件列表,用于进度展示
 static KMPMProgressCallBack globalProgressCallback;              // 回调函数
 static KMPMProgressStatus globalProgressStatus = {"", 0, "", 5}; // 安装进度回调函数参数
 string progressJson = "";
@@ -42,6 +42,7 @@ static int lastWidth = 0;
 static std::string lastProgressStr;
 static std::string lastStaticInfo;
 static bool staticInfoDisplayed = false;
+static bool installing = false;
 
 std::atomic<int> sharedValue(0);             // 定义一个原子类型的共享变量，初始值为0
 constexpr int SUMMARY_EXPIRE_SECONDS = 3600; // the expire check time of summary
@@ -58,28 +59,30 @@ public:
     bool m_pmIsForceInstall = false;                        // 是否强制安装
     bool m_pmIsThereDbusService = true;                     // 是否有dbus安装卸载检测服务
     bool m_isHostapp = false;                               // 是否是hostapp
+    bool m_isOffInstall = false;                            // 是否是离线安装
     KMPMRef m_pmRef;                                        // 单独ref,用于存储到 d->m_refUserList中
     std::vector<KMPMRef> m_pmRefDownloadList;               // 实际上需要安装的软件列表
     std::vector<KMPMRef> m_pmRefOfflineList;                // 实际上需要安装的软件列表
-    std::vector<string> m_pmFuzzyMatchRefs;                 // 从依赖文件中模糊匹配到的 ref 列表
+    std::vector<std::string> m_pmFuzzyMatchRefs;            // 从依赖文件中模糊匹配到的 ref 列表
     std::vector<KMRef> m_pmQueryVector;                     // 本地指定信息安装列表
     std::vector<KMRef> m_pmUninstallVector;                 // 卸载列表
-    std::vector<string> m_pmOldAVersion;                    // 旧版本app
-    std::vector<string> m_pmSpecialIdVersion;               // 特殊版本app
-    std::vector<string> m_pmReserveDepend;                  // 保留depend依赖
-    std::map<string, KMPMRef> m_pmRefMap;                   // 存储所有ref的map表
-    set<string> m_installedFiles;                           // 存储所有已安装的文件列表
-    std::vector<string> m_pmDownloadRefs;                   // 先遍历运行时，再遍历app。因此先压入app,之后提取的时候顺序不会乱
+    std::vector<std::string> m_pmOldAVersion;               // 旧版本app
+    std::vector<std::string> m_pmSpecialIdVersion;          // 特殊版本app
+    std::vector<std::string> m_pmReserveDepend;             // 保留depend依赖
+    std::map<std::string, KMPMRef> m_pmRefMap;              // 存储所有ref的map表
+    std::map<std::string, std::string> m_installedInfo;     // 存储所有已安装的开明包信息
+    std::set<std::string> m_installedFiles;                 // 存储所有已安装的文件列表
+    std::vector<std::string> m_pmDownloadRefs;              // 先遍历运行时，再遍历app。因此先压入app,之后提取的时候顺序不会乱
     std::vector<KMfilterInfo> m_upgragableList;             // 可更新的列表
-    std::vector<string> m_pmCanNotInstallVector;            // 不可以安装的包名
+    std::vector<std::string> m_pmCanNotInstallVector;       // 不可以安装的包名
     std::multimap<std::string, std::string> m_pmOkBase;     // 离线包所需的在线依赖
     std::vector<std::string> m_pmInstallId;                 // 安装软件包名
-    std::map<string, KMRef> m_mapRefs;                      // ref映射表
+    std::map<std::string, KMRef> m_mapRefs;                 // ref映射表
     std::vector<std::string> m_pmBinName;
-    shared_ptr<KMOSTreeHandler> m_ostreeHandler;
-    shared_ptr<KMOKFile> m_okFile;               // ok 文件解压
-    shared_ptr<KMOABMetadata> m_okMetadata;      // ok 文件解压中的 metadata 数据
-    shared_ptr<KMHostAppDeploy> m_hostAppDeploy; // hostapp deploy
+    std::shared_ptr<KMOSTreeHandler> m_ostreeHandler;
+    std::shared_ptr<KMOKFile> m_okFile;               // ok 文件解压
+    std::shared_ptr<KMOABMetadata> m_okMetadata;      // ok 文件解压中的 metadata 数据
+    std::shared_ptr<KMHostAppDeploy> m_hostAppDeploy; // hostapp deploy
 };
 
 KMPackageManager::KMPackageManager()
@@ -92,12 +95,12 @@ KMPackageManager::KMPackageManager()
     d->m_parseSummaryJson = std::make_shared<KMParseSummaryJson>();
     d->m_formatter = std::make_shared<KMFormatter>();
 
-    //智能指针构造函数初始化
     d->m_ostreeHandler = std::make_shared<KMOSTreeHandler>(d->m_folder->getRepoPath()); // opt/kaiming/repo
     d->m_okFile = std::make_shared<KMOKFile>();                                         // ok 文件解压
     d->m_okMetadata = std::make_shared<KMOABMetadata>();                                // ok 文件解压中的 metadata 数据
     d->m_hostAppDeploy = std::make_shared<KMHostAppDeploy>(d->m_folder->getInfoPath());
     d->m_list = std::make_shared<KMList>();
+    d->m_mapRefs = d->m_ostreeHandler->getLocalRefs(BASE_REOMTE);
 }
 
 KMPackageManager::~KMPackageManager()
@@ -148,6 +151,12 @@ int KMPackageManager::install(const vector<string> &vectorIds, PackageManagerOpt
     {
         std::cout << _("Search matching packages ...") << std::endl;
     }
+
+    d->m_pmOldAVersion.clear();
+    d->m_pmSpecialIdVersion.clear();
+    d->m_pmInstallId.clear();
+    d->m_pmCanNotInstallVector.clear();
+    d->m_pmFuzzyMatchRefs.clear();
 
     d->m_pmIsForceInstall = pmOptions.force;
     int countOfflinePackages = 0;
@@ -248,7 +257,22 @@ int KMPackageManager::install(const vector<string> &vectorIds, PackageManagerOpt
 
     // 下载包
     int pullFlag = false;
+
+    // pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+    installing = true;  // 先设置安装标志
+    std::thread([this]() {
+        while (installing) {
+            checkAndHandleNetwork(d->m_ostreeHandler);
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }).detach();  // 启动监控线程
+
+    // 开始真正的拉取
     pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+    installing = false; // 安装结束，停止监控
+
     if (!pullFlag)
     {
         return KM_ERROR_PULL_FAILED;
@@ -261,6 +285,14 @@ int KMPackageManager::install(const vector<string> &vectorIds, PackageManagerOpt
         {
             deleteSpecificRefsFromRepo(ref);
         }
+
+        KMEntry entry = cutRef(ref);
+        removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+
+        if (entry.kind == "app")
+        {
+            killAppid(entry.id);
+        }
     }
 
     if (!pmOptions.skipSignatureVerification)
@@ -268,7 +300,11 @@ int KMPackageManager::install(const vector<string> &vectorIds, PackageManagerOpt
         int verifyResult = KM_ERROR_NO;
         for (auto &downloadRef : d->m_pmRefDownloadList)
         {
-            fs::path tmpPath = fs::path("/tmp");
+            fs::path tmpPath = fs::path("/tmp/kaiming-tmp-deploy");
+            if (!fs::exists(tmpPath))
+            {
+                fs::create_directory(tmpPath);
+            }
 
             pullFromOstree(tmpPath, downloadRef);
 
@@ -276,11 +312,9 @@ int KMPackageManager::install(const vector<string> &vectorIds, PackageManagerOpt
             // 验签
             verifyResult = verifySignature(downloadRef.ref.id, downloadRef.ref.kind, idPath);
 
-            if (!removeTmpDeployFiles(downloadRef.ref.id))
+            if (!removeTmpDeployFiles(downloadRef.ref.id, tmpPath))
             {
                 kmlogger.info("删除临时目录失败");
-                std::cout << _("Failed to delete temporary directory") << std::endl;
-                verifyResult = KM_ERROR_DELETE_DIRECTORY_FAILED;
             }
         }
 
@@ -306,8 +340,19 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 {
     vector<string> onlinePackageIds; // 离线包的 id 列表
     std::map<string, string> mountMap;
+    int ret = KM_ERROR_NO;
     bool printLog = false;
     bool canNotInstall = false;
+    bool isVerifyFailed = false;
+
+    d->m_okFile->clearMountPoint();
+    d->m_pmRefOfflineList.clear();
+    d->m_pmOkBase.clear();
+    d->m_pmOldAVersion.clear();
+    d->m_pmSpecialIdVersion.clear();
+    d->m_pmInstallId.clear();
+    d->m_pmCanNotInstallVector.clear();
+    d->m_pmFuzzyMatchRefs.clear();
 
     for (auto name : vectorIds)
     {
@@ -316,25 +361,6 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         KMPMRef pmRef = d->m_util->parseKMPMRef(name);
         d->m_util->printKMPMRef(name, pmRef);
-
-        if (d->m_pmIsThereDbusService)
-        {
-            const char *dbusmethod = "GetPackageInstallStatus";
-            const char *idChar = pmRef.ref.id.c_str();
-            const char *dbusInterface = "com.kylin.kysdk.applicationsec.antiinstall";
-            int getDbusReturn = d->m_parseSummaryJson->getDbus(dbusInterface, dbusmethod, idChar);
-
-            if (getDbusReturn == -1)
-            {
-                d->m_pmIsThereDbusService = false;
-            }
-            if (getDbusReturn == 1)
-            {
-                canNotInstall = true;
-                std::cout << "can not install " << pmRef.ref.id << std::endl;
-                continue;
-            }
-        }
 
         // 如果用户指定了 arch，则覆盖默认的 arch
         if (!pmOptions.arch.empty())
@@ -349,10 +375,11 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         if (pmRef.refSourceType == KMPACKAGE_SOURCE_TYPE_OK)
         {
+            d->m_isOffInstall = true;
             // 开始处理离线包
-            int retInstallOKFile = installFromOK(name, onlinePackageIds, pmOptions, mountMap, canNotInstall);
+            ret = installFromOK(name, onlinePackageIds, pmOptions, mountMap, canNotInstall);
 
-            if (retInstallOKFile != KM_ERROR_NO)
+            if (ret != KM_ERROR_NO)
             {
                 canNotInstall = true;
                 continue;
@@ -372,9 +399,17 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
     }
     else
     {
-        printf("%s\n", _("The package has been installed!"));
-        d->m_okFile->umountOK();
-        return KM_ERROR_ALREADY_INSTALLED;
+        if ((printLog || canNotInstall))
+        {
+            d->m_okFile->umountOK();
+            return ret;
+        }
+        else
+        {
+            printf("%s\n", _("This app has been installed!"));
+            d->m_okFile->umountOK();
+            return KM_ERROR_ALREADY_INSTALLED;
+        }
     }
 
     for (auto it = onlinePackageIds.begin(); it != onlinePackageIds.end();)
@@ -465,7 +500,17 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
                             if (pmFuzzyRef.ref.id == id && pmFuzzyRef.ref.module == module && pmFuzzyRef.ref.channel == channel && pmFuzzyRef.ref.arch == arch)
                             {
-                                if (version == "-" || (pmFuzzyRef.ref.version[0] == version[0]))
+                                if (version != "-")
+                                {
+                                    KMVersion pmVersion = KMVersion::parse(pmFuzzyRef.ref.version, false);
+                                    KMVersion reVersion = KMVersion::parse(version, false);
+                                    if (pmVersion.getMajor() == reVersion.getMajor())
+                                    {
+                                        itRef = d->m_pmFuzzyMatchRefs.erase(itRef);
+                                        continue;
+                                    }
+                                }
+                                else
                                 {
                                     itRef = d->m_pmFuzzyMatchRefs.erase(itRef);
                                     continue;
@@ -497,6 +542,8 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
         // 获取真正安装列表
         getDownloadRefList(TASK_TYPE_INSTALL);
     }
+
+    d->m_isOffInstall = false;
 
     if (d->m_pmRefOfflineList.empty() && d->m_pmRefDownloadList.empty())
     {
@@ -541,7 +588,21 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         // 下载包
         int pullFlag = false;
+        // pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+        installing = true;  // 先设置安装标志
+        std::thread([this]() {
+            while (installing) {
+                checkAndHandleNetwork(d->m_ostreeHandler); 
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        }).detach();  // 启动监控线程
+
+        // 开始真正的拉取
         pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+        installing = false; // 安装结束，停止监控
+        
         if (!pullFlag)
         {
             d->m_okFile->umountOK();
@@ -557,6 +618,13 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
             if (!d->m_pmIsForceInstall)
             {
                 deleteSpecificRefsFromRepo(ref);
+            }
+            KMEntry entry = cutRef(ref);
+            removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+
+            if (entry.kind == "app")
+            {
+                killAppid(entry.id);
             }
         }
 
@@ -579,10 +647,18 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         for (auto &ref : d->m_pmOldAVersion)
         {
+            removeHostAppDeployFiles(ref);
             removeSpecificDeployFiles(ref);
             if (!d->m_pmIsForceInstall)
             {
                 deleteSpecificRefsFromRepo(ref);
+            }
+            KMEntry entry = cutRef(ref);
+            removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+
+            if (entry.kind == "app")
+            {
+                killAppid(entry.id);
             }
         }
 
@@ -632,7 +708,20 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
 
         // 下载包
         int pullFlag = false;
+        // pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+        installing = true;  // 先设置安装标志
+        std::thread([this]() {
+            while (installing) {
+                checkAndHandleNetwork(d->m_ostreeHandler);
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        }).detach();  // 启动监控线程
+
+        // 开始真正的拉取
         pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+        installing = false; // 安装结束，停止监控
+        
         if (!pullFlag)
         {
             return KM_ERROR_PULL_FAILED;
@@ -653,13 +742,20 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
             {
                 deleteSpecificRefsFromRepo(ref);
             }
+            KMEntry entry = cutRef(ref);
+            removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+
+            if (entry.kind == "app")
+            {
+                killAppid(entry.id);
+            }
         }
 
         return deployOfflinePackage(mountMap);
     }
 }
 
-int KMPackageManager::installSoftwareCenter(string name, string version, int &error, KMPMProgressCallBack installCallback)
+int KMPackageManager::installSoftwareCenter(const string &name, string version, KMPMProgressCallBack installCallback, std::vector<std::string> &refs)
 {
     kmlogger.debug("begin install");
     globalProgressCallback = installCallback;
@@ -676,13 +772,19 @@ int KMPackageManager::installSoftwareCenter(string name, string version, int &er
 
     ret = install(vecInstall, pmOption);
 
-    error = ret;
+    if (!d->m_pmCanNotInstallVector.empty())
+    {
+        for (auto notInstall : d->m_pmCanNotInstallVector)
+        {
+            refs.push_back(notInstall);
+        }
+    }
 
     kmlogger.debug("end install");
     return ret;
 }
 
-int KMPackageManager::updateSoftwareCenter(string name, string version, int &error, KMPMProgressCallBack updateCallback)
+int KMPackageManager::updateSoftwareCenter(const string &name, string version, KMPMProgressCallBack updateCallback)
 {
     kmlogger.debug("begin update");
     globalProgressCallback = updateCallback;
@@ -693,18 +795,15 @@ int KMPackageManager::updateSoftwareCenter(string name, string version, int &err
     vector<string> vecUpdate;
 
     pmOption.assumeYes = true;
-
     vecUpdate.push_back(name);
 
     ret = update(vecUpdate, pmOption);
-
-    error = ret;
 
     kmlogger.debug("end update");
     return ret;
 }
 
-int KMPackageManager::uninstallSoftwareCenter(string name, int &error)
+int KMPackageManager::uninstallSoftwareCenter(const std::string &name)
 {
     kmlogger.debug("begin uninstall");
 
@@ -714,12 +813,9 @@ int KMPackageManager::uninstallSoftwareCenter(string name, int &error)
     vector<string> vecUninstall;
 
     pmOption.assumeYes = true;
-
     vecUninstall.push_back(name);
 
     ret = uninstall(vecUninstall, pmOption);
-
-    error = ret;
 
     kmlogger.debug("end uninstall");
     return ret;
@@ -729,7 +825,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
 {
     d->m_okMetadata->layers.clear();
     size_t pos = name.find(".ok");
-    string mountPoint = "/tmp/" + name.substr(0, pos);
+    string mountPoint = "/tmp/" + name.substr(0, pos) + "_" + std::to_string(getpid());
 
     d->m_okFile->setMountPoint(mountPoint);
     // d->m_okFile->setOKFilePath(name);
@@ -748,10 +844,9 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
     {
         std::string filename = name.substr(0, pos);
         size_t lastSlashPos = filename.find_last_of("/\\");
-
         filename = (lastSlashPos != std::string::npos) ? filename.substr(lastSlashPos + 1) : filename;
-
         std::string okId, okKind, okModule;
+
         if (layers.size() == 1)
         {
             okId = layers[0].id;
@@ -760,12 +855,10 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
         }
         std::string path = mountPoint + "/" + "layers/" + okId + "/" + okModule;
         fs::path modulePath = path;
-
         int errorCode = verifySignature(okId, okKind, modulePath);
 
         if (errorCode != KM_ERROR_NO)
         {
-            std::cout << "Verify signature failed  " << name << std::endl;
             return KM_ERROR_SIGN_FAILED;
         }
     }
@@ -793,7 +886,9 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
             pmRef.installedSize = layer.size;
             pmRef.name = layer.name;
             pmRef.description = layer.description;
+            pmRef.ref.isSysapp = layer.annotations.sysapp;
             mountMap[layer.id + layer.module] = mountPoint;
+            pmRef.ref.isHostapp = layer.getAnnotations().hostapp;
 
             if (d->m_pmIsThereDbusService)
             {
@@ -809,7 +904,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                 if (getDbusReturn == 1)
                 {
                     canNotInstall = true;
-                    std::cout << "can not uninstall " << pmRef.ref.id << std::endl;
+                    std::cout << "can not install " << pmRef.ref.id << std::endl;
                     return KM_ERROR_INSTALL_FAILED;
                 }
             }
@@ -820,6 +915,10 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                 {
                     pmRef.ref.arch = arch;
                 }
+                else if (KMUtil::kmGetArch() == "longarch64" && arch == "long64")
+                {
+                    pmRef.ref.arch = arch;
+                }
             }
 
             pmRef.completedRef = KMUtil::dupKMPMCompletedRef(pmRef);
@@ -827,7 +926,9 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
 
             if (pmRef.ref.arch.empty())
             {
-                std::cout << "Not support this arch" << std::endl;
+                const std::string &filePath = d->m_okFile->getOKFilePath();
+                std::cout << "Unsupported architecture for file: " << filePath << std::endl;
+                kmlogger.error("Unsupported architecture - File: %s", filePath.c_str());
                 return KM_ERROR_NOT_SUPPORT_ARCH;
             }
             pmRef.ref.isSpecialVersion = true;
@@ -835,7 +936,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
 
             if (currentFuzzyRefIsInstalled(pmRef))
             {
-                //不强制安装已经安装的应用
+                // 不强制安装已经安装的应用
                 if (!pmOptions.force)
                 {
                     std::cout << _("This package has been installed! ") << pmRef.ref.id << std::endl;
@@ -916,7 +1017,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                             pmDependRef.ref.module = layer.module;
                             pmDependRef.ref.channel = layer.channel;
 
-                            if (!currentFuzzyRefIsInstalled(pmDependRef))
+                            if (!d->m_parseSummaryJson->currentFuzzyRefIsInstalled(pmDependRef))
                             {
                                 dependStr = dependStr + "/" + layer.module + "/" + layer.channel + "/" + pmRef.ref.arch;
                                 d->m_pmOkBase.insert({pmRef.ref.id, dependStr});
@@ -981,7 +1082,7 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
                 if (getDbusReturn == 1)
                 {
                     canNotInstall = true;
-                    std::cout << "can not uninstall " << pmRef.ref.id << std::endl;
+                    std::cout << "can not install " << pmRef.ref.id << std::endl;
                     return KM_ERROR_INSTALL_FAILED;
                 }
             }
@@ -990,13 +1091,15 @@ int KMPackageManager::installFromOK(const string &name, vector<string> &onlinePa
 
             if (pmRef.ref.arch.empty())
             {
-                std::cout << "Not support this arch" << std::endl;
+                const std::string &filePath = d->m_okFile->getOKFilePath();
+                std::cout << "Unsupported architecture for file: " << filePath << std::endl;
+                kmlogger.error("Unsupported architecture - File: %s", filePath.c_str());
                 return KM_ERROR_NOT_SUPPORT_ARCH;
             }
 
             if (currentRefIsInstalled(pmRef))
             {
-                //不强制安装已经安装的应用
+                // 不强制安装已经安装的应用
                 if (!pmOptions.force)
                 {
                     return KM_ERROR_NOT_UNINSTALLED;
@@ -1016,6 +1119,7 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
     vector<std::string> UninstallVector;
     vector<std::string> dependVector;
 
+    d->m_pmReserveDepend.clear();
     // 遍历每个待卸载的应用ID
     for (auto name : vectorIds)
     {
@@ -1031,12 +1135,12 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
             kmlogger.pinfo("%s not installed!", name.c_str());
             continue;
         }
-        kmlogger.pinfo("find installed package %s", name.c_str());
+        // kmlogger.pinfo("find installed package %s", name.c_str());
 
-        printUninstallList();
+        printUninstallList(pmRef);
 
         // 用户选择是否展示信息
-        if (!printAssumeUninstallYesChoice(pmOptions))
+        if (!printAssumeUninstallYesChoice(pmOptions, pmRef))
         {
             return KM_ERROR_NOT_UNINSTALLED;
         }
@@ -1073,17 +1177,17 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                 const char *idChar = d->m_pmUninstallVector[0].id.c_str();
                 const char *dbusInterface = "com.kylin.kysdk.applicationsec.antiuninstall";
                 int getDbusReturn = d->m_parseSummaryJson->getDbus(dbusInterface, dbusmethod, idChar);
-
                 if (getDbusReturn == -1)
                 {
                     d->m_pmIsThereDbusService = false;
                 }
+
                 if (getDbusReturn == 1)
                 {
                     isUninstallable = false;
                     kmlogger.error("Can not uninstall %s", idChar);
                     std::cout << "Can not uninstall " << d->m_pmUninstallVector[0].id << std::endl;
-                    return isUninstallable;
+                    return KM_ERROR_CANNOT_UNINSTALL;
                 }
             }
 
@@ -1098,13 +1202,10 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
 
             string removeStr = appRemoveRef.baseInstallDir + "/" + appRemoveRef.channel + "/" + appRemoveRef.arch + "/" + appRemoveRef.kind + "/" + appRemoveRef.id + "/" + appRemoveRef.module + "/" + appRemoveRef.version;
             removeSpecificDeployFiles(removeStr);
+            deleteSpecificRefsFromRepo(removeStr);
 
-            // if (pmOptions.unusedYes)
-            // {
-            //     // 查找并处理该应用的依赖项
-            //     findDependencies(name, perUninstallList);
-
-            // } //默认不删除runtime和base
+            killAppid(name);
+            removePackageInfoFromList(appRemoveRef.id, appRemoveRef.version, appRemoveRef.arch, appRemoveRef.module);
         }
 
         vector<KMRef> unRemove = reserveVersion();
@@ -1118,33 +1219,44 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
 
             for (auto &uninstallRef : d->m_pmUninstallVector)
             {
-                if (removeDepend(pmRef.ref.id, uninstallRef, UninstallVector))
+                bool isfound = false;
+                for (auto reserveDepend : unRemove)
                 {
-                    std::string firstDepend = UninstallVector[0];
-
-                    if (!UninstallVector.empty())
+                    KMVersion pmVersion = KMVersion::parse(reserveDepend.version, false);
+                    KMVersion reVersion = KMVersion::parse(uninstallRef.version, false);
+                    if (pmVersion.getMajor() == reVersion.getMajor())
                     {
-                        UninstallVector.erase(UninstallVector.begin());
-                    }
-
-                    printUninstallDependsOnList(UninstallVector);
-
-                    if (UninstallVector.empty() || isContinueUninstall())
-                    {
-                        UninstallVector.push_back(firstDepend);
-
-                        for (auto &uninstallStr : UninstallVector)
-                        {
-                            removeHostAppDeployFiles(uninstallStr); // remove hostapp first, need to read info.json
-                            removeSpecificDeployFiles(uninstallStr);
-                            deleteSpecificRefsFromRepo(uninstallStr);
-                        }
+                        isfound = true;
+                        break;
                     }
                 }
-                else
+
+                if (isfound)
                 {
+                    std::string removeUninstallStr = uninstallRef.baseInstallDir + "/" + uninstallRef.channel + "/" + uninstallRef.arch + "/" + uninstallRef.kind + "/" + uninstallRef.id + "/" + uninstallRef.module + "/" + uninstallRef.version;
+                    removeHostAppDeployFiles(removeUninstallStr); // remove hostapp first, need to read info.json
+                    removeSpecificDeployFiles(removeUninstallStr);
+                    deleteSpecificRefsFromRepo(removeUninstallStr);
+                    continue;
+                }
+
+                if (!removeDepend(pmRef.ref.id, uninstallRef, UninstallVector))
+                {
+
                     std::cout << "can not uninstall " << d->m_pmUninstallVector[0].id << std::endl;
                     break;
+                }
+            }
+
+            printUninstallDependsOnList(UninstallVector);
+
+            if (UninstallVector.empty() || isContinueUninstall())
+            {
+                for (auto &uninstallStr : UninstallVector)
+                {
+                    removeHostAppDeployFiles(uninstallStr); // remove hostapp first, need to read info.json
+                    removeSpecificDeployFiles(uninstallStr);
+                    deleteSpecificRefsFromRepo(uninstallStr);
                 }
             }
         }
@@ -1204,8 +1316,9 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                         }
                     }
 
+                    KMVersion reVersion = KMVersion::parse(uninstallIt.version, false);
                     std::string removeUninstallStr = uninstallIt.baseInstallDir + "/" + uninstallIt.channel + "/" + uninstallIt.arch + "/" + uninstallIt.kind + "/" + uninstallIt.id + "/" + uninstallIt.module + "/" + uninstallIt.version;
-                    std::string findStr = uninstallIt.channel + ":" + uninstallIt.id + "/" + uninstallIt.version[0];
+                    std::string findStr = uninstallIt.channel + ":" + uninstallIt.id + "/" + std::to_string(reVersion.getMajor());
                     vector<std::string> willUninstallVector;
 
                     for (auto it = m_infoMap.begin(); it != m_infoMap.end();)
@@ -1238,7 +1351,8 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
 
                             if (info.kind == "runtime")
                             {
-                                std::string runtimeStr = info.channel + ":" + info.id + "/" + info.version[0];
+                                KMVersion reVersion = KMVersion::parse(info.version, false);
+                                std::string runtimeStr = info.channel + ":" + info.id + "/" + std::to_string(reVersion.getMajor());
 
                                 for (auto secondIt = m_infoMap.begin(); secondIt != m_infoMap.end();)
                                 {
@@ -1332,11 +1446,20 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                 }
             }
         }
+
+        if (!UninstallVector.empty())
+        {
+            for (auto &uninstallIt : UninstallVector)
+            {
+                KMEntry entry = cutRef(uninstallIt);
+                removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+            }
+        }
     }
     return KM_ERROR_NO;
 }
 
-bool KMPackageManager::removeDepend(const string name, const KMRef uninstallRef, vector<std::string> &UninstallVector)
+bool KMPackageManager::removeDepend(const std::string &name, const KMRef &uninstallRef, std::vector<std::string> &UninstallVector)
 {
     bool isUninstallable = true;
     if (d->m_pmIsThereDbusService)
@@ -1405,7 +1528,6 @@ bool KMPackageManager::removeDepend(const string name, const KMRef uninstallRef,
         {
             if (dependstr.find(uninstallRef.id) != std::string::npos)
             {
-
                 KMVersion uninstallVersion = KMVersion::parse(uninstallRef.version, false);
                 uint64_t uninstallVersionStr = uninstallVersion.getMajor();
                 std::string dependInfo = uninstallRef.id + "/" + std::to_string(uninstallVersionStr);
@@ -1417,6 +1539,7 @@ bool KMPackageManager::removeDepend(const string name, const KMRef uninstallRef,
                 dependRef.arch = uninstallArch;
                 dependRef.version = info.version;
                 dependRef.baseInstallDir = fs::path(KMStorageDir::getUserBaseDirLocation());
+
                 if (dependstr.find(dependInfo) != std::string::npos)
                 {
                     if (!removeDepend(name, dependRef, UninstallVector))
@@ -1462,6 +1585,42 @@ bool KMPackageManager::removeDepend(const string name, const KMRef uninstallRef,
     return isUninstallable;
 }
 
+void KMPackageManager::killAppid(const std::string &appId)
+{
+    std::string loginUser = KMStorageDir::getLoginUser();
+    std::string xdgRuntimeDir = KMStorageDir::getXdgRuntimeDir(loginUser);
+    if (xdgRuntimeDir.empty())
+    {
+        kmlogger.error("Invalid parameters user=%s", loginUser.c_str());
+        return;
+    }
+
+    std::string killCommand = "sudo -u " + loginUser + " XDG_RUNTIME_DIR=" + xdgRuntimeDir + " -- /opt/kaiming-tools/bin/kaiming kill " + appId + " >/dev/null 2>&1";
+    FILE *pipe = popen(killCommand.c_str(), "r");
+    if (!pipe)
+    {
+        kmlogger.error("Failed to execute command: %s", killCommand.c_str());
+        return;
+    }
+
+    char buffer[128];
+    std::string commandOutput;
+    while (fgets(buffer, sizeof(buffer), pipe))
+    {
+        commandOutput += buffer;
+    }
+
+    int ret = pclose(pipe);
+    if (ret != 0)
+    {
+        kmlogger.debug("kaiming kill failed (ret=%d): %s\nOutput: %s", ret, killCommand.c_str(), commandOutput.c_str());
+    }
+    else
+    {
+        kmlogger.info("kaiming kill succeeded: %s", killCommand.c_str());
+    }
+}
+
 bool KMPackageManager::isContinueUninstall()
 {
     bool isContinueUninstall = false;
@@ -1488,13 +1647,74 @@ bool KMPackageManager::isContinueUninstall()
     }
 }
 
-void KMPackageManager::printUninstallList()
+void KMPackageManager::printUninstallList(const KMPMRef &pmRef)
 {
-    int i = 1;
-    printf("\n%-10s %-30s %-15s %-15s %-15s %-15s\n", _(" "), _("ID"), _("Channel"), _("Arch"), _("Module"), _("Version"));
-    for (const auto &pmRef : d->m_pmQueryVector)
+    // 初始化最大宽度
+    size_t maxIdWidth = 0;
+    size_t maxChannelWidth = 0;
+    size_t maxArchWidth = 0;
+    size_t maxModuleWidth = 0;
+    size_t maxVersionWidth = 0;
+ 
+    // 第一次遍历：计算最大宽度
+    for (const auto &ref : d->m_pmQueryVector) 
     {
-        printf("%-10d %-30s %-15s %-15s %-15s %-15s\n", i, pmRef.id.c_str(), pmRef.channel.c_str(), pmRef.arch.c_str(), pmRef.module.c_str(), pmRef.version.c_str());
+        // 如果指定了版本号且不匹配，则跳过
+        if (!pmRef.ref.version.empty() && pmRef.ref.version != ref.version) 
+        {
+            continue;
+        }
+    
+        maxIdWidth = std::max(maxIdWidth, ref.id.length());
+        maxChannelWidth = std::max(maxChannelWidth, ref.channel.length());
+        maxArchWidth = std::max(maxArchWidth, ref.arch.length());
+        maxModuleWidth = std::max(maxModuleWidth, ref.module.length());
+        maxVersionWidth = std::max(maxVersionWidth, ref.version.length());
+    }
+ 
+    // 设置最小宽度（确保不小于列标题）
+    const size_t minIdWidth = 2;         // "ID" 标题长度
+    const size_t minChannelWidth = 7;     // "Channel" 标题长度
+    const size_t minArchWidth = 4;        // "Arch" 标题长度
+    const size_t minModuleWidth = 6;      // "Module" 标题长度
+    const size_t minVersionWidth = 7;     // "Version" 标题长度
+ 
+    maxIdWidth = std::max(maxIdWidth, minIdWidth) + 5;
+    maxChannelWidth = std::max(maxChannelWidth, minChannelWidth) + 5;
+    maxArchWidth = std::max(maxArchWidth, minArchWidth) + 5;
+    maxModuleWidth = std::max(maxModuleWidth, minModuleWidth) + 5;
+    maxVersionWidth = std::max(maxVersionWidth, minVersionWidth) + 5;
+ 
+    // 打印表头
+    printf("\n%-10s %-*s %-*s %-*s %-*s %-*s\n", 
+         _(" "), 
+        static_cast<int>(maxIdWidth), _("ID"),
+        static_cast<int>(maxChannelWidth), _("Channel"),
+        static_cast<int>(maxArchWidth), _("Arch"),
+        static_cast<int>(maxModuleWidth), _("Module"),
+        static_cast<int>(maxVersionWidth), _("Version"));
+
+    // 第二次遍历：打印数据
+    int i = 1;
+    // printf("\n%-10s %-30s %-15s %-15s %-15s %-15s\n", _(" "), _("ID"), _("Channel"), _("Arch"), _("Module"), _("Version"));
+    const bool filterByVersion = !pmRef.ref.version.empty();
+
+    for (const auto &ref : d->m_pmQueryVector)
+    {
+        // 如果指定了版本号且不匹配，则跳过
+        if (filterByVersion && pmRef.ref.version != ref.version)
+        {
+            continue;
+        }
+
+        // 打印行数据
+        printf("%-10d %-*s %-*s %-*s %-*s %-*s\n", 
+            i,
+            static_cast<int>(maxIdWidth), ref.id.c_str(),
+            static_cast<int>(maxChannelWidth), ref.channel.c_str(),
+            static_cast<int>(maxArchWidth), ref.arch.c_str(),
+            static_cast<int>(maxModuleWidth), ref.module.c_str(),
+            static_cast<int>(maxVersionWidth), ref.version.c_str());
         i++;
     }
 }
@@ -1629,8 +1849,30 @@ std::unordered_map<std::string, KMInfoJson> KMPackageManager::loadAllInfoJsonFil
     return infoMap;
 }
 
-bool KMPackageManager::printAssumeUninstallYesChoice(PackageManagerOptions pmOptions)
+bool KMPackageManager::printAssumeUninstallYesChoice(const PackageManagerOptions &pmOptions, const KMPMRef &pmRef)
 {
+    d->m_pmUninstallVector.clear();
+
+    std::vector<KMRef> speIndices;
+    if (!pmRef.ref.version.empty())
+    {
+        for (const auto &ref : d->m_pmQueryVector)
+        {
+            if (pmRef.ref.version == ref.version)
+            {
+                speIndices.push_back(ref);
+            }
+        }
+
+        if (speIndices.empty())
+        {
+            std::cout << pmRef.ref.id << " " << pmRef.ref.version << " not installed" << std::endl;
+            return false;
+        }
+    }
+
+    const auto &targetRefs = pmRef.ref.version.empty() ? d->m_pmQueryVector : speIndices;
+
     if (!pmOptions.assumeYes)
     {
         while (true)
@@ -1644,8 +1886,7 @@ bool KMPackageManager::printAssumeUninstallYesChoice(PackageManagerOptions pmOpt
             // 检查是否输入 'a'
             if (input == "y" || input == "Y")
             {
-                d->m_pmUninstallVector = d->m_pmQueryVector;
-                // pmOptions.assumeYes = true;
+                d->m_pmUninstallVector = targetRefs;
                 break;
             }
 
@@ -1689,9 +1930,9 @@ bool KMPackageManager::printAssumeUninstallYesChoice(PackageManagerOptions pmOpt
 
             for (int idx : indices)
             {
-                if (idx > 0 && idx <= static_cast<int>(d->m_pmQueryVector.size()))
+                if (idx > 0 && idx <= static_cast<int>(targetRefs.size()))
                 {
-                    d->m_pmUninstallVector.push_back(d->m_pmQueryVector[idx - 1]);
+                    d->m_pmUninstallVector.push_back(targetRefs[idx - 1]);
                 }
                 else
                 {
@@ -1710,10 +1951,10 @@ bool KMPackageManager::printAssumeUninstallYesChoice(PackageManagerOptions pmOpt
     }
     else
     {
-        d->m_pmUninstallVector = d->m_pmQueryVector;
+        d->m_pmUninstallVector = targetRefs;
     }
 
-    return true;
+    return !d->m_pmUninstallVector.empty();
 }
 
 vector<KMRef> KMPackageManager::reserveVersion()
@@ -1785,11 +2026,10 @@ bool KMPackageManager::removeDeployFiles(const std::string &name)
     return true;
 }
 
-bool KMPackageManager::removeTmpDeployFiles(const std::string &name)
+bool KMPackageManager::removeTmpDeployFiles(const std::string &name, const fs::path &rootDir)
 {
     std::vector<fs::path> idPaths;
 
-    fs::path rootDir = fs::path("/tmp");
     fs::path develDir = fs::path(KMStorageDir::getUserBaseDirLocation());
 
     KMFolder::findTmpIdPaths(rootDir, name, idPaths);
@@ -1834,6 +2074,7 @@ bool KMPackageManager::removeSpecificDeployFiles(const std::string &str)
 
     deleteFilesIfExist(allUniqueLines);
     removeEmptyDirs(allUniqueLines);
+    kmlogger.info("正在卸载 completedRef: %s", str.c_str());
 
     return true;
 }
@@ -1957,16 +2198,15 @@ int KMPackageManager::update(const vector<string> &vectorIds, PackageManagerOpti
     fs::path summaryJsonPath = basePath / "summary.json";
     string ostreeRepoUrl = d->m_ostreeHandler->getRemoteUrl(REPO_NAME);
 
-    if (KMFileUtils::isFileExpired(summaryJsonPath.string(), SUMMARY_EXPIRE_SECONDS))
-    {
-        fs::path summaryUrl = fs::path(ostreeRepoUrl) / "summary.json";
-        int getSummaryState = getRemoteSummary(summaryUrl.string(), true);
+    // if (KMFileUtils::isFileExpired(summaryJsonPath.string(), SUMMARY_EXPIRE_SECONDS))
 
-        if (getSummaryState != KM_ERROR_NO)
-        {
-            kmlogger.error("Get and parse summary.json file error!");
-            return getSummaryState;
-        }
+    fs::path summaryUrl = fs::path(ostreeRepoUrl) / "summary.json";
+    int getSummaryState = getRemoteSummary(summaryUrl.string(), true);
+
+    if (getSummaryState != KM_ERROR_NO)
+    {
+        kmlogger.error("Get and parse summary.json file error!");
+        return getSummaryState;
     }
 
     if (vectorIds.empty())
@@ -2017,7 +2257,20 @@ int KMPackageManager::update(const vector<string> &vectorIds, PackageManagerOpti
 
     // 下载包
     int pullFlag = false;
+    // pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+    installing = true;  // 先设置安装标志
+    std::thread([this]() {
+        while (installing) {
+            checkAndHandleNetwork(d->m_ostreeHandler);
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }).detach();  // 启动监控线程
+
+    // 开始真正的拉取
     pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmDownloadRefs, progressCallback);
+
+    installing = false; // 安装结束，停止监控
+    
     if (!pullFlag)
     {
         return KM_ERROR_PULL_FAILED;
@@ -2026,6 +2279,13 @@ int KMPackageManager::update(const vector<string> &vectorIds, PackageManagerOpti
     {
         removeSpecificDeployFiles(ref);
         deleteSpecificRefsFromRepo(ref);
+        KMEntry entry = cutRef(ref);
+        removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
+
+        if (entry.kind == "app")
+        {
+            killAppid(entry.id);
+        }
     }
     // 部署包
     return deploy();
@@ -2057,14 +2317,14 @@ int KMPackageManager::filterIdsNotInRemote(PackageManagerOptions pmOptions)
 
     for (const auto &app : localAppsInfo)
     {
-        string completePath = d->m_parseSummaryJson->printSearchJson(app.first, pmOptions.arch, pmOptions.kind, pmOptions.module, pmOptions.isPrint, pmOptions.isGetDevel);
+        std::vector<std::string> completePath = d->m_parseSummaryJson->printSearchJson(app.first, pmOptions.arch, pmOptions.kind, pmOptions.module, pmOptions.isPrint, pmOptions.isGetDevel);
 
-        if (!completePath.empty())
+        if (!completePath.empty() && !completePath[0].empty())
         {
-            kmlogger.info("Currently installed app %s , completePath is : %s", app.first.c_str(), completePath.c_str());
+            kmlogger.info("Currently installed app %s , completePath is : %s", app.first.c_str(), completePath[0].c_str());
 
             std::vector<std::string> splitPath;
-            std::istringstream iss(completePath);
+            std::istringstream iss(completePath[0]);
             std::string token;
             while (std::getline(iss, token, '/'))
             {
@@ -2074,19 +2334,20 @@ int KMPackageManager::filterIdsNotInRemote(PackageManagerOptions pmOptions)
                 }
             }
 
-            std::string remoteArch, remoteId, remoteVersion;
+            std::string remoteArch, remoteId, remoteVersion, remoteModule;
             if (splitPath.size() >= 8)
             {
                 remoteArch = splitPath[1];
                 remoteId = splitPath[3];
+                remoteModule = splitPath[4];
                 remoteVersion = splitPath[5];
             }
 
-            KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
-            KMVersion appVersion = KMVersion::parse(app.second, true);
+            KMVersion parseVersion = KMVersion::parse(remoteVersion, false);
+            KMVersion appVersion = KMVersion::parse(app.second, false);
             if (!remoteId.empty() && appVersion < parseVersion)
             {
-                d->m_upgragableList.push_back({remoteId, remoteVersion, remoteArch});
+                d->m_upgragableList.push_back({remoteId, remoteVersion, remoteArch, remoteModule});
             }
         }
     }
@@ -2160,7 +2421,7 @@ int KMPackageManager::getUpgradableList(const std::map<std::string, std::string>
             for (const auto &vec : d->m_upgragableList)
             {
                 std::string version = localInfo[vec.id];
-                std::cout << vec.id << " " << vec.version << " " << vec.arch << " [" << _("Can be upgraded from this version: ") << version << "]" << std::endl;
+                std::cout << vec.id << " " << vec.version << " " << vec.arch << " " << vec.module << " [" << _("Can be upgraded from this version: ") << version << "]" << std::endl;
             }
         }
     }
@@ -2197,7 +2458,6 @@ int KMPackageManager::dbusSearch(const string &strID, PackageManagerOptions pmOp
     if (error)
     { // 调用失败
         kmlogger.error("Failed to call getRemoteSummary: %s", error->message);
-        std::cout << _("Failed to call getRemoteSummary") << std::endl;
         return KM_ERROR_CURL_DOWNLOAD_FAILED;
         g_clear_error(&error);
     }
@@ -2249,7 +2509,7 @@ int KMPackageManager::search(const string &strID, PackageManagerOptions pmOption
     return KM_ERROR_NO;
 }
 
-int KMPackageManager::searchInfo(const string &strID, PackageManagerOptions pmOptions, std::string &strCompletePath)
+int KMPackageManager::searchInfo(const string &strID, PackageManagerOptions pmOptions, std::vector<std::string> &strCompletePath)
 {
     if (pmOptions.isPrint)
     {
@@ -2259,7 +2519,7 @@ int KMPackageManager::searchInfo(const string &strID, PackageManagerOptions pmOp
     fs::path basePath = d->m_folder->getPath();
     fs::path summaryJsonPath = basePath / "summary.json";
 
-    if (KMFileUtils::isFileExpired(summaryJsonPath.string(), SUMMARY_EXPIRE_SECONDS))
+    if (KMFileUtils::isFileExpired(summaryJsonPath.string(), SUMMARY_EXPIRE_SECONDS) || !d->m_util->isJsonFile(summaryJsonPath.string()))
     {
         string ostreeRepoUrl = d->m_ostreeHandler->getRemoteUrl(REPO_NAME);
         fs::path summaryUrl = fs::path(ostreeRepoUrl) / "summary.json";
@@ -2327,19 +2587,25 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
         std::string layersPath = ref.baseInstallDir;
 
         std::string completedRef = ref.channel + '/' + ref.arch + '/' + ref.kind + '/' + ref.id + '/' + ref.module + '/' + ref.version;
+        string removeStr = ref.baseInstallDir + "/" + completedRef;
         // 计算出files的md5
         std::string filesDirPath = KMStringUtils::buildFilename(layersPath, completedRef);
         std::string filesMd5 = KMStringUtils::buildFilename(filesDirPath, "files.md5");
         std::string filePrefix; // 读取出本地md5文件的值
 
+        KMPMRef installRef;
+        installRef.ref = ref;
+        KMVersion reVersion = KMVersion::parse(ref.version, false);
+        installRef.ref.version = (ref.kind == "app") ? "" : std::to_string(reVersion.getMajor());
+
         // 读取md5的文件不存在，该包存在修复列表中
         if (!fs::exists(filesMd5))
         {
-            KMPMRef installRef;
-            installRef.ref = ref;
-            installRef.ref.version = ref.version[0];
+            removeSpecificDeployFiles(removeStr);
+            deleteSpecificRefsFromRepo(removeStr);
             installVector.push_back(installRef);
-            ++it; //迭代计算下一个文件
+            removePackageInfoFromList(ref.id, ref.version, ref.arch, ref.module);
+            ++it; // 迭代计算下一个文件
         }
         else
         {
@@ -2349,7 +2615,7 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
                 std::cout << _("Verify file MD5 checksum ") << ref.id << endl;
                 std::string checksum = KMFileUtils::getDirMd5sum(filesDirFiles);
 
-                //读取之前判断md5是否存在
+                // 读取之前判断md5是否存在
                 KMFileUtils::readFile(filesMd5, filePrefix);
 
                 // 如果本地的Md5的文件与计算出来的Md5文件相同，则该app/base/runtime则不需要修复
@@ -2360,11 +2626,11 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
                 }
                 else
                 {
-                    KMPMRef installRef;
-                    installRef.ref = ref;
-                    installRef.ref.version = ref.version[0];
                     installVector.push_back(installRef);
-                    ++it; //迭代计算下一个文件
+                    removeSpecificDeployFiles(removeStr);
+                    deleteSpecificRefsFromRepo(removeStr);
+                    removePackageInfoFromList(ref.id, ref.version, ref.arch, ref.module);
+                    ++it; // 迭代计算下一个文件
                 }
             }
             else
@@ -2377,17 +2643,17 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
                 }
                 else
                 {
-                    KMPMRef installRef;
-                    installRef.ref = ref;
-                    installRef.ref.version = ref.version[0];
                     installVector.push_back(installRef);
-                    ++it; //迭代计算下一个文件
+                    removeSpecificDeployFiles(removeStr);
+                    deleteSpecificRefsFromRepo(removeStr);
+                    removePackageInfoFromList(ref.id, ref.version, ref.arch, ref.module);
+                    ++it; // 迭代计算下一个文件
                 }
             }
         }
     }
 
-    //如果得到的修复list为空说明不需要修复则直接返回
+    // 如果得到的修复list为空说明不需要修复则直接返回
     if (d->m_pmQueryVector.empty())
     {
         return KM_ERROR_NO;
@@ -2407,7 +2673,7 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
         return getSummaryState;
     }
 
-    //下载损坏文件
+    // 下载损坏文件
     for (auto findIt = installVector.begin(); findIt != installVector.end();)
     {
         KMPMRef pmRef = *findIt;
@@ -2472,7 +2738,7 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
         d->m_pmDownloadRefs.push_back(pmFuzzyRef.completedRef);
         d->m_parseSummaryJson->getSummaryInfo(pmFuzzyRef);
         d->m_pmRefDownloadList.push_back(pmFuzzyRef);
-        globalRefDownloadListForProgress.push_back(pmFuzzyRef);
+        g_refDownloadListForProgress.push_back(pmFuzzyRef);
     }
 
     if (KMStringUtils::contains(ostreeRepoUrl, "http"))
@@ -2490,29 +2756,24 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
 
     // 下载包
     int pullFlag = false;
+    // pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmFuzzyMatchRefs, progressCallback);
+
+    installing = true;  // 先设置安装标志
+    std::thread([this]() {
+        while (installing) {
+            checkAndHandleNetwork(d->m_ostreeHandler);
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }).detach();  // 启动监控线程
+
+    // 开始真正的拉取
     pullFlag = d->m_ostreeHandler->pull(REPO_NAME, d->m_pmFuzzyMatchRefs, progressCallback);
+
+    installing = false; // 安装结束，停止监控
+    
     if (!pullFlag)
     {
         return KM_ERROR_PULL_FAILED;
-    }
-
-    //删除损坏文件
-    for (auto &deleteRef : installVector)
-    {
-        KMRef ref = deleteRef.ref;
-        string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
-        removeSpecificDeployFiles(removeStr);
-        deleteSpecificRefsFromRepo(removeStr);
-    }
-
-    //删除旧版本文件
-    for (auto &ref : d->m_pmOldAVersion)
-    {
-        removeSpecificDeployFiles(ref);
-        if (!d->m_pmIsForceInstall)
-        {
-            deleteSpecificRefsFromRepo(ref);
-        }
     }
 
     // 部署包
@@ -2665,6 +2926,7 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
 
     KMVersion installedVersion;
     KMVersion currentVersion = KMVersion::parse(pmRef.ref.version, false);
+    bool highVersion = false;
 
     if (!queryVector.empty())
     {
@@ -2672,6 +2934,14 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
         for (const auto &ref : queryVector)
         {
             installedVersion = KMVersion::parse(ref.version, false);
+            std::string idVersion = pmRef.ref.id + pmRef.ref.version;
+            auto it = std::find(d->m_pmSpecialIdVersion.begin(), d->m_pmSpecialIdVersion.end(), idVersion);
+            bool isSpecialVersion = false;
+            if (it != d->m_pmSpecialIdVersion.end())
+            {
+                isSpecialVersion = true;
+            }
+
             if (ref.kind == "base" || ref.kind == "runtime" || ref.kind == "depend")
             {
                 if (installedVersion.getMajor() == currentVersion.getMajor())
@@ -2683,6 +2953,7 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
                             if (d->m_pmIsForceInstall)
                             {
                                 string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                                std::cout << ref.id << " will update from version to " << pmRef.ref.version << std::endl;
                                 d->m_pmOldAVersion.push_back(removeStr);
                             }
                             else
@@ -2692,14 +2963,34 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
                                 {
                                     isInstalled = true;
                                 }
-                                if (maxVersion == -1)
+                                else if (maxVersion == -1)
                                 {
                                     string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                                    std::cout << ref.id << " will update from version " << ref.version << " to " << pmRef.ref.version << std::endl;
                                     d->m_pmOldAVersion.push_back(removeStr);
                                 }
-                                if (maxVersion == 1 && pmRef.ref.isSpecialVersion != true)
+                                else if (maxVersion == 1)
                                 {
-                                    isInstalled = true;
+                                    if (pmRef.ref.isHostapp) // if ref to be installed is hostapp
+                                    {
+                                        string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                                        std::cout << ref.id << " will DOWNGRADE from version " << ref.version << " to " << pmRef.ref.version << std::endl;
+                                        d->m_pmOldAVersion.push_back(removeStr);
+                                    }
+                                    else if (isSpecialVersion == true)
+                                    {
+                                        if (!highVersion)
+                                        {
+                                            std::cout << "Warning: " << pmRef.ref.id << " Installing older version (" << pmRef.ref.version
+                                                      << ") alongside existing newer version (kept for compatibility)"
+                                                      << std::endl;
+                                            highVersion = true;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        isInstalled = true;
+                                    }
                                 }
                             }
                             break;
@@ -2709,24 +3000,60 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
                             if (installedVersion.getPatch() < currentVersion.getPatch())
                             {
                                 string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                                std::cout << ref.id << " will update from version " << ref.version << " to " << pmRef.ref.version << std::endl;
                                 d->m_pmOldAVersion.push_back(removeStr);
                                 continue;
-                            }
-                            if (installedVersion.getPatch() > currentVersion.getPatch() && pmRef.ref.isSpecialVersion != true)
+                            } else if (installedVersion.getPatch() > currentVersion.getPatch())
                             {
-                                isInstalled = true;
+                                if (pmRef.ref.isHostapp)
+                                {
+                                    string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                                    std::cout << ref.id << " will DOWNGRADE from version " << ref.version << " to " << pmRef.ref.version << std::endl;
+                                    d->m_pmOldAVersion.push_back(removeStr);
+                                }
+                                else if (isSpecialVersion == true)
+                                {
+                                    if (!highVersion)
+                                    {
+                                        std::cout << "Warning: " << pmRef.ref.id << " Installing older version (" << pmRef.ref.version
+                                                  << ") alongside existing newer version (kept for compatibility)"
+                                                  << std::endl;
+                                        highVersion = true;
+                                    }
+                                }
+                                else
+                                {
+                                    isInstalled = true;
+                                }
                             }
                         }
                     }
                     else if (installedVersion.getMinor() < currentVersion.getMinor())
                     {
                         string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                        std::cout << ref.id << " will update from version " << ref.version << " to " << pmRef.ref.version << std::endl;
                         d->m_pmOldAVersion.push_back(removeStr);
                         continue;
                     }
                     else
                     {
-                        if (pmRef.ref.isSpecialVersion != true)
+                        if (pmRef.ref.isHostapp)
+                        {
+                            string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
+                            std::cout << ref.id << " will DOWNGRADE from version " << ref.version << " to " << pmRef.ref.version << std::endl;
+                            d->m_pmOldAVersion.push_back(removeStr);
+                        }
+                        else if (isSpecialVersion == true)
+                        {
+                            if (!highVersion)
+                            {
+                                std::cout << "Warning: " << pmRef.ref.id << " Installing older version (" << pmRef.ref.version
+                                          << ") alongside existing newer version (kept for compatibility)"
+                                          << std::endl;
+                                highVersion = true;
+                            }
+                        }
+                        else
                         {
                             isInstalled = true;
                         }
@@ -2735,15 +3062,19 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
             }
             else
             {
-                std::string idVersion = pmRef.ref.id + pmRef.ref.version;
-                auto it = std::find(d->m_pmSpecialIdVersion.begin(), d->m_pmSpecialIdVersion.end(), idVersion);
-                bool isSpecialVersion = false;
-                if (it != d->m_pmSpecialIdVersion.end())
-                {
-                    isSpecialVersion = true;
-                }
                 if (installedVersion < currentVersion || d->m_pmIsForceInstall || isSpecialVersion == true)
                 {
+                    if (installedVersion < currentVersion)
+                    {
+                        std::cout << ref.id << " will update from version " << ref.version << " to " << pmRef.ref.version << std::endl;
+                    } else if (installedVersion > currentVersion)
+                    {
+                        std::cout << ref.id << " will DOWNGRADE from version " << ref.version << " to " << pmRef.ref.version << std::endl;
+                    } else if (installedVersion == currentVersion)
+                    {
+                        std::cout << ref.id << " " << ref.version << " has been installed before !" << std::endl;
+                    }
+
                     string removeStr = ref.baseInstallDir + "/" + ref.channel + "/" + ref.arch + "/" + ref.kind + "/" + ref.id + "/" + ref.module + "/" + ref.version;
                     d->m_pmOldAVersion.push_back(removeStr);
                 }
@@ -2758,11 +3089,42 @@ bool KMPackageManager::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
     return isInstalled;
 }
 
+std::vector<std::string> KMPackageManager::extractInfoFromOK(const std::string &filepath)
+{
+    std::string filename = filepath.substr(filepath.find_last_of("/") + 1);
+
+    std::regex pattern(R"(^([^\s/]+)-([a-zA-Z0-9_]+)-([^\s/]+)-([a-zA-Z_]+)-([a-zA-Z_]+)-squashfs\.ok$)");
+    std::smatch match;
+    std::vector<std::string> result{};
+    if (std::regex_match(filename, match, pattern))
+    {
+        result.push_back(match[1]); // id
+        result.push_back(match[2]); // arch
+        result.push_back(match[3]); // version
+        result.push_back(match[4]); // channel
+        result.push_back(match[5]); // module
+    }
+    return result;
+}
+
 int KMPackageManager::isInstalled(string name)
 {
     kmlogger.debug("Check wait for installing app %s", name.c_str());
 
     KMPMRef pmRef = KMUtil::parseKMPMRef(name);
+
+    if (pmRef.refSourceType == KMPACKAGE_SOURCE_TYPE_OK)
+    {
+        std::vector<std::string> result = extractInfoFromOK(name);
+        if (!result.empty())
+        {
+            pmRef.ref.id = result[0];
+            pmRef.ref.arch = result[1];
+            pmRef.ref.version = result[2];
+            pmRef.ref.channel = result[3];
+            pmRef.ref.module = result[4];
+        }
+    }
 
     if (currentRefIsInstalled(pmRef))
     {
@@ -2925,10 +3287,14 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
             pmRef.ref.kind = pmOptions.kind;
         }
 
-        if (!pmRef.ref.version.empty())
+        if (!pmRef.ref.version.empty() && pmOptions.compatible == false)
         {
             pmRef.ref.isSpecialVersion = true;
-            d->m_pmSpecialIdVersion.push_back(pmRef.ref.id + pmRef.ref.version);
+
+            if (!d->m_isOffInstall)
+            {
+                d->m_pmSpecialIdVersion.push_back(pmRef.ref.id + pmRef.ref.version);
+            }
         }
 
         pmRef.ref.isForceInstall = pmOptions.force;
@@ -2989,9 +3355,12 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
         isMatchedRefFlag = d->m_parseSummaryJson->fuzzyMatchCompletedRef(pmRef, fuzzyMatchRefs);
         string notInstallable = d->m_parseSummaryJson->getNotInstallable();
         vector<std::string> notFind = d->m_parseSummaryJson->getNotFind();
+
+        bool installed = d->m_isOffInstall ? d->m_parseSummaryJson->currentFuzzyRefIsInstalled(pmRef) : currentRefIsInstalled(pmRef);
+
         if (!notInstallable.empty())
         {
-            if (!currentRefIsUninstalled(pmRef))
+            if (!installed)
             {
                 d->m_pmCanNotInstallVector.push_back(name);
 
@@ -3014,7 +3383,7 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
         }
         if (!notFind.empty())
         {
-            if (!currentRefIsUninstalled(pmRef))
+            if (!installed)
             {
                 d->m_pmCanNotInstallVector.push_back(name);
 
@@ -3056,6 +3425,69 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
     // 依赖列表去重
     KMUtil::removeDuplicateValues(d->m_pmFuzzyMatchRefs);
     return KM_ERROR_NO;
+}
+
+int KMPackageManager::getCompletedRef(std::string name, std::string version, std::string branch, std::vector<std::string> &completeRef)
+{
+    std::string module = "binary";
+    if (branch.empty())
+    {
+        branch = "stable";
+    }
+    std::string ref = name + "/" + version + "/" + module + "/" + branch;
+    KMPMRef pmRef = d->m_util->parseKMPMRef(ref);
+    // 下载和解析清单依赖文件 summary.json
+    string ostreeRepoUrl = d->m_ostreeHandler->getRemoteUrl(REPO_NAME);
+    fs::path summaryUrl = fs::path(ostreeRepoUrl) / "summary.json";
+
+    int getSummaryState = getRemoteSummary(summaryUrl.string(), false);
+    if (getSummaryState != KM_ERROR_NO)
+    {
+        kmlogger.error("Get and parse summary.json file error!");
+        return getSummaryState;
+    }
+    // 构建完整的 ostree ref
+    pmRef.ref.isSpecialVersion = true;
+    bool isMatchedRefFlag = d->m_parseSummaryJson->fuzzyMatchCompletedRef(pmRef, completeRef);
+    if (!isMatchedRefFlag)
+    {
+        return KM_ERROR_GET_REF_INFO_FAILED; 
+    }
+    return KM_ERROR_NO;
+}
+
+int KMPackageManager::getRemoteStatusInfo(const std::string name, const std::string version, const std::string branch, std::string &packInfoToJson, int &errorCode)
+{
+    errorCode = KM_ERROR_NO;
+    packInfoToJson = KMDbusJson::packRemoteStatusToJson("", "", "");
+    
+    if (name.empty() || version.empty()) 
+    {
+        kmlogger.info("Name or version is empty, they are provided for remote status check.");
+        return KM_ERROR_INVALID_ARGS;
+    }
+
+    /* TODO: 获取软件包的签名状态*/
+    bool signStatus = true;
+    std::string signCN = "麒麟软件有限公司";
+
+    std::vector<std::string> completeRef;
+    errorCode = getCompletedRef(name, version, branch, completeRef);
+    
+    std::string updateTime;
+    if (errorCode == KM_ERROR_NO && !completeRef.empty()) 
+    {
+        std::string ref = completeRef.front();
+        if (!ref.empty()) 
+        {
+            updateTime = d->m_ostreeHandler->getBranchTimestamp(ref);
+        }
+    }
+
+    packInfoToJson = KMDbusJson::packRemoteStatusToJson(updateTime, signStatus, signCN);
+    kmlogger.debug("Remote status info for package %s is: %s", name.c_str(), packInfoToJson.c_str());
+
+    return errorCode;
 }
 
 void KMPackageManager::getUsefulRefList()
@@ -3133,6 +3565,9 @@ void KMPackageManager::getUsefulRefList()
 
 void KMPackageManager::getDownloadRefList(TaskType taskType)
 {
+    d->m_pmRefDownloadList.clear();
+    g_refDownloadListForProgress.clear();
+
     for (auto &ref : d->m_pmFuzzyMatchRefs)
     {
         KMPMRef pmFuzzyRef = KMUtil::parseSummaryFuzzyKMPMRef(ref);
@@ -3189,7 +3624,7 @@ void KMPackageManager::getDownloadRefList(TaskType taskType)
         d->m_parseSummaryJson->getSummaryInfo(pmFuzzyRef);
 
         d->m_pmRefDownloadList.push_back(pmFuzzyRef);
-        globalRefDownloadListForProgress.push_back(pmFuzzyRef);
+        g_refDownloadListForProgress.push_back(pmFuzzyRef);
     }
 }
 
@@ -3200,7 +3635,46 @@ bool KMPackageManager::printUninstallDependsOnList(const vector<std::string> &Un
         return false;
     }
 
-    d->m_formatter->setColumnWidth(35, 35, 15, 10, 25, 25, 30, 25, 35, 35);
+    // 初始化最大宽度
+    size_t maxIdWidth = 0;
+    size_t maxModuleWidth = 0;
+    size_t maxVersionWidth = 0;
+    size_t maxChannelWidth = 0;
+
+    // 第一次遍历：计算最大宽度
+    for (auto &uninstallIt : UninstallVector)
+    {
+        std::stringstream ss(uninstallIt);
+        std::string token;
+        vector<std::string> tokens;
+
+        while (std::getline(ss, token, '/'))
+        {
+            tokens.push_back(token);
+        }
+
+        int tokensSize = tokens.size();
+        if (tokensSize >= 6) {
+            maxIdWidth = std::max(maxIdWidth, tokens[tokensSize - 3].length());
+            maxModuleWidth = std::max(maxModuleWidth, tokens[tokensSize - 2].length());
+            maxVersionWidth = std::max(maxVersionWidth, tokens[tokensSize - 1].length());
+            maxChannelWidth = std::max(maxChannelWidth, tokens[tokensSize - 6].length());
+        }
+    }
+
+    // 设置最小宽度（确保不小于列标题）
+    const size_t minIdWidth = 2;         // "ID" 标题长度
+    const size_t minModuleWidth = 6;     // "Module" 标题长度
+    const size_t minVersionWidth = 7;    // "Version" 标题长度
+    const size_t minChannelWidth = 7;    // "Channel" 标题长度
+
+    maxIdWidth = std::max(maxIdWidth, minIdWidth) + 5;
+    maxModuleWidth = std::max(maxModuleWidth, minModuleWidth) + 5;
+    maxVersionWidth = std::max(maxVersionWidth, minVersionWidth) + 5;
+    maxChannelWidth = std::max(maxChannelWidth, minChannelWidth) + 5;
+
+
+    d->m_formatter->setColumnWidth(maxIdWidth, maxModuleWidth, maxVersionWidth, maxChannelWidth, 25, 25, 30, 25, 35, 35);
     d->m_formatter->setShowArch(false);
     d->m_formatter->setShowSize(false);
     d->m_formatter->setShowName(false);
@@ -3210,7 +3684,8 @@ bool KMPackageManager::printUninstallDependsOnList(const vector<std::string> &Un
 
     bool foundAnyEntries = false;
     bool printHeader = false;
-
+    
+    // 第二次遍历：打印数据
     for (auto &uninstallIt : UninstallVector)
     {
         std::stringstream ss(uninstallIt);
@@ -3244,11 +3719,35 @@ bool KMPackageManager::printUninstallDependsOnList(const vector<std::string> &Un
 
 void KMPackageManager::printDownloadRefList(const vector<KMPMRef> &downloadRefs)
 {
-    d->m_formatter->setColumnWidth(35, 35, 15, 10, 25, 25, 30, 25, 35, 35);
+    // 初始化最大宽度
+    size_t maxIdWidth = 0;
+    size_t maxNameWidth = 0;
+    size_t maxVersionWidth = 0;
+
+    // 第一次遍历：计算最大宽度
+    for (const auto &pmRef : downloadRefs) 
+    {
+        maxIdWidth = std::max(maxIdWidth, pmRef.ref.id.length());
+        maxNameWidth = std::max(maxNameWidth, pmRef.name.length());
+        maxVersionWidth = std::max(maxVersionWidth, pmRef.ref.version.length());
+    }
+
+    // 设置最小宽度（确保不小于列标题）
+    const size_t minIdWidth = 10;      // "ID" 标题长度
+    const size_t minNameWidth = 20;    // "Name" 标题长度
+    const size_t minVersionWidth = 15; // "Version" 标题长度
+
+    maxIdWidth = std::max(maxIdWidth, minIdWidth) + 5;
+    maxNameWidth = std::max(maxNameWidth, minNameWidth) + 5;
+    maxVersionWidth = std::max(maxVersionWidth, minVersionWidth) + 5;
+
+    // 设置列宽（id, name, version 使用动态宽度，其他列保持固定宽度）
+    d->m_formatter->setColumnWidth(maxIdWidth, maxNameWidth, maxVersionWidth, 10, 25, 25, 30, 25, 35, 35);
     d->m_formatter->setShowArch(false);
     d->m_formatter->setShowChannel(true);
     d->m_formatter->printHeader();
 
+    // 第二次遍历：实际打印
     for (const auto &pmRef : downloadRefs)
     {
         string installedSize = KMUtil::formatInstalledSize((double)pmRef.installedSize);
@@ -3309,14 +3808,60 @@ bool KMPackageManager::printAssumeYesChoice(PackageManagerOptions pmOptions)
 
 int KMPackageManager::getTerminalWidth()
 {
-    struct winsize w {};
-    if(!isatty(STDOUT_FILENO) || ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == -1 || w.ws_col == 0)
+    struct winsize w{};
+    if (!isatty(STDOUT_FILENO) || ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == -1 || w.ws_col == 0)
     {
         kmlogger.info("Failed to get terminal width, defaulting to 80.");
         return 80;
     }
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
     return w.ws_col;
+}
+
+static gint64 networkDisconnectedTime = 0;
+static bool isNetworkDisconnected = false;
+static bool isPrintDisconnected = false;
+static bool isPrintFailed = false;
+
+void KMPackageManager::checkAndHandleNetwork(std::shared_ptr<KMOSTreeHandler> handler)
+{
+    int networkStatus = checkNetworkConnection(handler);
+
+    if (networkStatus == -1) 
+    {
+        // ping 不存在，跳过网络检查（默认网络正常）
+        kmlogger.info("无法检测网络(ping 不存在)，继续执行");
+        return;  // 直接返回，不处理网络断开逻辑
+    }
+    else if (networkStatus == 0) 
+    {
+        // 网络断开
+        if (!isNetworkDisconnected) 
+        {
+            // 第一次检测到网络断开
+            networkDisconnectedTime = g_get_monotonic_time();
+            isNetworkDisconnected = true;
+            clearOldProgress();
+            std::cout << _("Network disconnected, trying to reconnect...") << std::endl;
+        }
+        else 
+        {
+            guint64 disconnectedDuration = (g_get_monotonic_time() - networkDisconnectedTime) / G_USEC_PER_SEC;
+            if (disconnectedDuration > 10) 
+            {
+                std::cout << "\n" << std::endl;
+                KMError(_("Network connection failed. Check network settings or retry."));
+                exit(1);
+            }
+        }
+    }
+    else if (isNetworkDisconnected) 
+    {
+        // 网络恢复
+        isNetworkDisconnected = false;
+        clearOldProgress();
+        std::cout << _("Network connection restored, resuming installation...") << std::endl;
+    }
 }
 
 /**
@@ -3331,8 +3876,10 @@ int KMPackageManager::getTerminalWidth()
  */
 void KMPackageManager::progressCallback(ProgressStatus progressStatus)
 {
+    // std::lock_guard<std::mutex> lock(progressMutex);
+
     kmlogger.debug("enter installProgressCallback, current ref: %s", progressStatus.ref.c_str());
-    char buf[1024 * 8];
+    char buf[1024 * 8] = {0};
     guint64 total = 0;
     guint64 elapsedTime;
     guint newProgress = 0;
@@ -3340,10 +3887,12 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
     guint64 totalTransferred;
     gboolean lastWasMetadata = progressStatus.lastWasMetadata;
     gchar *formattedBytesTotalTransferred = NULL;
+    gchar *formattedBytesTotal = NULL;
+    gchar *formattedBytesSec = NULL;
+    gchar *speed = NULL;
 
     int i;
     int fullSize, partial;
-    char *speed = NULL;
     int barLength;
     const char *partialBlocks[] = {" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉"};
     const char *fullBlock = "█";
@@ -3370,19 +3919,17 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
         if (progressStatus.totalDeltaParts == 0 && (progressStatus.outstandingMetadataFetches > 0 || lastWasMetadata) && progressStatus.metadataFetched < 20)
         {
             /* 在没有完成 metadata 处理时，我们需要执行2次回调函数，
-                    因为有时会遇到仅处理元数据会触发调用，但却没进行处理和添加更多元数据。*/
+-                   因为有时会遇到仅处理元数据会触发调用，但却没进行处理和添加更多元数据。*/
             if (progressStatus.outstandingMetadataFetches > 0)
             {
                 progressStatus.lastWasMetadata = true;
             }
 
             /* At this point we don't really know how much data there is, so we have to make a
-             * guess. Since its really hard to figure out early how much data there is we report 1%
-             * until all objects are scanned. */
-
+-            * guess. Since its really hard to figure out early how much data there is we report 1%
+-            * until all objects are scanned. */
             estimating = true;
-
-            sprintf(buf, _("Downloading metadata: %u/(estimating) %s"), progressStatus.fetched, formattedBytesTotalTransferred);
+            snprintf(buf, sizeof(buf), _("Downloading metadata: %u/(estimating) %s"), progressStatus.fetched, formattedBytesTotalTransferred ? formattedBytesTotalTransferred : "");
             kmlogger.debug("Downloading metadata buf: %s", buf);
 
             /* 增长到 5% 直到所有元数据都被拉取了 */
@@ -3396,63 +3943,58 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
         {
             if (progressStatus.totalDeltaParts > 0)
             {
-                gchar *formattedBytesTotal = NULL;
-
                 /* 仅仅使用 deltas, 因此我们可以忽略 regular objects 来获得更好的 sizes;
-                 *
-                 * fetchedDeltaPartSize 所有 delta 部分 和 fallback objects 参数的总大小，
-                 * 它是在最开始可以获得的，因此不用下载。
-                 */
+-                 *
+-                 * fetchedDeltaPartSize 所有 delta 部分 和 fallback objects 参数的总大小，
+-                 * 它是在最开始可以获得的，因此不用下载。
+-                 */
                 total = progressStatus.totalDeltaPartSize - progressStatus.fetchedDeltaPartSize + progressStatus.totalExtraDataBytes;
                 formattedBytesTotal = g_format_size_full(total, G_FORMAT_SIZE_IEC_UNITS);
 
-                sprintf(buf, _("Downloading: %s/%s"), formattedBytesTotalTransferred, formattedBytesTotal);
+                snprintf(buf, sizeof(buf), _("Downloading: %s/%s"), formattedBytesTotalTransferred ? formattedBytesTotalTransferred : "", formattedBytesTotal ? formattedBytesTotal : "");
                 kmlogger.debug("Downloading buf: %s", buf);
             }
             else
             {
                 /* Non-deltas, 因此我们不能知道除了 object 计数和额外数据的字节大小以外的任何东西，
-                       为了比较它们和额外数据，我们使用平均对象大小来评估总大小。*/
+-                      为了比较它们和额外数据，我们使用平均对象大小来评估总大小。*/
                 double averageObjectSize = 1;
                 if (progressStatus.fetched > 0)
                 {
                     averageObjectSize = progressStatus.bytesTransferred / (double)progressStatus.fetched;
                 }
-
                 total = averageObjectSize * progressStatus.requested + progressStatus.totalExtraDataBytes;
+                formattedBytesTotal = g_format_size_full(total, G_FORMAT_SIZE_IEC_UNITS);
 
-                gchar *formattedBytesTotal = g_format_size_full(total, G_FORMAT_SIZE_IEC_UNITS);
-                sprintf(buf, _("Downloading extra data: %s/%s"), formattedBytesTotalTransferred, formattedBytesTotal);
+                snprintf(buf, sizeof(buf), _("Downloading extra data: %s/%s"), formattedBytesTotalTransferred ? formattedBytesTotalTransferred : "", formattedBytesTotal ? formattedBytesTotal : "");
                 kmlogger.debug("下载额外数据 buf: %s", buf);
 
-                sprintf(buf, _("Downloading files: %d/%d %s"), progressStatus.fetched, progressStatus.requested, formattedBytesTotalTransferred);
+                snprintf(buf, sizeof(buf), _("Downloading files: %d/%d %s"), progressStatus.fetched, progressStatus.requested, formattedBytesTotalTransferred ? formattedBytesTotalTransferred : "");
                 kmlogger.debug("下载文件: %s", buf);
             }
 
-            /* 下载总进度到达 97% */
             if (total > 0)
             {
                 newProgress = 5 + ((totalTransferred / (gdouble)total) * 92); // 这个数据会因下载额外数据导致不准，比如会从 75 降到 48
             }
-            else
-            {
-                newProgress = 97;
-            }
+            // else
+            // {
+            //     newProgress = 97;
+            // }
 
             /* 增加最后写入对象的 3% 进度 */
             newProgress += getWriteProgress(progressStatus.outstandingWrites);
         }
 
-        if (elapsedTime > 0) // Ignore first second
+        if (elapsedTime > 0)
         {
-            gchar *formattedBytesSec = g_format_size(totalTransferred / elapsedTime);
-            sprintf(buf, " (%s/s)", formattedBytesSec);
+            formattedBytesSec = g_format_size(totalTransferred / elapsedTime);
+            snprintf(buf, sizeof(buf), " (%s/s)", formattedBytesSec ? formattedBytesSec : "");
             kmlogger.debug("totalTransferred: %ld elapsedTime: %ld buf: %s", totalTransferred, elapsedTime, buf);
         }
     }
 
     kmlogger.info("newProgress: %d currentPercent: %d", newProgress, currentPercent);
-    // 当进度小于当前进度时，更新进度
     if (newProgress < currentPercent)
     {
         newProgress = currentPercent;
@@ -3477,27 +4019,25 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
         {
             kmlogger.error("Unexpectedly got > 100%% progress, limiting");
         }
-
         progressStatus.reportedOverflow = true;
         newProgress = 100;
     }
 
     guint singlePercent = newProgress; // 单一软件包下载进度，这个单一进度会因下载额外数据导致不准，比如会从 75 降到 48
 
-    string currentRefId;
+    std::string currentRefId = progressStatus.ref; // 赋值为当前 ref
 
     uint64_t totalSize = getTotalSize();
     uint64_t singleSize = getSingleSize(progressStatus.ref, currentRefId);
 
-    guint totalPercent = 0;       // 总进度
+    guint totalPercent = 0; // 总进度
     uint64_t currentProgress = 0; // 当前的进度
-    string lastDownloadRef = globalRefDownloadListForProgress.back().completedRef;
+    std::string lastDownloadRef = g_refDownloadListForProgress.back().completedRef;
     kmlogger.debug("lastDownloadRef: %s", lastDownloadRef.c_str());
 
-    for (const auto &item : globalRefDownloadListForProgress) // 内部排序，因此不能顺序存储
+    for (const auto &item : g_refDownloadListForProgress)
     {
         kmlogger.debug("completedRef: %s size:%ld ", item.completedRef.c_str(), item.installedSize);
-        // 当前下载的 ref 进度
         if (item.completedRef == progressStatus.ref)
         {
             currentProgress += (double)singlePercent / 100 * singleSize;
@@ -3511,33 +4051,26 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
     kmlogger.info("singlePercent:%d singleSize: %ld currentProgress: %ld  totalSize: %ld totalPercent: %d", singlePercent, singleSize, currentProgress, totalSize, totalPercent);
 
     progressStatus.progress = totalPercent;
-
     progressStatus.estimating = estimating;
-    int speed_len = 0;
 
-    if (elapsedTime > 0)
-    {
-        char *formattedBytesSec = g_format_size(totalTransferred / elapsedTime);
-        string remaining;
-        if (elapsedTime > 3 && singlePercent > 0)
-        {
-            guint64 totalTime = elapsedTime * 100 / (double)singlePercent;
-            remaining = formatDuration(totalTime - elapsedTime);
-            kmlogger.debug("totalTime:%ld elapsedTime:%ld  remaining_time:%ld remaining: %s", totalTime, elapsedTime, totalTime - elapsedTime, remaining.c_str());
-        }
+    // if (elapsedTime > 0)
+    // {
+    //     std::string remaining;
+    //     if (elapsedTime > 3 && singlePercent > 0)
+    //     {
+    //         guint64 totalTime = elapsedTime * 100 / (double)singlePercent;
+    //         remaining = formatDuration(totalTime - elapsedTime);
+    //         kmlogger.debug("totalTime:%ld elapsedTime:%ld  remaining_time:%ld remaining: %s", totalTime, elapsedTime, totalTime - elapsedTime, remaining.c_str());
+    //     }
 
-        guint64 remainingBytes = totalSize - currentProgress;
-        string remainingStr = calculateDownloadTime(string(formattedBytesSec), remainingBytes);
-        kmlogger.debug("remainingBytes: %ld remainingStr: %s preRemaining:%s", remainingBytes, remainingStr.c_str(), preRemaining.c_str());
-
-        preRemaining = (remainingStr != "") ? remainingStr : preRemaining;
-        // speed = g_strdup_printf("%s", formattedBytesSec);
-        speed = g_strdup_printf("%s/s", formattedBytesSec);
-        speed_len = MAX(speed_len, strlen(speed) + 2);
-    }
+    //     guint64 remainingBytes = totalSize - currentProgress;
+    //     std::string remainingStr = calculateDownloadTime(string(formattedBytesSec), remainingBytes);
+    //     preRemaining = (remainingStr != "") ? remainingStr : preRemaining;
+    //     kmlogger.debug("remainingBytes: %ld remainingStr: %s preRemaining:%s", remainingBytes, remainingStr.c_str(), preRemaining.c_str());
+    // }
 
     int terminalWidth = getTerminalWidth();
-    barLength = terminalWidth - 25;
+    barLength = std::max(10, terminalWidth - 25); // 修正：下限保护
     fullSize = (barLength * totalPercent) / 100;
     partial = (((barLength * totalPercent) % 100) * G_N_ELEMENTS(partialBlocks)) / 100;
 
@@ -3546,12 +4079,11 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
         lastWidth = terminalWidth;
     }
 
-    char str[1024 * 8];
+    char str[1024 * 8] = {0};
 
     // 构建静态信息部分
     std::string currentStaticInfo = "正在下载 " + currentRefId;
 
-    // 只在静态信息变化或首次显示时输出
     if (currentStaticInfo != lastStaticInfo || !staticInfoDisplayed)
     {
         clearOldProgress();
@@ -3559,90 +4091,50 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
         lastStaticInfo = currentStaticInfo;
         staticInfoDisplayed = true;
     }
-    sprintf(str, "[");
+    snprintf(str, sizeof(str), "[");
 
-    kmlogger.debug("fullSize: %d barLength:%d", fullSize, barLength);
-    for (i = 0; i < barLength; i++)
+    // 进度条拼接，防止溢出
+    int pos = strlen(str);
+    for (i = 0; i < barLength && pos < (int)sizeof(str) - 2; i++)
     {
-        if (i < fullSize)
-        {
-            strcat(str, "#");
-        }
-        else
-        {
-            strcat(str, ".");
-        }
+        str[pos++] = (i < fullSize) ? '#' : '.';
     }
+    str[pos] = '\0';
 
-    sprintf(str + strlen(str), "] %3d%%", totalPercent);
+    snprintf(str + strlen(str), sizeof(str) - strlen(str), "] %3d%%", totalPercent);
 
-    if (*progressStatus.ostreeStatus)
+    // 速度显示
+    if (elapsedTime > 0 && totalPercent < 100)
     {
-        // printf("\n");
-
-        if (elapsedTime > 0 && totalPercent < 100)
+        if (!formattedBytesSec)
+            formattedBytesSec = g_format_size(totalTransferred / elapsedTime);
+        if (formattedBytesSec)
         {
-            char *formattedBytesSec = g_format_size(totalTransferred / elapsedTime);
             speed = g_strdup_printf("%s/s", formattedBytesSec);
-
-            guint64 remainingBytes = totalSize - currentProgress;
-            string remainingStr = calculateDownloadTime(string(formattedBytesSec), remainingBytes).c_str();
-            kmlogger.debug("remainingBytes: %ld remainingStr: %s preRemaining:%s", remainingBytes, remainingStr.c_str(), preRemaining.c_str());
-
-            preRemaining = (remainingStr != "") ? remainingStr : preRemaining;
-            speed = g_strdup_printf("%s/s", formattedBytesSec);
-            speed_len = MAX(speed_len, strlen(speed) + 2);
-        }
-        else
-        {
-            // elapsedTime: 0
-            kmlogger.debug("elapsedTime == 0");
-            speed = g_strdup_printf("%s/s %s", "5 MB", "03:30");
-            speed_len = MAX(speed_len, strlen(speed) + 2);
-        }
-        if (speed)
-        {
-            if (totalPercent < 100)
-            {
-                sprintf(str + strlen(str), " %s", speed);
-            }
+            snprintf(str + strlen(str), sizeof(str) - strlen(str), " %s", speed);
         }
     }
     else
     {
-        if (speed)
-        {
-            if (totalPercent < 100)
-            {
-                sprintf(str + strlen(str), " %s", speed);
-            }
-        }
+        speed = g_strdup_printf("5 MB/s");
+        snprintf(str + strlen(str), sizeof(str) - strlen(str), " %s", speed);
     }
 
     clearOldProgress();
-    std::cout << str;
+    std::cout << str << std::flush;
 
-    lastOutput = string(str);
+    lastOutput = std::string(str);
     lastProgressStr = lastOutput;
 
     kmlogger.debug("currentRef: %s lastRef: %s progress", progressStatus.ref.c_str(), progressStatus.lastRef.c_str());
+    KMOSTreeHandler::replaceRef(progressStatus.lastRef);
     if (progressStatus.ref == progressStatus.lastRef && *progressStatus.ostreeStatus)
     {
         totalPercent = 100;
         printf("\n");
     }
 
-    if (speed)
-    {
-        kmlogger.debug("speed: %s", speed);
-    }
-    else
-    {
-        speed = g_strdup_printf("5 MB/s");
-        speed_len = MAX(speed_len, strlen(speed) + 2);
-    }
-
-    globalProgressStatus.speed = string(speed); // todo: 存在段错误
+    globalProgressStatus.speed = speed ? std::string(speed) : "5 MB/s";
     globalProgressStatus.refId = currentRefId;
     globalProgressStatus.progress = totalPercent;
     globalProgressStatus.timeout = 5;
@@ -3653,7 +4145,66 @@ void KMPackageManager::progressCallback(ProgressStatus progressStatus)
 
     updateProgress();
 
-    fflush(stdout); // 刷新输出缓冲区
+    // 内存释放
+    if (formattedBytesTotalTransferred)
+        g_free(formattedBytesTotalTransferred);
+    if (formattedBytesTotal)
+        g_free(formattedBytesTotal);
+    if (formattedBytesSec)
+        g_free(formattedBytesSec);
+    if (speed)
+        g_free(speed);
+
+    fflush(stdout);
+}
+
+/**
+ * 检查网络连接状态
+ * @return true 网络正常，false 网络断开
+ */
+int KMPackageManager::checkNetworkConnection(std::shared_ptr<KMOSTreeHandler> handler)
+{
+    std::string ostreeRepoUrl = handler->getRemoteUrl(REPO_NAME);
+    
+    // 去掉协议头
+    size_t pos = ostreeRepoUrl.find("://");
+    std::string hostPart = (pos != std::string::npos) ? ostreeRepoUrl.substr(pos + 3) : ostreeRepoUrl;
+
+    // 截掉路径，只保留 host[:port]
+    pos = hostPart.find('/');
+    if (pos != std::string::npos)
+        hostPart = hostPart.substr(0, pos);
+
+    // 如果是 IPv6 格式 [addr]:port
+    if (hostPart[0] == '[') 
+    {
+        size_t bracketEnd = hostPart.find(']');
+        if (bracketEnd != std::string::npos)
+            hostPart = hostPart.substr(0, bracketEnd + 1); // 保留 [addr]
+    } 
+    else 
+    {
+        // IPv4 或域名，去掉 :port
+        size_t colonPos = hostPart.find(':');
+        if (colonPos != std::string::npos)
+            hostPart = hostPart.substr(0, colonPos);
+    }
+
+    // 先检查 ping 命令是否存在
+    int pingCheck = system("command -v ping >/dev/null 2>&1");
+    if (pingCheck != 0) 
+    {
+        kmlogger.info("ping 命令不存在，跳过网络检查");
+        return -1;  // -1 表示 ping 不可用，跳过检查
+    }
+
+    // 构造 ping 命令
+    std::string pingCmd = "ping -c 1 " + hostPart + " > /dev/null 2>&1";
+
+    // 执行
+    int ret = system(pingCmd.c_str());
+    kmlogger.info("Ping %s: %s", hostPart.c_str(), ret == 0 ? "success" : "failed");
+    return (ret == 0) ? 1 : 0;  // 1=成功，0=失败
 }
 
 void KMPackageManager::clearOldProgress()
@@ -3682,7 +4233,7 @@ int KMPackageManager::getWriteProgress(int outstandingWrites)
 uint64_t KMPackageManager::getTotalSize()
 {
     uint64_t sumSize = 0;
-    for (const auto &ref : globalRefDownloadListForProgress)
+    for (const auto &ref : g_refDownloadListForProgress)
     {
         kmlogger.debug("completedRef: %s installedSize:%ld", ref.completedRef.c_str(), ref.installedSize);
 
@@ -3697,10 +4248,12 @@ uint64_t KMPackageManager::getSingleSize(const string &completedRef, string &id)
     uint64_t singleSize = 0; // 需初始化
     id.clear();
 
-    for (const auto &pmRef : globalRefDownloadListForProgress)
+    for (const auto &pmRef : g_refDownloadListForProgress)
     {
         kmlogger.debug("completedRef: %s installedSize:%ld", pmRef.completedRef.c_str(), pmRef.installedSize);
-        if (completedRef == pmRef.completedRef)
+        std::string pmCompleteRef = pmRef.completedRef;
+        KMOSTreeHandler::replaceRef(pmCompleteRef);
+        if (completedRef == pmCompleteRef)
         {
             singleSize = pmRef.installedSize;
             id = pmRef.ref.id;
@@ -3840,7 +4393,6 @@ int KMPackageManager::deploy()
     for (auto &downloadRef : d->m_pmRefDownloadList)
     {
         d->m_installedFiles.clear();
-        bool isFound;
 
         if (downloadRef.ref.module == "devel")
         {
@@ -3851,8 +4403,7 @@ int KMPackageManager::deploy()
             layersPath = basePath / "layers";
         }
 
-        kmlogger.info("completedRef: %s", downloadRef.completedRef.c_str());
-
+        kmlogger.info("正在部署 completedRef: %s", downloadRef.completedRef.c_str());
         fs::path idPath = layersPath / downloadRef.ref.channel / downloadRef.ref.arch / downloadRef.ref.kind / downloadRef.ref.id;
 
         fs::path versionDataPath = layersPath / downloadRef.completedRef;
@@ -3874,11 +4425,11 @@ int KMPackageManager::deploy()
         kmlogger.debug("Begin to checkout ...");
         string latestCommit = d->m_ostreeHandler->readLatestCommit(downloadRef.completedRef);
         d->m_ostreeHandler->checkout(latestCommit, versionDataPath.string());
-        removeHardlinksInPlace(versionDataPath / "entries");
+        // sremoveHardlinksInPlace(versionDataPath / "entries");
 
         kmlogger.debug("End to checkout.");
         kmlogger.info("baseType:  %s", downloadRef.ref.kind.c_str());
-        
+
         d->m_hostAppDeploy->setHostAppConfig(versionDataPath, downloadRef.ref.id);
         if (d->m_hostAppDeploy->loadHostAppInfo())
         {
@@ -3897,12 +4448,21 @@ int KMPackageManager::deploy()
         }
         else if (downloadRef.ref.kind == "app")
         {
+            KMInfoJson infoJson;
+            fs::path infoPath = versionDataPath / "info.json";
+            infoJson.loadFile(infoPath.string());
+            downloadRef.ref.isSysapp = infoJson.annotations.sysapp;
             const bool isV11 = KMFileUtils::isV11();
             const std::string userFilePath = isV11 ? "/opt/system/lib/systemd/user/" : "/usr/lib/systemd/user/";
             const std::string systemFilePath = isV11 ? "/opt/system/lib/systemd/system/" : "/usr/lib/systemd/system/";
             const std::string dbusFilePath = isV11 ? "/opt/system/resource/dbus-1/services" : "/usr/share/dbus-1/services";
+            const std::string systemDbusFilePath = isV11 ? "/opt/system/resource/dbus-1/system-services" : "/usr/share/dbus-1/system-services";
+            const std::string systemDbusPoliyPath = isV11 ? "/opt/system/conf/dbus-1/system.d" : "/etc/dbus-1/system.d";
+            const std::string schemasFilePath = isV11 ? "/opt/system/resource/glib-2.0/schemas/" : "/usr/share/glib-2.0/schemas";
+            // const std::string ukuiNotificationFilePath = isV11 ? "/opt/system/resource/ukui/ukui-notification/" : "/usr/share/ukui-notification/";
+            const std::string ukuiNotificationFilePath = "/etc/ukui/ukui-notification/default-app/";
             kmlogger.info(isV11 ? "V11" : "Not V11");
-            
+
             // modify service file
             fs::path serviceFileDirectoryPath = versionDataPath / "entries" / "usr" / "share" / "dbus-1" / "services";
             if (!fs::exists(serviceFileDirectoryPath))
@@ -3912,23 +4472,46 @@ int KMPackageManager::deploy()
 
             if (fs::exists(serviceFileDirectoryPath))
             {
-                modifyServiceFile(downloadRef, serviceFileDirectoryPath.string());
+                modifyServiceFile(downloadRef, serviceFileDirectoryPath.string(), dbusFilePath);
+                // KMFileUtils::copyFilesByExtension(serviceFileDirectoryPath, dbusFilePath, ".service", "service");
+            }
 
-                for (const auto &entry : fs::directory_iterator(serviceFileDirectoryPath))
+            // system-service
+            fs::path systemServiceFileDirectoryPath = versionDataPath / "entries" / "usr" / "share" / "dbus-1" / "system-services";
+            if (!fs::exists(systemServiceFileDirectoryPath))
+            {
+                systemServiceFileDirectoryPath = versionDataPath / "entries" / "share" / "dbus-1" / "system-services";
+            }
+
+            if (fs::exists(systemServiceFileDirectoryPath))
+            {
+                modifyServiceFile(downloadRef, serviceFileDirectoryPath.string(), systemDbusFilePath);
+            }
+
+            // system-service policy file
+            fs::path systemdFileDirectoryPath = versionDataPath / "entries" / "usr" / "share" / "dbus-1" / "system.d";
+            if (!fs::exists(systemdFileDirectoryPath))
+            {
+                systemdFileDirectoryPath = versionDataPath / "entries" / "share" / "dbus-1" / "system.d";
+            }
+
+            if (fs::exists(systemdFileDirectoryPath))
+            {
+                KMFileUtils::copyFilesByExtension(systemdFileDirectoryPath, dbusFilePath, ".conf", "service", d->m_installedFiles);
+            }
+
+            fs::path schemasSourceDir = versionDataPath / "entries" / "share" / "glib-2.0" / "schemas";
+            if (fs::exists(schemasSourceDir))
+            {
+                fs::create_directories(schemasFilePath);
+                KMFileUtils::copyFilesByExtension(schemasSourceDir, schemasFilePath, ".xml", "schema", d->m_installedFiles);
+
+                std::string schemaCommand;
+                schemaCommand = "glib-compile-schemas " + schemasFilePath + " >/dev/null 2>&1";
+                int ret = system(schemaCommand.c_str());
+                if (ret != 0)
                 {
-                    if (entry.is_regular_file() && entry.path().extension() == ".service")
-                    {
-                        fs::path dest = fs::path(dbusFilePath) / entry.path().filename();
-                        try
-                        {
-                            fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing);
-                            kmlogger.info("Copy service file %s to %s", entry.path().c_str(), dest.c_str());
-                        }
-                        catch (const std::exception &e)
-                        {
-                            kmlogger.error("Failed to copy %s: %s", entry.path().c_str(), e.what());
-                        }
-                    }
+                    kmlogger.error("glib-compile-schemas failed for %s, return code: %d", schemasFilePath.c_str(), ret);
                 }
             }
 
@@ -3975,53 +4558,49 @@ int KMPackageManager::deploy()
             fs::path binDataRef = binData / downloadRef.ref.id;
             createExportBinShellScript(downloadRef, binDataRef.string());
 
-            // deploy data: move "app/ref.id/current/active/entries/" to "/var/opt/kaiming/"
-            fs::path basePath = d->m_folder->getPath();
-            fs::path exportsPath = d->m_folder->getExportsPath();
-            fs::path appEntriesPath = versionDataPath / "entries";
-            fs::path exportsSharePath = d->m_folder->getExportsSharePath();
-            fs::path exportsBinPath = d->m_folder->getExportsBinPath();
-
             // 创建目标目录
-            if (!fs::exists(exportsPath))
+            auto ensureDirExists = [](const fs::path &path)
             {
-                fs::create_directory(exportsPath);
-            }
+                if (!fs::exists(path))
+                {
+                    fs::create_directory(path);
+                }
+            };
 
-            if (!fs::exists(exportsSharePath))
-            {
-                fs::create_directory(exportsSharePath);
-            }
+            ensureDirExists(d->m_folder->getExportsPath());
+            ensureDirExists(d->m_folder->getExportsSharePath());
+            ensureDirExists(d->m_folder->getExportsBinPath());
 
-            if (!fs::exists(exportsBinPath))
-            {
-                fs::create_directory(exportsBinPath);
-            }
-
-            isFound = getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
+            getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
 
             // 递归遍历源目录export/并处理文件
-            const std::string targetPath = isV11 ? basePath.string() : exportsPath.string();
-            kmlogger.info("Modifying %s exports files", isV11 ? "V11" : "non-V11");
-            modifyExportsDirectory(downloadRef, appEntriesPath.string(), targetPath);
+            const std::string targetPath = isV11 ? d->m_folder->getPath().string() : d->m_folder->getExportsPath().string();
+            modifyExportsDirectory(downloadRef, (versionDataPath / "entries").string(), targetPath);
             kmlogger.debug("Exports files symlinked to /opt/kaiming/exports directory successfully.");
 
+            if (fs::exists(versionDataPath / "entries" / "etc" / "ukui" / "ukui-notification" / "default-app"))
+            {
+                KMFileUtils::copyFilesByExtension(versionDataPath / "entries" / "etc" / "ukui" / "ukui-notification" / "default-app", ukuiNotificationFilePath, ".json", "ukui", d->m_installedFiles);
+            }
+
             d->m_pmBinName.clear();
-            kmlogger.debug("Exports files symlinked to /opt/kaiming/exports directory successfully.");
 
             // 生成应用desktop, icon, service等缓存
             const std::vector<std::string> triggerCachePaths = {
                 "/opt/kaiming-tools/share/kaiming/shells/gtk-icon-cache.trigger",
                 "/opt/kaiming-tools/share/kaiming/shells/mime-database.trigger",
-                "/opt/kaiming-tools/share/kaiming/shells/desktop-database.trigger"
-            };
+                "/opt/kaiming-tools/share/kaiming/shells/desktop-database.trigger"};
 
             runMultiperTriggerUpdateCacheCommand(triggerCachePaths);
         }
 
         // 修改文件夹属主为当前用户，处理 run 运行的权限问题
-        modifyDirOwnership(idPath);
+        // modifyDirOwnership(idPath);
 
+        // if (downloadRef.ref.kind == "base")
+        // {
+        //     modifyBaseDir(versionDataPath);
+        // }
         // Todo: Pruning repo: ostree_repo_prune()
         // 生成所有文件列表文件
         std::cout << "\nWaiting for generate " << downloadRef.name << "'s deploy file ..."
@@ -4029,12 +4608,7 @@ int KMPackageManager::deploy()
 
         if (downloadRef.ref.kind != "app")
         {
-            isFound = getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
-        }
-
-        if (!isFound)
-        {
-            std::cout << "Get installed file failed!" << std::endl;
+            getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
         }
 
         fs::path deployDataFile = versionDataPath / "deploy";
@@ -4047,6 +4621,10 @@ int KMPackageManager::deploy()
         fs::path infoListFile = d->m_folder->getInfoPath() / (downloadRef.ref.id + ".list");
         writeInstalledFilesToList(infoListFile.string());
 
+        // 存储已安装的开明包的信息到/opt/kaiming/info/kaiming.list
+        fillInstalledInfo(downloadRef);
+        writeInstalledInfoToList();
+
         std::set<std::string> deployfiles = d->m_hostAppDeploy->getSynchronizedFiles();
         d->m_installedFiles.merge(deployfiles);
         setKsafLabelAndExectl(d->m_installedFiles, downloadRef.ref.id, downloadRef.ref.kind, versionDataPath);
@@ -4058,13 +4636,228 @@ int KMPackageManager::deploy()
 
         // 创建 deploy ref
         d->m_ostreeHandler->updateDeployRef(downloadRef.completedRef, latestCommit);
+
+        // start services
+        startTargetWantsServices(versionDataPath);
     }
+
+    d->m_installedInfo.clear();
     d->m_pmDownloadRefs.clear();
     d->m_pmFuzzyMatchRefs.clear();
     d->m_pmRefDownloadList.clear();
     kmlogger.info("部署成功");
 
     return KM_ERROR_NO;
+}
+
+void KMPackageManager::writeInstalledInfoToList()
+{
+    fs::path filePath = d->m_folder->getInfoPath() / "kaiming.list";
+
+    fs::path dirPath = fs::path(filePath).parent_path();
+
+    if (!fs::exists(dirPath))
+    {
+        if (!fs::create_directories(dirPath))
+        {
+            KMError("Error creating directory: " + dirPath.string());
+            return;
+        }
+    }
+
+    // 使用 std::ios::app 模式打开文件以追加内容
+    std::ofstream outFile(filePath, std::ios::app);
+
+    if (!outFile)
+    {
+        KMError("Error opening file: " + filePath.string());
+        return;
+    }
+
+    auto escapeNewlines = [](const std::string &input) -> std::string
+    {
+        std::string result;
+        for (char ch : input)
+        {
+            if (ch == '\n')
+                result += "\\n";
+            else if (ch == '\r')
+                result += "\\r";
+            else
+                result += ch;
+        }
+        return result;
+    };
+
+    for (const auto &[key, value] : d->m_installedInfo)
+    {
+        if (key == "Id")
+        {
+            std::cout << "Writing " << value << "'s information to " << filePath.string() << "..." << std::endl;
+        }
+        outFile << key << " : " << escapeNewlines(value) << "\n";
+    }
+    outFile << "\n";
+    outFile.close();
+}
+
+void KMPackageManager::removePackageInfoFromList(const std::string &packageId, const std::string &version, const std::string &arch, const std::string &module)
+{
+    fs::path filePath = d->m_folder->getInfoPath() / "kaiming.list";
+    if (!fs::exists(filePath))
+    {
+        KMError("File does not exist: " + filePath.string());
+        return;
+    }
+
+    std::cout << "File exists: " << filePath.string() << ". Deleting " << packageId << "'s information..." << std::endl;
+
+    std::ifstream inFile(filePath);
+    if (!inFile)
+    {
+        KMError("Error opening file for reading: " + filePath.string());
+        return;
+    }
+
+    std::stringstream buffer;
+    std::string line;
+    std::vector<std::string> block;
+
+    while (std::getline(inFile, line))
+    {
+        if (line.empty())
+        {
+            // 检查块内是否匹配目标字段
+            bool matchId = false, matchVersion = false, matchArch = false, matchModule = false;
+            for (const auto &entry : block)
+            {
+                if (entry == "Id : " + packageId)
+                    matchId = true;
+                if (entry == "Version : " + version)
+                    matchVersion = true;
+                if (entry == "Arch : " + arch)
+                    matchArch = true;
+                if (entry == "Module : " + module)
+                    matchModule = true;
+            }
+
+            if (!(matchId && matchVersion && matchArch && matchModule))
+            {
+                // 保留该块
+                for (const auto &entry : block)
+                {
+                    buffer << entry << "\n";
+                }
+                buffer << "\n"; // 保留块之间的空行
+            }
+
+            block.clear();
+        }
+        else
+        {
+            block.push_back(line);
+        }
+    }
+
+    // 处理最后一个 block（如果文件末尾没有空行）
+    if (!block.empty())
+    {
+        bool matchId = false, matchVersion = false, matchArch = false;
+        for (const auto &entry : block)
+        {
+            if (entry == "Id : " + packageId)
+            {
+                matchId = true;
+            }
+            if (entry == "Version : " + version)
+            {
+                matchVersion = true;
+            }
+            if (entry == "Arch : " + arch)
+            {
+                matchArch = true;
+            }
+        }
+
+        if (!(matchId && matchVersion && matchArch))
+        {
+            for (const auto &entry : block)
+            {
+                buffer << entry << "\n";
+            }
+            buffer << "\n";
+        }
+    }
+
+    inFile.close();
+
+    // 写回文件
+    std::ofstream outFile(filePath, std::ios::trunc);
+    if (!outFile)
+    {
+        KMError("Error opening file for writing: " + filePath.string());
+        return;
+    }
+
+    outFile << buffer.str();
+    outFile.close();
+}
+
+/**
+ * @brief 格式化文件大小
+ *
+ * @param size
+ * @return string
+ */
+std::string KMPackageManager::formatFileSize(double size) const
+{
+    vector<string> units = {"B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"};
+    int index = 0;
+
+    while (size >= 1024.0 && index < units.size())
+    {
+        size /= 1024.0;
+        index++;
+    }
+
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(1) << size << " " << units[index];
+    return oss.str();
+}
+
+void KMPackageManager::fillInstalledInfo(const KMPMRef &downloadRef)
+{
+    d->m_installedInfo["Id"] = downloadRef.ref.id;
+    d->m_installedInfo["Channel"] = downloadRef.ref.channel;
+    d->m_installedInfo["Version"] = downloadRef.ref.version;
+    d->m_installedInfo["Arch"] = downloadRef.ref.arch;
+    d->m_installedInfo["Module"] = downloadRef.ref.module;
+    d->m_installedInfo["Kind"] = downloadRef.ref.kind;
+    d->m_installedInfo["InstalledSize"] = formatFileSize(downloadRef.installedSize);
+    d->m_installedInfo["Name"] = downloadRef.name;
+    d->m_installedInfo["Description"] = downloadRef.description;
+    d->m_installedInfo["CompletedRef"] = downloadRef.completedRef;
+}
+
+KMEntry KMPackageManager::cutRef(const std::string &completeRef)
+{
+    std::stringstream ss(completeRef);
+    std::string token;
+    vector<std::string> tokens;
+
+    while (std::getline(ss, token, '/'))
+    {
+        tokens.push_back(token); // 将切分后的部分添加到 tokens 向量中
+    }
+
+    int tokensSize = tokens.size();
+    KMEntry entry;
+    entry.id = tokens[tokensSize - 3];
+    entry.version = tokens[tokensSize - 1];
+    entry.arch = tokens[tokensSize - 5];
+    entry.module = tokens[tokensSize - 2];
+    entry.kind = tokens[tokensSize-4];
+    return entry;
 }
 
 void KMPackageManager::modifyDirOwnership(const fs::path &path)
@@ -4077,7 +4870,7 @@ void KMPackageManager::modifyDirOwnership(const fs::path &path)
         return;
     }
 
-    string ownerShip = loginUser + ":" + loginUser;
+    string ownerShip = KMStorageDir::getLoginUserPrimaryGroup() + ":" + loginUser;
 
     // 更改用户属组为当前登录用户
     std::vector<std::string> args;
@@ -4099,7 +4892,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
     uint64_t totalSize = 0;
     uint64_t preSize = 0;
 
-    //计算总的包大小
+    // 计算总的包大小
     for (auto &downloadRef : d->m_pmRefOfflineList)
     {
         totalSize += downloadRef.installedSize;
@@ -4110,7 +4903,6 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
     {
         std::cout << "正在部署离线包: " << downloadRef.ref.id << " ..." << std::endl;
         kmlogger.info("正在部署 completedRef: %s", downloadRef.completedRef.c_str());
-        bool isFound;
 
         if (downloadRef.ref.module == "devel")
         {
@@ -4126,6 +4918,11 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
         fs::path versionDataPath = layersPath / downloadRef.completedRef;
         kmlogger.debug("versionDataPath:  %s", versionDataPath.c_str());
         d->m_installedFiles.clear();
+        d->m_installedInfo.clear();
+
+        // 存储已安装的开明包的信息到/opt/kaiming/info/kaiming.list
+        fillInstalledInfo(downloadRef);
+        writeInstalledInfoToList();
 
         if (downloadRef.ref.kind == "app")
         {
@@ -4142,6 +4939,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
         kmlogger.debug("Begin to copy data from mountpoint ...");
         fs::path mountValue = mountMap[downloadRef.ref.id + downloadRef.ref.module];
         fs::path mountpointModulePath = mountValue / "layers" / downloadRef.ref.id / downloadRef.ref.module;
+
         if (std::filesystem::exists(mountpointModulePath))
         {
             std::string sourcePath = KMUtil::escapePath(mountpointModulePath);
@@ -4157,7 +4955,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
             int printNumber = -1;
             sharedValue = 0;
-            // // 启动线程来监控rsync的进度
+            // 启动线程来监控rsync的进度
             std::thread progressThread(KMPackageManager::monitorProgress, pipe);
 
             while (printNumber != 100)
@@ -4168,10 +4966,10 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
                     if (currentValue > printNumber)
                     {
                         printNumber = currentValue;
-                        //当前百分比等于已安装的+正在安装*当前包所占百分比
-                        // std::string printValue =std::to_string(preSize + (currentValue * downloadRef.installedSize / totalSize));
+                        // 当前百分比等于已安装的+正在安装*当前包所占百分比
+                        //  std::string printValue =std::to_string(preSize + (currentValue * downloadRef.installedSize / totalSize));
                         std::cout << "\r" << currentValue << "%" << std::flush;
-                        progressJson = std::to_string(currentValue) + "%";
+                        progressJson = KMDbusJson::packProgressOffInfoToJson(downloadRef.ref.id, currentValue);
                         updateProgress();
                     }
                 }
@@ -4180,7 +4978,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
                 {
                     std::cout << "\r"
                               << "100%" << std::flush;
-                    progressJson = "100%";
+                    progressJson = KMDbusJson::packProgressOffInfoToJson(downloadRef.ref.id, 100);
                     updateProgress();
                     break;
                 }
@@ -4225,6 +5023,11 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
             const std::string userFilePath = isV11 ? "/opt/system/lib/systemd/user/" : "/usr/lib/systemd/user/";
             const std::string systemFilePath = isV11 ? "/opt/system/lib/systemd/system/" : "/usr/lib/systemd/system/";
             const std::string dbusFilePath = isV11 ? "/opt/system/resource/dbus-1/services" : "/usr/share/dbus-1/services";
+            const std::string systemDbusFilePath = isV11 ? "/opt/system/resource/dbus-1/system-services" : "/usr/share/dbus-1/system-services";
+            const std::string systemDbusPoliyPath = isV11 ? "/opt/system/conf/dbus-1/system.d" : "/etc/dbus-1/system.d";
+            const std::string schemasFilePath = isV11 ? "/opt/system/resource/glib-2.0/schemas/" : "/usr/share/glib-2.0/schemas";
+            // const std::string ukuiNotificationFilePath = isV11 ? "/opt/system/resource/ukui/ukui-notification/" : "/usr/share/ukui-notification/";
+            const std::string ukuiNotificationFilePath = "/etc/ukui/ukui-notification/default-app/";
             kmlogger.info(isV11 ? "V11" : "Not V11");
 
             // modify service file
@@ -4236,25 +5039,46 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
             if (fs::exists(serviceFileDirectoryPath))
             {
-                modifyServiceFile(downloadRef, serviceFileDirectoryPath.string());
+                modifyServiceFile(downloadRef, serviceFileDirectoryPath.string(), dbusFilePath);
+                // KMFileUtils::copyFilesByExtension(serviceFileDirectoryPath, dbusFilePath, ".service", "service");
+            }
 
-                fs::create_directories(dbusFilePath);
-  
-                for (const auto &entry : fs::directory_iterator(serviceFileDirectoryPath))
+            // system-service
+            fs::path systemServiceFileDirectoryPath = versionDataPath / "entries" / "usr" / "share" / "dbus-1" / "system-services";
+            if (!fs::exists(systemServiceFileDirectoryPath))
+            {
+                systemServiceFileDirectoryPath = versionDataPath / "entries" / "share" / "dbus-1" / "system-services";
+            }
+
+            if (fs::exists(systemServiceFileDirectoryPath))
+            {
+                modifyServiceFile(downloadRef, systemServiceFileDirectoryPath.string(), systemDbusFilePath);
+            }
+
+            // system-service policy file
+            fs::path systemdFileDirectoryPath = versionDataPath / "entries" / "usr" / "share" / "dbus-1" / "system.d";
+            if (!fs::exists(systemdFileDirectoryPath))
+            {
+                systemdFileDirectoryPath = versionDataPath / "entries" / "share" / "dbus-1" / "system.d";
+            }
+
+            if (fs::exists(systemdFileDirectoryPath))
+            {
+                KMFileUtils::copyFilesByExtension(systemdFileDirectoryPath, systemDbusPoliyPath, ".conf", "service", d->m_installedFiles);
+            }
+
+            fs::path schemasSourceDir = versionDataPath / "entries" / "share" / "glib-2.0" / "schemas";
+            if (fs::exists(schemasSourceDir))
+            {
+                fs::create_directories(schemasFilePath);
+                KMFileUtils::copyFilesByExtension(schemasSourceDir, schemasFilePath, ".xml", "schema", d->m_installedFiles);
+
+                std::string schemaCommand;
+                schemaCommand = "glib-compile-schemas " + schemasFilePath + " >/dev/null 2>&1";
+                int ret = system(schemaCommand.c_str());
+                if (ret != 0)
                 {
-                    if (entry.is_regular_file() && entry.path().extension() == ".service")
-                    {
-                        fs::path dest = fs::path(dbusFilePath) / entry.path().filename();
-                        try
-                        {
-                            fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing);
-                            kmlogger.info("Copy service file %s to %s", entry.path().c_str(), dest.c_str());
-                        }
-                        catch (const std::exception &e)
-                        {
-                            kmlogger.error("Failed to copy %s: %s", entry.path().c_str(), e.what());
-                        }
-                    }
+                    kmlogger.error("glib-compile-schemas failed for %s, return code: %d", schemasFilePath.c_str(), ret);
                 }
             }
 
@@ -4299,35 +5123,29 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
             fs::path binDataRef = binData / downloadRef.ref.id;
             createExportBinShellScript(downloadRef, binDataRef.string());
 
-            // deploy data: move "app/ref.id/current/active/entries/" to "/var/opt/kaiming/"
-            fs::path exportsPath = d->m_folder->getExportsPath();
-            fs::path appEntriesPath = versionDataPath / "entries";
-            fs::path exportsSharePath = d->m_folder->getExportsSharePath();
-            fs::path exportsBinPath = d->m_folder->getExportsBinPath();
-
             // 创建目标目录
-            if (!fs::exists(exportsPath))
+            auto ensureDirExists = [](const fs::path &path)
             {
-                fs::create_directory(exportsPath);
-            }
+                if (!fs::exists(path))
+                {
+                    fs::create_directory(path);
+                }
+            };
 
-            if (!fs::exists(exportsSharePath))
-            {
-                fs::create_directory(exportsSharePath);
-            }
-
-            if (!fs::exists(exportsBinPath))
-            {
-                fs::create_directory(exportsBinPath);
-            }
-
-            isFound = getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
+            ensureDirExists(d->m_folder->getExportsPath());
+            ensureDirExists(d->m_folder->getExportsSharePath());
+            ensureDirExists(d->m_folder->getExportsBinPath());
+            getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
 
             // 递归遍历源目录export/并处理文件
-            const std::string targetPath = isV11 ? basePath.string() : exportsPath.string();
-            kmlogger.info("Modifying %s exports files", isV11 ? "V11" : "non-V11");
-            modifyExportsDirectory(downloadRef, appEntriesPath.string(), targetPath);
+            const std::string targetPath = isV11 ? d->m_folder->getPath().string() : d->m_folder->getExportsPath().string();
+            modifyExportsDirectory(downloadRef, (versionDataPath / "entries").string(), targetPath);
             kmlogger.debug("Exports files symlinked to /opt/kaiming/exports directory successfully.");
+
+            if (fs::exists(versionDataPath / "entries" / "etc" / "ukui" / "ukui-notification" / "default-app"))
+            {
+                KMFileUtils::copyFilesByExtension(versionDataPath / "entries" / "etc" / "ukui" / "ukui-notification" / "default-app", ukuiNotificationFilePath, ".json", "ukui", d->m_installedFiles);
+            }
 
             d->m_pmBinName.clear();
 
@@ -4335,14 +5153,18 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
             const std::vector<std::string> triggerCachePaths = {
                 "/opt/kaiming-tools/share/kaiming/shells/gtk-icon-cache.trigger",
                 "/opt/kaiming-tools/share/kaiming/shells/mime-database.trigger",
-                "/opt/kaiming-tools/share/kaiming/shells/desktop-database.trigger"
-            };
+                "/opt/kaiming-tools/share/kaiming/shells/desktop-database.trigger"};
 
             runMultiperTriggerUpdateCacheCommand(triggerCachePaths);
         }
 
         // 修改文件夹属主为当前用户，处理 run 运行的权限问题
-        modifyDirOwnership(idPath);
+        // modifyDirOwnership(idPath);
+
+        // if (downloadRef.ref.kind == "base")
+        // {
+        //     modifyBaseDir(versionDataPath);
+        // }
 
         // 生成所有文件列表文件
         std::cout << "\nWaiting for generate " << downloadRef.name << "'s deploy file ..."
@@ -4350,12 +5172,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
 
         if (downloadRef.ref.kind != "app")
         {
-            isFound = getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
-        }
-
-        if (!isFound)
-        {
-            std::cout << "Get installed file failed!" << std::endl;
+            getAllBaseFilesInDirectory(versionDataPath.string(), d->m_installedFiles);
         }
 
         fs::path deployDataFile = versionDataPath / "deploy";
@@ -4371,11 +5188,14 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
         std::set<std::string> deployfiles = d->m_hostAppDeploy->getSynchronizedFiles();
         d->m_installedFiles.merge(deployfiles);
         setKsafLabelAndExectl(d->m_installedFiles, downloadRef.ref.id, downloadRef.ref.kind, versionDataPath);
-
         if (downloadRef.ref.module == "devel")
         {
             modifyDirOwnership(KMStorageDir::getUserDevelDataDirLocation());
         }
+
+        // start services
+        startTargetWantsServices(versionDataPath);
+
         // Todo: Pruning repo: ostree_repo_prune()
         std::cout << "成功部署离线包: " << downloadRef.ref.id << " " << std::endl;
     }
@@ -4383,7 +5203,11 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
     // std::cout << "100%" << std::endl;
     progressJson = "100%";
     updateProgress();
+
     d->m_okFile->umountOK();
+    d->m_pmDownloadRefs.clear();
+    d->m_pmFuzzyMatchRefs.clear();
+    d->m_pmRefDownloadList.clear();
     kmlogger.info("部署成功");
 
     return KM_ERROR_NO;
@@ -4415,12 +5239,17 @@ void KMPackageManager::createFileForEmptyString(const std::string &filename)
     outputFile.close();
 }
 
-void KMPackageManager::modifyServiceFile(KMPMRef &pmRef, const string &serviceFileDirectoryPath)
+void KMPackageManager::modifyServiceFile(KMPMRef &pmRef, const string &serviceFileDirectoryPath, const string destPath)
 {
     std::vector<std::string> files;
     files.clear();
 
     bool noModifyServiceFileFlag = false;
+
+    if (!fs::exists(destPath))
+    {
+        fs::create_directories(destPath); // 创建单级目录
+    }
 
     // 调用函数获取目录下所有文件
     bool success = getAllFilesInDirectory(serviceFileDirectoryPath, files);
@@ -4449,19 +5278,36 @@ void KMPackageManager::modifyServiceFile(KMPMRef &pmRef, const string &serviceFi
                         }
 
                         string serviceExec = "Exec=";
-                        string content = serviceExec.append("/opt/kaiming-tools/bin/kaiming run ").append("--branch=").append(pmRef.ref.channel).append(" ").append("--arch=").append(pmRef.ref.arch).append(" ").append("--command=").append(value).append(" ").append(pmRef.ref.id);
+                        string content;
+
+                        if (pmRef.ref.isSysapp)
+                        {
+                            content = serviceExec.append("/opt/kaiming-tools/bin/kaiming run ").append(" ").append("--command=").append(value).append(" ").append(pmRef.ref.id);
+                        }
+                        else
+                        {
+                            size_t lastPos = value.find_last_of('/');
+                            std::string posValue = (lastPos == std::string::npos) ? value : value.substr(lastPos + 1);
+                            content = serviceExec.append("/opt/kaiming-tools/bin/kaiming run ").append(" ").append("--command=").append("/opt/apps/").append(pmRef.ref.id).append("/files/bin/").append(posValue).append(" ").append(pmRef.ref.id);
+                        }
+
                         line = content;
                     }
                 }
 
-                if (!noModifyServiceFileFlag)
-                {
-                    // 将修改后的内容写回 .service 文件
-                    if (setDataToKVFile(serviceFileName, serviceDatas))
-                    {
-                        kmlogger.debug("Desktop file modified successfully.");
-                    }
-                }
+                size_t lastSlashPos = serviceFileName.find_last_of('/');
+                std::string filename = serviceFileName.substr(lastSlashPos + 1);
+                std::string dest = destPath + '/' + filename;
+                setDataToKVFile(dest, serviceDatas);
+                d->m_installedFiles.insert(dest);
+                // if (!noModifyServiceFileFlag)
+                // {
+                //     // 将修改后的内容写回 .service 文件
+                //     if (setDataToKVFile(serviceFileName, serviceDatas))
+                //     {
+                //         kmlogger.debug("Desktop file modified successfully.");
+                //     }
+                // }
             }
         }
     }
@@ -4760,47 +5606,16 @@ bool KMPackageManager::getAllAppFilesInDirectory(const std::string &directoryPat
             fullBinPaths.push_back(dirPath / subdir);
         }
 
-        // check and start services
-        const fs::path serviceDir = dirPath / "entries" / "etc" / "systemd" / "system" / "multi-user.target.wants";
-        if (fs::exists(serviceDir))
-        {
-            for (const auto &entry : fs::directory_iterator(serviceDir))
-            {
-                if (entry.path().extension() == ".service")
-                {
-                    int reloadResult = system("systemctl daemon-reload");
-                    if (reloadResult == 0)
-                    {
-                        std::string serviceName = entry.path().stem().string();
-                        std::string cmd = "systemctl enable --now " + serviceName;
-                        int result = system(cmd.c_str());
-                        if (result == 0)
-                        {
-                            kmlogger.info("Service %s started successfully", serviceName.c_str());
-                        }
-                        else
-                        {
-                            kmlogger.error("Failed to start service %s", serviceName.c_str());
-                        }
-                    }
-                    else
-                    {
-                        kmlogger.error("Failed to reload systemd daemon, exit code: %s",  std::to_string(reloadResult).c_str());
-                    }
-                }
-            }
-        }
-
         // 遍历目录中的文件
         for (const auto &entry : fs::recursive_directory_iterator(dirPath, fs::directory_options::skip_permission_denied | fs::directory_options::follow_directory_symlink))
         {
-            const auto &path = entry.path();
-            const auto pathStr = path.string();
-
             if (fs::is_symlink(entry.path()) && fs::read_symlink(entry.path()) == entry.path())
             {
                 continue;
             }
+
+            const auto &path = entry.path();
+            const auto pathStr = path.string();
 
             files.insert(pathStr);
 
@@ -4816,7 +5631,7 @@ bool KMPackageManager::getAllAppFilesInDirectory(const std::string &directoryPat
                     const std::string execName = path.filename().string();
 
                     fs::path linkPath;
-                    if (KMFileUtils::isShellScriptByFileCmd(path))
+                    if (binPath.filename() == "opt" && KMFileUtils::isShellScriptByFileCmd(path))
                     {
                         std::string strId = id + "_shellscript";
                         linkPath = fs::path(KAIMING_BIN_PATH) / strId / execName;
@@ -4932,19 +5747,30 @@ bool KMPackageManager::setDataToKVFile(const std::string &filename, const std::v
     }
 }
 
-void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFilePath)
+void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFilePath, const string exportPath)
 {
     kmlogger.info("Begin to exportDesktopFilePath: %s\n", exportDesktopFilePath.c_str());
     std::vector<std::string> desktopDatas = getDataFromKVFile(exportDesktopFilePath);
 
     bool needAddKaimingTag = false;
+    // std::string baseName;
 
+    // for (auto line : desktopDatas)
+    // {
+    //     if (line.find("Name=") == 0)
+    //     {
+    //         baseName = line.substr(strlen("Name="));
+    //         break;
+    //     }
+    // }
     // 遍历 desktopDatas 通过每行 line 修改需要的字段
-    for (auto &line : desktopDatas)
+    for (size_t i = 0; i < desktopDatas.size();)
     {
+        std::string &line = desktopDatas[i];
         // 跳过开头为 # 的注释字段
         if (line[0] == '#')
         {
+            i++;
             continue;
         }
 
@@ -4952,8 +5778,19 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
         std::vector<std::string> annotationVector = {
             "DBusActivatable", // 注释 DBusActivatable 字段，否则org.gnome.Sudoku包任务栏无图标
             "StartupNotify",   // 注释 StartupNotify 字段，否则org.gnome.Aisleriot包任务栏无图标
-            "TryExec"          // 注释 TryExec 字段，否则org.gnome.Gitg和org.ggsoft.etw在开始菜单无法点击运行
-        };
+            "TryExec",         // 注释 TryExec 字段，否则org.gnome.Gitg和org.ggsoft.etw在开始菜单无法点击运行
+            "StartupWMClass="};
+
+        // 检查是否已经存在StartupWMClass字段
+        bool hasStartupWMClass = false;
+        for (const auto& line: desktopDatas)
+        {
+            if (line.find("StartupWMClass=") == 0)
+            {
+                hasStartupWMClass = true;
+                break;
+            }
+        }
 
         bool needAnnotation = false;
         for (auto it = annotationVector.begin(); it != annotationVector.end(); ++it)
@@ -4965,9 +5802,10 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
             }
         }
 
-        if (needAnnotation)
+        if (needAnnotation && !hasStartupWMClass)
         {
             line = "# " + line;
+            i++;
             continue;
         }
 
@@ -5013,31 +5851,59 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
             //     }
             // }
 
-            // if (!modified)
+            // 提取 basename（如 /opt/apps/cn.kdocs.kdesktop/files/bin/kdesktop → kdesktop）
+
+            auto extractBasename = [](const std::string &s)
             {
-                if (value.find(" run") != std::string::npos)
+                size_t lastSlash = s.rfind('/');
+                std::string name = (lastSlash == std::string::npos) ? s : s.substr(lastSlash + 1);
+                size_t space = name.find(' ');
+                return (space == std::string::npos) ? name : name.substr(0, space);
+            };
+            size_t commandPos = value.find("--command=");
+            std::string baseName = (commandPos != std::string::npos)
+                                       ? extractBasename(value.substr(commandPos + strlen("--command=")))
+                                       : extractBasename(value);
+
+            if (value.find(" run") == std::string::npos)
+            {
+                std::string formatExec = d->m_util->formatExecString(value, pmRef.ref.id);
+                kmlogger.info("formatExec: %s", formatExec.c_str());
+                line = "Exec=/opt/kaiming-tools/bin/kaiming run " + formatExec;
+            }
+            else
+            {
+                size_t pos = line.find("/usr/bin/kaiming");
+                if (pos != std::string::npos)
                 {
-                    // 第一次已进行修改，或者代表已经有可用 /usr/bin/kaiming run，因此不修改。案例有在线源中的 org.gnome.baobab 包。
-                    size_t pos = line.find("/usr/bin/kaiming");
-
-                    if (pos != std::string::npos)
-                    {
-                        line.replace(pos, 16, "/opt/kaiming-tools/bin/kaiming");
-                    }
-
-                    continue;
+                    line.replace(pos, 16, "/opt/kaiming-tools/bin/kaiming");
                 }
 
-                // formatExec correct: --command=baobab org.gnome.baobab %U
-                string formatExec = d->m_util->formatExecString(value, pmRef.ref.id);
-                kmlogger.info("formatExec: %s", formatExec.c_str());
-
-                // kigo %u -qwindowicon kigo -qwindowtitle %c => kigo --file-forwarding org.kde.kigo @@u
-                // %u @@ -qwindowicon kigo -qwindowtitle %c
-                content = serviceExec.append("/opt/kaiming-tools/bin/kaiming run ").append(formatExec);
+                size_t refIdPos = line.find(pmRef.ref.id);
+                if (refIdPos != std::string::npos)
+                {
+                    if (line.find("--", refIdPos + pmRef.ref.id.length()) == std::string::npos)
+                    {
+                        line.insert(refIdPos + pmRef.ref.id.length(), " --");
+                    }
+                }
             }
 
-            line = content;
+            // 不存在StartupWMClass字段才新增
+            if (!hasStartupWMClass)
+            {
+                if (i + 1 < desktopDatas.size())
+                {
+                    desktopDatas.insert(desktopDatas.begin() + i + 1, "StartupWMClass=" + baseName);
+                    i += 2; // 跳过新增行
+                }
+                else
+                {
+                    desktopDatas.push_back("StartupWMClass=" + baseName);
+                    i++;
+                }
+                continue;
+            }
         }
 
         // 保留，暂不修改 Icon 字段
@@ -5063,6 +5929,8 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
         {
             needAddKaimingTag = true;
         }
+
+        i++;
     }
 
     if (needAddKaimingTag)
@@ -5078,12 +5946,114 @@ void KMPackageManager::modifyDesktopFile(KMPMRef &pmRef, string exportDesktopFil
         }
     }
 
+    std::string bakpath = exportPath + "_bak"; 
     // 将修改后的内容写回 .desktop 文件
-    if (!setDataToKVFile(exportDesktopFilePath, desktopDatas))
+    if (!setDataToKVFile(bakpath, desktopDatas))
     {
         kmlogger.error("Desktop file modified failed.");
     }
+
+    std::rename(bakpath.c_str(), exportPath.c_str());
+
+    fs::path userDir = KMStorageDir::getUserDirLocation();
+    size_t pos = exportDesktopFilePath.rfind('/');
+    std::string basename = exportDesktopFilePath.substr(pos + 1);
+    auto appDir = userDir / ".var" / "app" / pmRef.ref.id / "upperdir" / "usr" / "share" / "applications";
+
+    bool chowner = false;
+    if (! fs::exists(fs::path(userDir / ".var" / "app")))
+    {
+        chowner = true;
+    }
+
+    if (!fs::create_directories(appDir))
+    {
+        kmlogger.error ("Error creating directory: %s", appDir.c_str());
+        return;
+    }
+
+    std::string appDesktop = appDir / basename;
+
+    if (!setDataToKVFile(appDesktop, desktopDatas))
+    {
+        kmlogger.error("Desktop file modified failed.");
+    }
+
+    if (chowner)
+    {
+        modifyDirOwnership(userDir / ".var");
+    }
+    else
+    {
+        modifyDirOwnership(userDir / ".var" / "app" / pmRef.ref.id);
+    }
+
+    kmlogger.info(" destFilePath: %s", appDesktop.c_str());
+    d->m_installedFiles.insert(appDesktop);
+
     return;
+}
+
+bool KMPackageManager::createDesktopShortcut(const KMPMRef &pmRef, const std::string &shortcutPath)
+{
+    fs::path basePath = d->m_folder->getPath();
+    const fs::path infoFile = basePath / "layers" / pmRef.completedRef / "info.json";
+
+    if (!fs::exists(infoFile))
+    {
+        kmlogger.debug("can't find app info file: %s", infoFile.string().c_str());
+        return false;
+    }
+
+    KMInfoJson infoJson;
+    infoJson.loadFile(infoFile);
+
+    if(infoJson.getAnnotations().desktops.empty()) { return false; }
+
+    std::vector<fs::path> userDesktopDirs;
+    DIR *dir = opendir("/home");
+    if (dir)
+    {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr)
+        {
+            if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+            {
+                fs::path path = fs::path("/home") / entry->d_name / "桌面";
+                if (fs::exists(path))
+                {
+                    userDesktopDirs.push_back(path);
+                }
+            }
+        }
+        closedir(dir);
+    }
+
+    fs::path sourceFile = shortcutPath;
+    fs::path fileName = fs::path(shortcutPath).filename();
+
+    for (const auto &userDesktop : userDesktopDirs)
+    {
+        fs::path userTargetFile = userDesktop / fileName;
+        try
+        {
+            if (fs::exists(sourceFile))
+            {
+                fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
+                modifyDirOwnership(userTargetFile);
+                chmod(userTargetFile.c_str(), 0755);
+                d->m_installedFiles.insert(userTargetFile.string());
+                kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
+            }
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Failed to copy desktop file to user desktop: %s : %s", userTargetFile.string().c_str(), e.what());
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool KMPackageManager::createExportBinShellScript(KMPMRef pmRef, string fileName)
@@ -5196,9 +6166,19 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
 
             string removeStr = "/usr";
             size_t pos = subDestDir.find(removeStr);
+
             if (pos != std::string::npos)
             {
                 subDestDir.erase(pos, removeStr.length());
+            }
+
+            if (subSrcDir.find("entries/share/kylin-user-guide/data/guide/") != std::string::npos)
+            {
+                size_t pos = subSrcDir.rfind('/');
+                std::string basename = subSrcDir.substr(pos + 1);
+                std::string dataDestPath = "/opt/system/resource/kylin/kylin-user-guide/data/guide/" + basename;
+                handleSpecialFileInstall(subSrcDir, dataDestPath, true);
+                continue;
             }
 
             fs::create_directory(subDestDir);
@@ -5226,29 +6206,93 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                 continue;
             }
 
-            if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
+	    if (srcFilePath.find("entries/share/pixmaps/") != std::string::npos)
+            {
+                string destDir = "/opt/kaiming/share/icons/hicolor/32x32/apps/";
+                string destDir2 = "/opt/kaiming/share/icons/hicolor/scalable/apps/";
+                size_t pos = srcFilePath.find("entries/share/pixmaps/");
+                std::string basename = srcFilePath.substr(pos + 22);
+                std::string destPath = destDir + basename;
+                std::string destPath2 = destDir2 + basename;
+                fs::path p(destPath);
+                fs::path parent_path = p.parent_path();
+                fs::path p2(destPath2);
+                fs::path parent_path2 = p2.parent_path();
+                std::string dataDestPath = parent_path.string();
+                std::string dataDestPath2 = parent_path2.string();
+                handleSpecialFileInstall(srcFilePath, dataDestPath, false);
+                handleSpecialFileInstall(srcFilePath, dataDestPath2, false);
+            }
+	    else if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
             {
 
                 // 如果是 .desktop, .service, .svg 文件，则创建相对路径软链接到目标目录
                 // 此处以 ".desktop" 为后缀，否则会出现 "org.freedesktop.impl.portal.desktop.gtk.service" 也会进行修改。
-                if (KMStringUtils::endsWith(srcFilePath, ".desktop"))
+
+                if (srcFilePath.find("entries/etc/xdg/autostart") != std::string::npos)
                 {
-                    modifyDesktopFile(pmRef, srcFilePath);
+                    // fs::path userDir = KMStorageDir::getUserDirLocation();
+                    // fs::path destXdgPath = userDir / ".config" / "autostart";
+                    fs::path destXdgPath = "/etc/xdg/autostart";
+                    fs::path destFile = destXdgPath / fs::path(srcFilePath).filename();
+
+                    if (KMStringUtils::endsWith(srcFilePath, ".desktop"))
+                    {
+                        modifyDesktopFile(pmRef, srcFilePath, destFile);
+                        kmlogger.info("autostart .desktop srcPath:  %s destFilePath: %s", srcFilePath.c_str(), destFilePath.c_str());
+                        d->m_installedFiles.insert(destFile.string());
+                    }
                 }
-
-                // 获取 srcFilePath 相对于 destFilePath 的相对路径
-                std::string relativePath = fs::relative(fs::path(srcFilePath), fs::path(destFilePath).parent_path()).string();
-                kmlogger.info("Export .desktop, .service, .svg, .png relativePath:  %s destFilePath: %s", relativePath.c_str(), destFilePath.c_str());
-
-                if (fs::is_symlink(fs::path(destFilePath)) || fs::exists(fs::path(destFilePath)))
+                else
                 {
-                    // 如果存在，删除该文件或链接
-                    kmlogger.info("destFilePath  %s exists. delete it.", destFilePath.c_str());
-                    fs::remove(fs::path(destFilePath));
-                }
+                    if (KMStringUtils::endsWith(srcFilePath, ".desktop"))
+                    {
+                        modifyDesktopFile(pmRef, srcFilePath, destFilePath);
+                        createDesktopShortcut(pmRef, destFilePath);
+                        kmlogger.info(".desktop srcPath: %s destFilePath: %s", srcFilePath.c_str(), destFilePath.c_str());
 
-                fs::create_symlink(fs::path(relativePath), fs::path(destFilePath));
-                d->m_installedFiles.insert(destFilePath);
+                        // 在 /opt/kaiming/share/idtodesktop 文件中记录映射关系
+                        std::string idToDesktopFile = "/opt/kaiming/share/idtodesktop";
+                        std::vector<std::string> idToDesktopFileDatas = getDataFromKVFile(idToDesktopFile);
+                        size_t lastSlashPos = srcFilePath.find_last_of("/\\");
+                        std::string desktopFileName = (lastSlashPos == std::string::npos) ? srcFilePath : srcFilePath.substr(lastSlashPos + 1);
+                        std::string idDesktop = pmRef.ref.id + '=';
+                        bool hasId = false;
+
+                        for (auto data : idToDesktopFileDatas)
+                        {
+                            if (data.find(idDesktop) != std::string::npos)
+                            {
+                                data = idDesktop + desktopFileName;
+                                hasId = true;
+                                break;
+                            }
+                        }
+
+                        if (!hasId)
+                        {
+                            idToDesktopFileDatas.push_back(idDesktop + desktopFileName);
+                        }
+
+                        setDataToKVFile(idToDesktopFile, idToDesktopFileDatas);
+                        d->m_installedFiles.insert(destFilePath);
+                        continue;
+                    }
+
+                    // 获取 srcFilePath 相对于 destFilePath 的相对路径
+                    std::string relativePath = fs::relative(fs::path(srcFilePath), fs::path(destFilePath).parent_path()).string();
+                    kmlogger.info("Export .desktop, .service, .svg, .png relativePath:  %s destFilePath: %s", relativePath.c_str(), destFilePath.c_str());
+
+                    if (fs::is_symlink(fs::path(destFilePath)) || fs::exists(fs::path(destFilePath)))
+                    {
+                        // 如果存在，删除该文件或链接
+                        kmlogger.info("destFilePath  %s exists. delete it.", destFilePath.c_str());
+                        fs::remove(fs::path(destFilePath));
+                    }
+
+                    fs::create_symlink(fs::path(relativePath), fs::path(destFilePath));
+                    d->m_installedFiles.insert(destFilePath);
+                }
             }
             else if (srcFilePath.find("entries/usr/bin") != std::string::npos || srcFilePath.find("entries/bin") != std::string::npos)
             {
@@ -5269,58 +6313,18 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
             }
             else if (srcFilePath.find(".xml") != std::string::npos)
             {
-                // 1. 定义目标目录路径
                 std::string resourceDir = "/opt/system/resource/mime/packages";
+                handleSpecialFileInstall(srcFilePath, resourceDir, false);
 
-                // 2. 确保目标目录存在
-                if (!fs::exists(resourceDir)) {
-                    try {
-                        fs::create_directories(resourceDir);
-                        kmlogger.info("Created resource directory: %s", resourceDir.c_str());
-                    } catch (const fs::filesystem_error& e) {
-                        kmlogger.error("Failed to create directory %s: %s",
-                                    resourceDir.c_str(), e.what());
-                        continue;  // 跳过此文件处理
-                    }
-                }
-
-                // 3. 构造目标文件完整路径
-                fs::path srcPath(srcFilePath);
-                fs::path destPath = fs::path(resourceDir) / srcPath.filename();
-
-                kmlogger.info("Copying XML file from %s to %s",
-                            srcFilePath.c_str(), destPath.string().c_str());
-
-                // 4. 检查并删除已存在的目标文件/链接
-                if (fs::exists(destPath) || fs::is_symlink(destPath)) {
-                    try {
-                        fs::remove(destPath);
-                        kmlogger.info("Removed existing file/link: %s", destPath.string().c_str());
-                    } catch (const fs::filesystem_error& e) {
-                        kmlogger.error("Failed to remove %s: %s",
-                                    destPath.string().c_str(), e.what());
-                        continue;  // 跳过此文件处理
-                    }
-                }
-
-                // 5. 执行文件拷贝
-                try {
-                    fs::copy_file(srcPath, destPath, fs::copy_options::overwrite_existing);
-                    kmlogger.info("Successfully copied XML file to %s", destPath.string().c_str());
-
-                    // 6. 添加到已安装文件集合
-                    d->m_installedFiles.insert(destPath.string());
-                } catch (const fs::filesystem_error& e) {
-                    kmlogger.error("Failed to copy file %s to %s: %s",
-                                srcFilePath.c_str(), destPath.string().c_str(), e.what());
-                }
-
-                const char* old_value = getenv("XDG_DATA_DIRS");
+                const char *old_value = getenv("XDG_DATA_DIRS");
                 std::string new_value = "/opt/system/resource";
-                if(old_value) {
+                if (old_value)
+                {
                     new_value += ":";
                     new_value += old_value;
-                } else {
+                }
+                else
+                {
                     new_value += ":/usr/local/share:/usr/share";
                 }
 
@@ -5328,13 +6332,90 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                 setenv("XDG_DATA_DIRS", new_value.c_str(), 1);
 
                 int result = system("exec 3>&1 1>/dev/null 2>&1; update-mime-database /opt/system/resource/mime");
-                if (result != 0) {
+                if (result != 0)
+                {
                     kmlogger.error("update-mime-database failed with code %d", result);
-                } else {
+                }
+                else
+                {
                     kmlogger.info("MIME database updated successfully");
                 }
             }
+            else if (srcFilePath.find(".policy") != std::string::npos)
+            {
+                string destDir = KMFileUtils::isV11() ? "/opt/system/resource/polkit-1/actions" : "/usr/share/polkit-1/actions";
+                handleSpecialFileInstall(srcFilePath, destDir, false);
+            }
+            else if (srcFilePath.find("entries/home/模板") != std::string::npos || srcFilePath.find("entries/home/Templates") != std::string::npos)
+            {
+                std::string templates = (srcFilePath.find("entries/home/模板") != std::string::npos) ? "模板" : "Templates";
+                fs::path userDir = KMStorageDir::getUserDirLocation();
+                std::string dataDestPath = userDir / templates;
+                handleSpecialFileInstall(srcFilePath, dataDestPath, false);
+                continue;
+            }
+            else if (srcFilePath.find("entries/assets/") != std::string::npos)
+            {
+                size_t pos = srcFilePath.find("entries/assets/");
+                std::string basename = srcFilePath.substr(pos + 15);
+                std::string destPath = "/" + basename;
+                fs::path p(destPath);
+                fs::path parent_path = p.parent_path();
+                std::string dataDestPath = parent_path.string();
+                handleSpecialFileInstall(srcFilePath, dataDestPath, false);
+                modifyDirOwnership(dataDestPath);
+                continue;
+            }
         }
+    }
+}
+
+bool KMPackageManager::handleSpecialFileInstall(const std::string &srcFilePath, const std::string &destDir, bool isDir)
+{
+    try
+    {
+        // 1. 确保目标目录存在
+        if (!fs::exists(destDir))
+        {
+            fs::create_directories(destDir);
+            kmlogger.info("Created resource directory: %s", destDir.c_str());
+        }
+
+        // 2. 构造目标路径
+        fs::path srcPath(srcFilePath);
+        fs::path destDirPath(destDir);
+        fs::path destPath = destDirPath / srcPath.filename();
+
+        if (isDir)
+        {
+            fs::copy(srcPath, destDirPath, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+            d->m_installedFiles.insert(destDir);
+            return true;
+        }
+
+        kmlogger.info("Copying file from %s to %s", srcFilePath.c_str(), destPath.string().c_str());
+
+        // 3. 检查并删除已存在的目标文件/链接
+        if (fs::exists(destPath))
+        {
+            fs::remove(destPath);
+            kmlogger.info("Removed existing file/link: %s", destPath.string().c_str());
+        }
+
+        // 4. 执行文件拷贝
+        fs::copy_file(srcPath, destPath, fs::copy_options::overwrite_existing);
+
+        kmlogger.info("Successfully copied file to %s", destPath.string().c_str());
+
+        // 5. 添加到已安装文件集合
+        d->m_installedFiles.insert(destPath.string());
+
+        return true;
+    }
+    catch (const fs::filesystem_error &e)
+    {
+        kmlogger.error("Failed to process file %s: %s", srcFilePath.c_str(), e.what());
+        return false;
     }
 }
 
@@ -5388,86 +6469,311 @@ void KMPackageManager::monitorProgress(FILE *pipe)
     }
 }
 
-int KMPackageManager::verifySignature(std::string id, std::string kind, fs::path path)
+std::string KMPackageManager::getCertificateOuname(KMLibHandle& lib) 
 {
-    int verifyResult = KM_ERROR_NO;
-
-    // 判断是否是 base 或 runtime，若是，则暂时不需要验签，直接安装
-    if (kind == "base" || kind == "runtime")
+    try 
     {
+        const std::string configPath = "/etc/dpkg/dpkg.cfg";
+        
+        if (!KMFileUtils::fileExists(configPath)) 
+        {
+            kmlogger.info("Config file not found: %s", configPath.c_str());
+            return "";
+        }
+
+        using GetProfileStringFunc = int(*)(const char*, const char*, char*);
+        auto GetProfileString = lib.loadSymbol<GetProfileStringFunc>("GetProfileString");
+        if (!GetProfileString) return "";
+
+        char ouname[1024] = {0};
+        if (GetProfileString(configPath.c_str(), "ou", ouname) != 0) 
+        {
+            kmlogger.info("Failed to get OU from config file");
+            return "";
+        }
+        
+        kmlogger.info("Got OU name: %s", ouname);
+        return std::string(ouname);
+    } 
+    catch (...) 
+    {
+        kmlogger.error("getCertificateOuname failed");
+        return "";
+    }
+}
+
+std::string KMPackageManager::getPemCN(KMLibHandle& lib, const std::string& pemFile) 
+{
+    try 
+    {
+        using GetPemSubCNFunc = int(*)(const char*, char*);
+        auto GetPemSubCN = lib.loadSymbol<GetPemSubCNFunc>("getPemSubCN");
+        if (!GetPemSubCN) return "";
+
+        char subjectCN[256] = {0};
+        if (GetPemSubCN(pemFile.c_str(), subjectCN) != 0)
+        {
+            kmlogger.info("Failed to get CN");
+            return "";
+        }
+        return std::string(subjectCN);
+    } 
+    catch (...) 
+    {
+        kmlogger.error("getPemCN failed");
+        return "";
+    }
+}
+
+bool KMPackageManager::isV10Sp1()
+{
+    std::ifstream file("/etc/os-release");
+    
+    bool isV10Sp1 = false;
+    if (file.is_open())
+    {
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
+            {
+                isV10Sp1 = true;
+                kmlogger.info("The system is V10");
+                break;
+            }
+        }
+    }
+
+    return isV10Sp1;
+}
+
+int KMPackageManager::verifySignature(std::string id, std::string kind, fs::path path) 
+{
+    // base,runtime类型不验签，v10sp1不验签
+    if (kind == "base" || kind == "runtime" || isV10Sp1()) 
+    {
+        kmlogger.info("base,runtime类型不验签, v10sp1不验签, 直接部署");
         return KM_ERROR_NO;
     }
 
-    // 获取安全模式
-    int safeStatus = getSafeMode();
-    kmlogger.info("safeStatus is %d", safeStatus);
+    KMLibHandle libSign(nullptr);
+    try
+    {
+        libSign = KMLibHandle("libkylin_signtool.so.0.0.0");
+    }
+    catch(...)
+    {
+        kmlogger.error("Skip signature verification");
+        return KM_ERROR_NO;
+    }
+    
+    int safeStatus = getSafeMode(libSign);
+    kmlogger.info("Safe mode is: %d", safeStatus);
 
-    if (safeStatus == 1 || safeStatus == 0 || safeStatus == -1)
+    if (safeStatus <= 1) 
     {
         kmlogger.info("安全模式为关闭模式或获取安全模式失败，跳过验签");
         return KM_ERROR_NO;
     }
 
-    // 判断是否存在签名工具
-    bool isSignTool = isKylinFileSignToolPresent();
-    if (isSignTool)
+    // 签名工具不存在，跳过验签
+    if (!isKylinFileSignToolPresent()) 
     {
-        kmlogger.info("kylin-signtool exists.");
-        std::string sigFilesPath = (path / "sig").string();
-        std::string filesMd5 = KMStringUtils::buildFilename(path, "files.md5");
-        std::string filesSign = KMStringUtils::buildFilename(sigFilesPath, "files.sig");
-        std::string filesPem = KMStringUtils::buildFilename(sigFilesPath, "files.pem");
-
-        // 签名工具存在，则判断签名文件.md5是否存在
-        if (KMFileUtils::fileExists(filesMd5))
-        {
-            kmlogger.info("files.md5 exists.");
-            kmlogger.info("开始验签");
-            std::string command = "kylinfilesigntool -v \"" + filesMd5 + "\" -s \"" + filesSign + "\" -c \"" + filesPem + "\"";
-            verifyResult = std::system(command.c_str());
-            if (verifyResult != KM_ERROR_NO)
-            {
-                kmlogger.info("验签失败");
-                std::cout << _("Signature verification failed") << std::endl;
-                int errorCode = resolveFailedVerification(safeStatus, path, id);
-                if (errorCode != KM_ERROR_NO)
-                {
-                    return errorCode;
-                }
-            }
-            else
-            {
-                kmlogger.info("验签成功");
-
-                if (!KMFileUtils::isObsolete(filesMd5))
-                {
-                    kmlogger.info("MD5 file is not old");
-                    KMDirMd5sum md5sum(path);
-                    if (!md5sum.checksum("files"))
-                    {
-                        kmlogger.info("cheksum MD5 files, the result is KM_ERROR_MD5_CHECK_FAILED");
-                        return KM_ERROR_MD5_CHECK_FAILED;
-                    }
-                    else
-                    {
-                        kmlogger.info("cheksum MD5 files, the result is success");
-                    }
-                }
-            }
-        }
-        else
-        {
-            kmlogger.info("签名文件不存在，停止安装");
-            std::cout << _("Signature file not exist, installation stopped") << std::endl;
-            return KM_ERROR_NO_MD5_FILES;
-        }
-    }
-    else
-    {
-        kmlogger.info("签名工具不存在，不进行验签");
+        kmlogger.info("签名工具不存在，跳过验签");
+        return KM_ERROR_NO;
     }
 
+    // 签名文件检查
+    std::string sigFilesPath = (path / "sig").string();
+    std::string filesMd5 = KMStringUtils::buildFilename(path, "files.md5");
+    std::string filesSign = KMStringUtils::buildFilename(sigFilesPath, "files.sig");
+    std::string filesPem = KMStringUtils::buildFilename(sigFilesPath, "files.pem");
+
+    if (!KMFileUtils::fileExists(filesMd5))
+    {
+        kmlogger.info("签名文件不存在，停止安装");
+        std::cout << _("Signature file not exist, installation stopped") << std::endl;
+        return KM_ERROR_NO_MD5_FILES;
+    }
+
+    if (!KMFileUtils::fileExists(filesSign) || !KMFileUtils::fileExists(filesPem)) 
+    {
+        kmlogger.info("files.sig or files.pem not exist");
+        std::cout << _("Signature verification failed") << std::endl;
+        int errorCode = resolveFailedVerification(safeStatus, path, id);
+        return errorCode;
+    }
+
+    // 证书验证
+    if (!verifyCertificate(libSign, filesPem)) 
+    {
+        // 证书验证失败
+        kmlogger.info("证书验证失败");
+        std::cout << _("Signature verification failed") << std::endl;
+        int errorCode = resolveFailedVerification(safeStatus, path, id);
+        return errorCode;
+    }
+
+    // 命令行验签
+    int verifyResult = executeSignatureVerification(filesMd5, filesSign, filesPem);
+    if (verifyResult != KM_ERROR_NO) 
+    {
+        kmlogger.info("命令行验签失败");
+        std::cout << _("Signature verification failed") << std::endl;
+        int errorCode = resolveFailedVerification(safeStatus, path, id);
+        return errorCode;
+    }
+
+    kmlogger.info("命令行验签成功");
+    std::cout << _("Signature verification success") << std::endl;
+    // MD5校验
+    if (!KMFileUtils::isObsolete(filesMd5)) 
+    {
+        kmlogger.info("MD5 file is not old");
+        KMDirMd5sum md5sum(path);
+        if (!md5sum.checksum("files")) 
+        {
+            kmlogger.info("cheksum MD5 files, the result is KM_ERROR_MD5_CHECK_FAILED");
+            return KM_ERROR_MD5_CHECK_FAILED;
+        }
+    }
+
+    kmlogger.info("Signature verification completed successfully");
     return KM_ERROR_NO;
+
+}
+
+bool KMPackageManager::verifyCertificate(KMLibHandle& lib, const std::string& pemFile) 
+{
+    try 
+    {
+        const std::string configPath = "/etc/dpkg/dpkg.cfg";
+        
+        if (!KMFileUtils::fileExists(configPath)) 
+        {
+            kmlogger.info("Config file not found: %s", configPath.c_str());
+            return false;
+        }
+
+        using GetProfileStringFunc = int (*)(const char*, const char*, char*);
+        using GetPemSubCNFunc = int (*)(const char*, char*);
+        
+        auto GetProfileString = lib.loadSymbol<GetProfileStringFunc>("GetProfileString");
+        auto GetPemSubCN = lib.loadSymbol<GetPemSubCNFunc>("getPemSubCN");
+        
+        if (!GetProfileString || !GetPemSubCN) 
+        {
+            kmlogger.info("Failed to load required symbols, skip certificate verification");
+            return true;
+        }
+
+        char ouBuffer[1024] = {0};
+        if (GetProfileString("/etc/dpkg/dpkg.cfg", "ou", ouBuffer) != 0) 
+        {
+            kmlogger.info("Failed to get OU name, skip certificate verification");
+            return true;
+        }
+        std::string ouname(ouBuffer);
+        kmlogger.info("Got OU name: %s", ouname.c_str());
+
+        if (ouname.empty()) 
+        {
+            kmlogger.info("OU name is empty, skip certificate verification");
+            return true;
+        }
+
+        char cnBuffer[256] = {0};
+        if (GetPemSubCN(pemFile.c_str(), cnBuffer) != 0) 
+        {
+            kmlogger.info("Failed to get CN");
+            return false;
+        }
+        std::string cn(cnBuffer);
+        kmlogger.info("Got CN: %s", cn.c_str());
+
+        if (!verifyCertCN(ouname, cn)) 
+        {
+            kmlogger.info("OU-CN mismatch (OU is : %s, CN is : %s)", ouname.c_str(), cn.c_str());
+            return false;
+        }
+
+        kmlogger.info("Certificate verified (OU is : %s, CN is : %s)", ouname.c_str(), cn.c_str());
+        return true;
+    } 
+    catch (...) 
+    {
+        return false;
+    }
+}
+
+int KMPackageManager::executeSignatureVerification(const std::string& md5File, const std::string& sigFile, const std::string& pemFile) 
+{
+    std::string command = "kylinfilesigntool -v \"" + md5File + "\" -s \"" + sigFile + "\" -c \"" + pemFile + "\" >/dev/null 2>&1";
+    try 
+    {
+        kmlogger.info("Executing: %s", command.c_str());
+        int ret = std::system(command.c_str());
+        if (ret != 0) 
+        {
+            kmlogger.info("Signature verification failed (exit code: %d)", ret);
+            return KM_ERROR_SIGN_FAILED;
+        }
+        return KM_ERROR_NO;
+    }
+    catch (...) 
+    {
+        kmlogger.info("Unexpected error during signature verification");
+        return KM_ERROR_SIGN_FAILED;
+    }
+}
+
+std::string KMPackageManager::trim(const std::string& str) 
+{
+    size_t start = str.find_first_not_of(" \t\n\r");
+    if (start == std::string::npos) return "";
+    size_t end = str.find_last_not_of(" \t\n\r");
+    return str.substr(start, end - start + 1);
+}
+
+std::vector<std::string> KMPackageManager::splitString(const std::string& str, char delimiter) 
+{
+    std::vector<std::string> tokens;
+    size_t start = 0, end;
+    
+    while ((end = str.find(delimiter, start)) != std::string::npos) 
+    {
+        // 分割子串，并去除前后空格
+        std::string token = str.substr(start, end - start);
+        token = trim(token);
+        tokens.push_back(token);
+        start = end + 1;
+    }
+    
+    // 处理最后一个子串（可能没有分隔符的情况）
+    std::string lastToken = str.substr(start);
+    lastToken = trim(lastToken);
+    tokens.push_back(lastToken);
+    
+    return tokens;
+}
+
+bool KMPackageManager::verifyCertCN(const std::string& ouname, const std::string& certCN) 
+{
+    // 分割 OU 列表（如 "OU1,OU2" -> ["OU1", "OU2"]）
+    std::vector<std::string> allowedOUs = splitString(ouname, ',');
+
+    // 检查 CN 是否在 OU 列表中
+    bool isValid = std::find(allowedOUs.begin(), allowedOUs.end(), certCN) != allowedOUs.end();
+    if (!isValid) 
+    {
+        kmlogger.error("CN verification failed: %s (allowed OUs: %s)", certCN.c_str(), ouname.c_str());
+    }
+    else 
+    {
+        kmlogger.info("CN verification success: %s", certCN.c_str());
+    }
+
+    return isValid;
 }
 
 // 判断签名工具是否存在
@@ -5486,31 +6792,31 @@ KMErrorCodeEnum KMPackageManager::setKsafLabelAndExectl(const std::set<std::stri
         return KM_ERROR_INVALID_PARAM;
     }
 
-    KMLibHandle ksafLabelHandle("libksaflabelmgr.so");
-    KMLibHandle exectlHandle("libkysec2_exectl_wlist.so.0.0.0");
-    if (!ksafLabelHandle || !exectlHandle)
-    {
-        kmlogger.info("Failed to load required libraries");
-        return KM_ERROR_SETLABEL_FAILED;
-    }
-
-    using SetLabelFunc = int (*)(const char **, const char *);
-    using XattrSetFunc = int (*)(char *[], size_t);
-    using SetLabelForInterpreterFunc = int (*)(const char *);
-
-    std::vector<const char *> c_files;
-    std::vector<char *> c_paths;
-    c_files.reserve(files.size() + 1);
-    c_paths.reserve(files.size());
-    for (const auto &file : files)
-    {
-        c_files.push_back(file.c_str());
-        c_paths.push_back(const_cast<char *>(file.c_str()));
-    }
-    c_files.push_back(nullptr); // 以nullptr结尾
-
     try
     {
+        KMLibHandle ksafLabelHandle("libksaflabelmgr.so");
+        KMLibHandle exectlHandle("libkysec2_exectl_wlist.so.0.0.0");
+        if (!ksafLabelHandle || !exectlHandle)
+        {
+            kmlogger.info("Failed to load required libraries");
+            return KM_ERROR_SETLABEL_FAILED;
+        }
+
+        using SetLabelFunc = int (*)(const char **, const char *);
+        using XattrSetFunc = int (*)(char *[], size_t);
+        using SetLabelForInterpreterFunc = int (*)(const char *);
+
+        std::vector<const char *> c_files;
+        std::vector<char *> c_paths;
+        c_files.reserve(files.size() + 1);
+        c_paths.reserve(files.size());
+        for (const auto &file : files)
+        {
+            c_files.push_back(file.c_str());
+            c_paths.push_back(const_cast<char *>(file.c_str()));
+        }
+        c_files.push_back(nullptr); // 以nullptr结尾
+
         if ((kind == "base" || kind == "runtime") && !d->m_isHostapp)
         {
             // base/runtime只设置解释器的ksaf标记
@@ -5536,7 +6842,7 @@ KMErrorCodeEnum KMPackageManager::setKsafLabelAndExectl(const std::set<std::stri
 
         kmlogger.info("set label successfully");
 
-        if (kind == "app")
+        if (kind == "app" || d->m_isHostapp)
         {
             // exectl only set app
             auto exectl_xattr_multi_set = exectlHandle.loadSymbol<XattrSetFunc>("exectl_wlist_multi_add");
@@ -5561,31 +6867,20 @@ KMErrorCodeEnum KMPackageManager::setKsafLabelAndExectl(const std::set<std::stri
     return KM_ERROR_NO;
 }
 
-int KMPackageManager::getSafeMode()
+int KMPackageManager::getSafeMode(KMLibHandle& lib) 
 {
-    void *handle = dlopen("libkylin_signtool.so.0.0.0", RTLD_LAZY);
-    if (!handle)
+    try 
     {
-        kmlogger.info("Failed to load libkylin_signtool.so.0.0.0: %s", dlerror());
+        using GetDpkgInfoFunc = int(*)();
+        auto GetDpkgInfo = lib.loadSymbol<GetDpkgInfoFunc>("get_dpkg_file_info");
+        if (!GetDpkgInfo) return 0;
+        return GetDpkgInfo();
+    } 
+    catch (...) 
+    {
+        kmlogger.error("getSafeMode failed");
         return 0;
     }
-
-    typedef int (*GetDpkgInfoFunc)();
-    GetDpkgInfoFunc get_dpkg_info = reinterpret_cast<GetDpkgInfoFunc>(
-        dlsym(handle, "get_dpkg_file_info"));
-
-    if (!get_dpkg_info)
-    {
-        kmlogger.info("Failed to find get_dpkg_file_info: %s", dlerror());
-        dlclose(handle);
-        return 0;
-    }
-
-    int result = get_dpkg_info();
-
-    dlclose(handle);
-
-    return result;
 }
 
 int KMPackageManager::resolveFailedVerification(int safeStatus, fs::path idPath, std::string id)
@@ -5639,18 +6934,20 @@ int KMPackageManager::resolveFailedVerification(int safeStatus, fs::path idPath,
 int KMPackageManager::pullFromOstree(fs::path path, KMPMRef downloadRef)
 {
     fs::path tmpPath = path;
-    kmlogger.info("Begin to deploy temporary files to /tmp.");
+    kmlogger.info("Begin to deploy temporary files to: %s", tmpPath.string().c_str());
 
     // d->m_installedFiles.clear();
     kmlogger.info("completedRef: %s", downloadRef.completedRef.c_str());
 
     fs::path idPath = tmpPath / downloadRef.ref.id;
-    kmlogger.debug("idPath:  %s", idPath.c_str());
+    kmlogger.debug("idPath: %s", idPath.string().c_str());
+
     // d->m_installedFiles.insert(idPath.string());
 
     if (std::filesystem::exists(idPath) || std::filesystem::create_directories(idPath))
     {
         kmlogger.debug("Directory created or already exists successfully!");
+        fs::remove_all(idPath);
     }
 
     kmlogger.debug("Begin to checkout ...");
@@ -5783,6 +7080,65 @@ void KMPackageManager::processServiceFiles(const fs::path &sourceDir, const std:
             std::string destPath = destDir + filename;
             modifyAppServiceFile(downloadRef, serviceName, destPath);
             installedFiles.insert(destPath);
+        }
+    }
+}
+
+void KMPackageManager::startTargetWantsServices(const fs::path &sourceDir)
+{
+    // check and start services
+    const fs::path serviceDir = sourceDir / "entries" / "etc" / "systemd" / "system" / "multi-user.target.wants";
+    if (fs::exists(serviceDir))
+    {
+        for (const auto &entry : fs::directory_iterator(serviceDir))
+        {
+            if (entry.path().extension() == ".service")
+            {
+                int reloadResult = system("systemctl daemon-reload");
+                if (reloadResult == 0)
+                {
+                    std::string serviceName = entry.path().stem().string();
+                    std::string cmd = "systemctl enable --now " + serviceName;
+                    int result = system(cmd.c_str());
+                    if (result == 0)
+                    {
+                        kmlogger.info("Service %s started successfully", serviceName.c_str());
+                    }
+                    else
+                    {
+                        kmlogger.error("Failed to start service %s", serviceName.c_str());
+                    }
+                }
+                else
+                {
+                    kmlogger.error("Failed to reload systemd daemon, exit code: %s", std::to_string(reloadResult).c_str());
+                }
+            }
+        }
+    }
+}
+
+void KMPackageManager::modifyBaseDir(std::string baseDir)
+{
+    // 需要检查的文件/目录列表
+    const std::vector<std::string> relPaths = {
+        "/files/usr/bin/sudo",
+        "/files/etc/sudoers",
+        "/files/usr/lib/sudo",
+        "/files/usr/libexec/sudo"};
+
+    for (const auto &relPath : relPaths)
+    {
+        struct stat fileStat;
+        fs::path target = fs::path(baseDir + relPath);
+        // 检查文件/目录是否存在
+        if (stat(target.c_str(), &fileStat) == 0)
+        {
+            // 修改所有者（需要root权限）
+            if (chown(target.c_str(), 0, 0) == 0)
+            {
+                kmlogger.info("Successfully changed owner to root :%s", target.c_str());
+            }
         }
     }
 }

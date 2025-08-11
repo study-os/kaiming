@@ -29,6 +29,8 @@ typedef struct KMEntry
     std::string size;
     std::string base;
     std::string runtime;
+    std::string branch;
+    std::string kind;
 } KMEntry;
 
 class KMFormatter

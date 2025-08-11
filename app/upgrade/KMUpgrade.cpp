@@ -58,7 +58,6 @@ private:
 public:
     bool m_help;
     bool m_assumeYes;
-    string m_arch;
 };
 
 void KMUpgrade::Options::preParseHook()
@@ -95,7 +94,6 @@ public:
     std::shared_ptr<Options> m_options;
     std::shared_ptr<KMPackageManager> m_packageManager;
     std::shared_ptr<KMList> m_list;
-    std::string m_arch;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(upgrade, KMUpgrade)
@@ -141,7 +139,6 @@ int KMUpgrade::start(const vector<string> &vecName)
 {
     PackageManagerOptions pmOptions;
     pmOptions.assumeYes = d->m_options->m_assumeYes;
-    pmOptions.arch = d->m_options->m_arch;
     pmOptions.force = true;
     pmOptions.isPrint = false;
     pmOptions.isGetDevel = true;
@@ -172,44 +169,48 @@ std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions p
     for (const auto &ids : localAppsInfo)
     {
         // 下载和解析清单依赖文件 summary.json
-        string completePath;
+        std::vector<std::string> completePath;
         int errCode = d->m_packageManager->searchInfo(ids.first, pmOptions, completePath);
         if (errCode != KM_ERROR_NO)
         {
             kmlogger.error("KMUpgrade searchInfo failed");
         }
+        else if (!completePath.empty()) 
+        {
+            kmlogger.info("Currently installed app %s, completePath is: %s", ids.first.c_str(), completePath[0].c_str());
+            std::vector<std::string> splitPath;
+            std::istringstream iss(completePath[0]);
+            std::string token;
+            while (std::getline(iss, token, '/'))
+            {
+                if (!token.empty())
+                {
+                    splitPath.push_back(token);
+                }
+            }
+
+            std::string remoteId, remoteVersion;
+            if (splitPath.size() >= 8)
+            {
+                remoteId = splitPath[3];
+                remoteVersion = splitPath[5];
+            }
+
+            if (!remoteVersion.empty() && !ids.second.empty())
+            {
+                KMVersion parseVersion = KMVersion::parse(remoteVersion, false);
+                KMVersion appVersion = KMVersion::parse(ids.second, false);
+                if (!remoteId.empty() && appVersion < parseVersion)
+                {
+                    vectorIds.push_back(remoteId);
+                }
+            }
+        } 
         else
-        {
-            kmlogger.info("Currently installed app %s , completePath is : %s", ids.first.c_str(), completePath.c_str());
+        {    
+            kmlogger.info("App %s has no complete path despite success", ids.first.c_str());
         }
 
-        std::vector<std::string> splitPath;
-        std::istringstream iss(completePath);
-        std::string token;
-        while (std::getline(iss, token, '/'))
-        {
-            if (!token.empty())
-            {
-                splitPath.push_back(token);
-            }
-        }
-
-        std::string remoteId, remoteVersion;
-        if (splitPath.size() >= 8)
-        {
-            remoteId = splitPath[3];
-            remoteVersion = splitPath[5];
-        }
-
-        if (!remoteVersion.empty() && !ids.second.empty())
-        {
-            KMVersion parseVersion = KMVersion::parse(remoteVersion, true);
-            KMVersion appVersion = KMVersion::parse(ids.second, true);
-            if (!remoteId.empty() && appVersion < parseVersion)
-            {
-                vectorIds.push_back(remoteId);
-            }
-        }
     }
     return vectorIds;
 }

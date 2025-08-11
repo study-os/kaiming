@@ -14,12 +14,14 @@ public:
 TEST(KMTestDbusJson, test_dbusJson_packLocalInfoToJson)
 {
     KMTestDbusJson packLocalInfoToJson;
-    const char *argv[] = {"app", "1.0.0", "222222", "stable"};
+    const char *argv[] = {"app", "1.0.0", "222222", "stable","x86_64","binary"};
     std::string name = argv[0];
     std::string version = argv[1];
     std::string size = argv[2];
     std::string branch = argv[3];
-    std::string result = packLocalInfoToJson.m_dbusJson.packLocalInfoToJson(name,version,size,branch);
+    std::string arch = argv[4];
+    std::string module = argv[5];
+    std::string result = packLocalInfoToJson.m_dbusJson.packLocalInfoToJson(name,version,size,branch,arch,module);
     std::cout << result <<std::endl;
     EXPECT_EQ(result, "{\"branch\":\"stable\",\"name\":\"app\",\"size\":\"222222\",\"version\":\"1.0.0\"}");
 }

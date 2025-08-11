@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <filesystem>
+#include <map>
 
 #include "common/KMSubCommand.h"
 #include "common/KMBuildinsUtils.h"
@@ -75,6 +76,8 @@ private:
      * @return: std::optional<KMRef>
      */ 
     static std::optional<KMRef> parsePref(const std::string& pref);
+
+    static void addEnv(std::map<std::string, std::string>& envs, const std::string &key, const std::string &value);
 
 private:
     class Options;

@@ -24,10 +24,14 @@ public:
     bool m_isJsonLoaded = false;
     SummaryInfo m_summaryInfo;
     string completeRef;
+    std::vector<std::string> allCompleteRefs;
     std::shared_ptr<KMFormatter> m_format;
     bool m_isThereDbusService = true;
     std::string m_notInstallable;
-    vector<std::string> m_notFind;
+    vector<std::string> m_vecNotFoundAppid;
+    bool m_cacheValid = false;
+    std::string m_currentLocale;
+    std::unordered_map<std::string, std::string> m_idArch2CompleteRef;
 };
 
 KMParseSummaryJson::Private::Private()
@@ -105,6 +109,7 @@ KMErrorCodeEnum KMParseSummaryJson::loadFile(const std::string &filePath, bool f
     }
 
     d->m_jsonData = json::parse(inputFile);
+    d->m_cacheValid = false;
     gernerateKMPackage();
     inputFile.close();
 
@@ -144,7 +149,12 @@ bool KMParseSummaryJson::findMatchMaxVesion(KMPMRef pmRef, string moduleKey, Mod
             {
                 if(KMStringUtils::startsWith(versionKey, version))
                 {
-                    versionVector.push_back(versionKey);
+                    KMVersion idVer = KMVersion::parse(pmRef.ref.version, false);
+                    KMVersion keyVer = KMVersion::parse(versionKey, false);
+                    if (versionKey >= pmRef.ref.version)
+                    {
+                        versionVector.push_back(versionKey);
+                    }
                 }
             }
         }
@@ -291,10 +301,118 @@ void KMParseSummaryJson::printJson()
     }
 }
 
-void KMParseSummaryJson::parseSummaryJson()
-{
-    from_json(d->m_jsonData, d->m_summaryInfo);
-    printSummaryJson(d->m_summaryInfo);
+void KMParseSummaryJson::buildIdArchCache() {
+    // 清空旧的缓存
+    d->m_idArch2CompleteRef.clear();
+
+    // 遍历 summaryInfo
+    for (const auto &[channelName, channelData] : d->m_summaryInfo.channelInfo) {
+        for (const auto &[archName, archData] : channelData.archInfo) {
+            for (const auto &[kindName, kindData] : archData.kindInfo) {
+                // 只处理 kindName == "app"
+                if (kindName != "app") continue;
+                for (const auto &[idName, idData] : kindData.idInfo) {
+                    for (const auto &[moduleName, moduleData] : idData.moduleInfo) {
+                        // 收集所有版本号
+                        std::vector<std::string> versionVector;
+                        for (const auto &[versionStr, versionInfo] : moduleData.versionInfo) {
+                            versionVector.push_back(versionStr);
+                        }
+                        if (versionVector.empty()) continue;
+
+                        // 找到最大版本号的原始字符串
+                        std::string maxVersionStr = versionVector.front();
+                        KMVersion maxVersion = KMVersion::parse(maxVersionStr, true);
+                        for (const auto &version : versionVector) {
+                            KMVersion ver = KMVersion::parse(version, true);
+                            if (maxVersion < ver) {
+                                maxVersion = ver;
+                                maxVersionStr = version;
+                            }
+                        }
+
+                        // 检查最大版本号是否存在
+                        auto vinfoIt = moduleData.versionInfo.find(maxVersionStr);
+                        if (vinfoIt == moduleData.versionInfo.end()) {
+                            kmlogger.warn("maxVersion %s not found in versionInfo for id %s", maxVersionStr.c_str(), idName.c_str());
+                            continue;
+                        }
+
+                        // 构造 completeRef
+                        std::string completeRef = channelName + "/" + archName + "/" +
+                                                  kindName + "/" + idName + "/" +
+                                                  moduleName + "/" + maxVersionStr + "/" +
+                                                  KMUtil::formatInstalledSize(vinfoIt->second.installedSize) + "/" +
+                                                  std::to_string(vinfoIt->second.installedSize) + "/";
+
+                        // 拼接 key
+                        std::string key = idName + "|" + archName;
+                        d->m_idArch2CompleteRef[key] = completeRef;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// void KMParseSummaryJson::buildIdArchCache() {
+//     d->m_idArch2CompleteRef.clear();
+//     for (const auto &[channelName, channelData] : d->m_summaryInfo.channelInfo) {
+//         for (const auto &[archName, archData] : channelData.archInfo) {
+//             for (const auto &[kindName, kindData] : archData.kindInfo) {
+//                 if (kindName != "app") continue;
+
+//                 for (const auto &[idName, idData] : kindData.idInfo) {
+//                     for (const auto &[moduleName, moduleData] : idData.moduleInfo) {
+//                         // 计算 maxVersion
+//                         std::vector<std::string> versionVector;
+//                         for (const auto &[versionStr, versionInfo] : moduleData.versionInfo) {
+//                             versionVector.push_back(versionStr);
+//                         }
+//                         if (versionVector.empty()) continue;
+//                         KMVersion maxVersion = KMVersion::parse(versionVector.front(), true);
+//                         for (const auto &version : versionVector) {
+//                             KMVersion ver = KMVersion::parse(version, true);
+//                             if (maxVersion < ver) {
+//                                 maxVersion = ver;
+//                             }
+//                         }
+//                         // 检查 maxVersion 是否真的存在
+//                          auto vinfoIt = moduleData.versionInfo.find(maxVersion.str());
+//                         // if (vinfoIt == moduleData.versionInfo.end()) {
+//                         //     kmlogger.warn("maxVersion %s not found in versionInfo for id %s", maxVersion.str().c_str(), idName.c_str());
+//                         //     continue;
+//                         // }
+
+//                         std::string completeRef = channelName + "/" + archName + "/" +
+//                                                   kindName + "/" + idName + "/" +
+//                                                   moduleName + "/" + maxVersion.str() + "/" +
+//                                                   KMUtil::formatInstalledSize(vinfoIt->second.installedSize) + "/" +
+//                                                   std::to_string(vinfoIt->second.installedSize) + "/";
+
+//                         std::string key = idName + "|" + archName;
+//                         d->m_idArch2CompleteRef[key] = completeRef;
+//                     }
+//                 }
+//             }
+//         }
+//     }
+// }
+
+void KMParseSummaryJson::parseSummaryJson() {
+    if (d->m_cacheValid) return;
+
+    KMUtil localeUtil;
+    d->m_currentLocale = localeUtil.getCurrentLocale();
+
+    try {
+        from_json(d->m_jsonData, d->m_summaryInfo);
+        //buildIdArchCache();
+        d->m_cacheValid = true;
+    } catch (const std::exception &e) {
+        kmlogger.error("Failed to parse summary.json: %s", e.what());
+        d->m_cacheValid = false;
+    }
 }
 
 void KMParseSummaryJson::gernerateKMPackage()
@@ -410,140 +528,200 @@ string KMParseSummaryJson::toLowerUtf8(const std::string &str)
     return converter.to_bytes(wstr);
 }
 
-string KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel)
-{
-    if (isPrint)
-    {
-        if (specifyModule == "devel")
-        {
-            d->m_format->setShowBase(true);
-            d->m_format->setShowRuntime(true);
-        }
-        d->m_format->setColumnWidth(45, 30, 25, 10, 15, 15, 30, 15, 25, 25);
-        d->m_format->setShowArch(false);
-        d->m_format->setShowChannel(true);
-        d->m_format->printHeader();
-    }
-    d->completeRef.clear();
-    KMEntry entry;
-    KMUtil m_localeLanguage;
-    int byteSize;
-    std::string localeName = m_localeLanguage.getCurrentLocale();
+std::vector<std::string> KMParseSummaryJson::printSearchJson(const string &searchId, const string &specifyArch, const string &specifyKind, const string &specifyModule, bool isPrint, bool isGetDevel) {
+    // std::string key = searchId + "|" + specifyArch;
+    // auto it = d->m_idArch2CompleteRef.find(key);
+    // if (it != d->m_idArch2CompleteRef.end())
+    // {
+    //     return it->second;
+    // }
+    d->allCompleteRefs.clear();
 
-    auto matchId = [](const std::string &pattern, const std::string &text) -> bool
-    {
-        if (pattern.find('*') != std::string::npos)
+    // 初始化最大宽度
+    size_t maxIdWidth = 0;
+    size_t maxNameWidth = 0;
+    size_t maxVersionWidth = 0;
+    
+    // 第一次遍历：计算最大宽度
+    if (isPrint) {
+        auto calculateMaxWidths = [&](const KMEntry& entry) {
+            maxIdWidth = std::max(maxIdWidth, entry.id.length());
+            maxNameWidth = std::max(maxNameWidth, entry.name.length());
+            maxVersionWidth = std::max(maxVersionWidth, entry.version.length());
+        };
+
+        const string searchIdLower = toLowerUtf8(searchId);
+        auto matchId = [](const string &pattern, const string &text) -> bool {
+            if (pattern.find('*') != string::npos) {
+                return fnmatch(pattern.c_str(), text.c_str(), FNM_NOESCAPE) == 0;
+            }
+            return text.find(pattern) != string::npos;
+        };
+
+        // 仅计算宽度，不打印
+        for (const auto &[channelName, channelData] : d->m_summaryInfo.channelInfo) {
+            for (const auto &[archName, archData] : channelData.archInfo) {
+                if (!specifyArch.empty() && archName != specifyArch) continue;
+                
+                for (const auto &[kindName, kindData] : archData.kindInfo) {
+                    if (!specifyKind.empty() && kindName != specifyKind) continue;
+                    
+                    for (const auto &[idName, idData] : kindData.idInfo) {
+                        const string idLower = toLowerUtf8(idName);
+                        if (!matchId(searchIdLower, idLower)) continue;
+                        
+                        for (const auto &[moduleName, moduleData] : idData.moduleInfo) {
+                            if (!specifyModule.empty() && moduleName != specifyModule) continue;
+                            
+                            // 获取本地化名称和描述
+                            const string localeNameKey = "name[" + d->m_currentLocale + "]";
+                            const string localeDescKey = "description[" + d->m_currentLocale + "]";
+                            
+                            KMEntry tmpEntry;
+                            tmpEntry.id = idName;
+                            tmpEntry.name = moduleData.nameInfo.count(localeNameKey) && 
+                                         !moduleData.nameInfo.at(localeNameKey).empty()
+                                        ? moduleData.nameInfo.at(localeNameKey)
+                                        : moduleData.nameInfo.at("name");
+                            tmpEntry.version = moduleData.versionInfo.begin()->first; // 取第一个版本计算宽度
+                            
+                            calculateMaxWidths(tmpEntry);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 设置最小宽度（确保不小于列标题）
+        const size_t minIdWidth = 10;      // "ID" 标题长度
+        const size_t minNameWidth = 20;    // "Name" 标题长度
+        const size_t minVersionWidth = 15; // "Version" 标题长度
+
+        maxIdWidth = std::max(maxIdWidth, minIdWidth) + 5;
+        maxNameWidth = std::max(maxNameWidth, minNameWidth) + 5;
+        maxVersionWidth = std::max(maxVersionWidth, minVersionWidth) + 5;
+
+        if (isPrint) 
         {
-            // 使用 fnmatch 进行通配符匹配
+            if (specifyModule == "devel") {
+                d->m_format->setShowBase(true);
+                d->m_format->setShowRuntime(true);
+            }
+            d->m_format->setColumnWidth(maxIdWidth, maxNameWidth, maxVersionWidth, 10, 15, 15, 30, 15, 25, 25);
+            d->m_format->setShowArch(false);
+            d->m_format->setShowChannel(true);
+            d->m_format->printHeader();
+        }
+    }
+
+    // 第二次遍历：实际处理数据并打印
+    d->completeRef.clear();
+    const string searchIdLower = toLowerUtf8(searchId);
+    KMEntry entry;
+    vector<string> versionVector;
+    versionVector.reserve(10);
+
+    auto matchId = [](const string &pattern, const string &text) -> bool {
+        if (pattern.find('*') != string::npos) {
             return fnmatch(pattern.c_str(), text.c_str(), FNM_NOESCAPE) == 0;
         }
-        else
-        {
-            return text.find(pattern) != std::string::npos;
-        }
+        return text.find(pattern) != string::npos;
     };
 
-    for (auto &channel : d->m_jsonData.items())
-    {
-        kmlogger.debug("channel: %s", channel.key().c_str());
-        entry.channel = channel.key();
-        for (auto &arch : channel.value().items())
-        {
-            kmlogger.debug("arch: %s", arch.key().c_str());
-            entry.arch = arch.key();
-            if (!specifyArch.empty() && arch.key() != specifyArch)
-            {
+    // Iterate through cached summary info
+    for (const auto &[channelName, channelData] : d->m_summaryInfo.channelInfo) {
+        entry.channel = channelName;
+
+        for (const auto &[archName, archData] : channelData.archInfo) {
+            if (!specifyArch.empty() && archName != specifyArch) {
                 continue;
             }
-            for (auto &kind : arch.value().items())
-            {
-                kmlogger.debug("kind: %s", kind.key().c_str());
-                if (!specifyKind.empty() && kind.key() != specifyKind)
-                {
+            entry.arch = archName;
+
+            for (const auto &[kindName, kindData] : archData.kindInfo) {
+                if (!specifyKind.empty() && kindName != specifyKind) {
                     continue;
                 }
-                for (auto &id : kind.value().items())
-                {
-                    string fid = id.key();
 
-                    string fidLower = toLowerUtf8(fid);
-                    string idLower = toLowerUtf8(searchId);
-                    if (matchId(idLower, fidLower))
-                    {
-                        entry.id = fid;
-                        for (auto &module : id.value().items())
-                        {
-                            entry.module = module.key();
-                            kmlogger.debug("module: %s", module.key().c_str());
-                            if (!specifyModule.empty() && module.key() != specifyModule)
-                            {
-                                continue;
+                for (const auto &[idName, idData] : kindData.idInfo) {
+                    const string idLower = toLowerUtf8(idName);
+                    if (!matchId(searchIdLower, idLower)) {
+                        continue;
+                    }
+                    entry.id = idName;
+
+                    for (const auto &[moduleName, moduleData] : idData.moduleInfo) {
+                        if (!specifyModule.empty() && moduleName != specifyModule) {
+                            continue;
+                        }
+                        entry.module = moduleName;
+
+                        // Get localized name and description
+                        const string localeNameKey = "name[" + d->m_currentLocale + "]";
+                        const string localeDescKey = "description[" + d->m_currentLocale + "]";
+
+                        entry.name = moduleData.nameInfo.count(localeNameKey) && 
+                                    !moduleData.nameInfo.at(localeNameKey).empty()
+                                   ? moduleData.nameInfo.at(localeNameKey)
+                                   : moduleData.nameInfo.at("name");
+
+                        entry.description = moduleData.descriptionInfo.count(localeDescKey) && 
+                                          !moduleData.descriptionInfo.at(localeDescKey).empty()
+                                         ? moduleData.descriptionInfo.at(localeDescKey)
+                                         : moduleData.descriptionInfo.at("description");
+
+                        versionVector.clear();
+                        for (const auto &[versionStr, versionInfo] : moduleData.versionInfo) {
+                            entry.version = versionStr;
+                            if (searchId == idName && (moduleName == "binary" || isGetDevel)) {
+                                versionVector.push_back(entry.version);
                             }
-                            if (module.value().contains("name") && module.value().contains("description"))
+
+                            entry.size = KMUtil::formatInstalledSize(versionInfo.installedSize);
+                            entry.base = versionInfo.base;
+                            entry.runtime = versionInfo.runtime;
+                            
+                            if (searchId.empty())
                             {
-                                entry.name = !module.value()["name[" + localeName + "]"].empty() ? module.value()["name[" + localeName + "]"] : module.value()["name"];
+                                d->completeRef = entry.channel + "/" + entry.arch + "/" + 
+                                           kindName + "/" + entry.id + "/" + 
+                                           entry.module + "/" + entry.version + "/" + 
+                                           entry.size + "/" + 
+                                           to_string(moduleData.versionInfo.at(entry.version).installedSize) + "/";
+                                d->allCompleteRefs.push_back(d->completeRef);
+                            }
 
-                                entry.description = !module.value()["description[" + localeName + "]"].empty() ? module.value()["description[" + localeName + "]"] : module.value()["description"];
-                                vector<string> versionVector;
-                                for (auto &version : module.value().items())
-                                {
-                                    if (version.key() != "name" && version.key() != "description" && version.key() != "name[" + localeName + "]" && version.key() != "description[" + localeName + "]")
-                                    {
-                                        entry.version = version.key();
-                                        if(searchId == id.key() && (entry.module == "binary" || isGetDevel))
-                                        {
-                                            versionVector.push_back(entry.version);
-                                        }
-                                        string installedSize = KMUtil::formatInstalledSize((double)version.value()["installed-size"]);
-                                        byteSize = (double)version.value()["installed-size"];
-                                        entry.size = installedSize;
-                                        entry.base = version.value()["base"].get<std::string>();
-                                        entry.runtime = version.value()["runtime"].get<std::string>();
-                                        if (isPrint)
-                                        {
-                                            d->m_format->printEntry(entry);
-                                        }
-                                    }
-                                }
-                                if (versionVector.size() > 0)
-                                {
-                                    KMVersion maxVersion = KMVersion::parse(versionVector.at(0), true);
-                                    for (const auto &version : versionVector)
-                                    {
-                                        KMVersion ver = KMVersion::parse(version, true);
+                            if (isPrint) {
+                                d->m_format->printEntry(entry);
+                            }
+                        }
 
-                                        if (maxVersion < ver)
-                                        {
-                                            maxVersion = ver;
-                                        }
-                                    }
-                                    d->completeRef = entry.channel;
-                                    d->completeRef.append("/").append(entry.arch).append("/").append(kind.key()).append("/")
-                                        // .append(entry.kind).append("/")
-                                        .append(entry.id)
-                                        .append("/")
-                                        .append(entry.module)
-                                        .append("/")
-                                        .append(maxVersion.str())
-                                        .append("/")
-                                        .append(entry.size)
-                                        .append("/")
-                                        .append(std::to_string(byteSize))
-                                        .append("/");
-                                    versionVector.clear();
+                        if (!versionVector.empty()) {
+                            KMVersion maxVersion = KMVersion::parse(versionVector.front(), false);
+                            for (const auto &version : versionVector) {
+                                KMVersion ver = KMVersion::parse(version, false);
+                                if (maxVersion < ver) {
+                                    maxVersion = ver;
                                 }
                             }
+
+                            d->completeRef = entry.channel + "/" + entry.arch + "/" + 
+                                           kindName + "/" + entry.id + "/" + 
+                                           entry.module + "/" + maxVersion.str() + "/" + 
+                                           entry.size + "/" + 
+                                           to_string(moduleData.versionInfo.at(maxVersion.str()).installedSize) + "/";
+                            d->allCompleteRefs.push_back(d->completeRef);
                         }
                     }
                 }
             }
         }
     }
-    if(isPrint)
-    {
+    
+    if (isPrint) {
         d->m_format->printFooter();
     }
-    return d->completeRef;
+    return d->allCompleteRefs;
 }
 
 bool KMParseSummaryJson::getSummaryInfo(KMPMRef &pmRef)
@@ -686,100 +864,85 @@ bool KMParseSummaryJson::getSummaryNameInfo(KMPMRef &pmRef, ModuleInfo moduleInf
 
 bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &fuzzyMatchRefs)
 {
-    string searchRef;
-    string sortSearchRef;
-    bool isSearched = false;
-
     if (d->m_isThereDbusService)
     {
         const char *dbusmethod = "GetPackageInstallStatus";
         const char *idChar = pmRef.ref.id.c_str();
         const char *dbusInterface = "com.kylin.kysdk.applicationsec.antiinstall";
-        int getDbusReturn = getDbus(dbusInterface, dbusmethod, idChar);
-        if (getDbusReturn == -1)
+        int ret = getDbus(dbusInterface, dbusmethod, idChar);
+        if (ret == -1)
         {
             d->m_isThereDbusService = false;
         }
-        if (getDbusReturn == 1)
+        if (ret == 1)
         {
             d->m_notInstallable = pmRef.ref.id;
             return false;
         }
     }
 
+    bool isSearched = false;
+    string searchPath;
+
+    auto matchVersions = [&](const auto &moduleKey, const auto &moduleData, const string &path)
+    {
+        if (pmRef.ref.module.empty())
+        {
+            if (moduleKey != "binary")
+            {
+                return false;
+            }
+        }
+        else if (moduleKey != pmRef.ref.module)
+        {
+            return false;
+        }
+        return matchVersionData(pmRef, moduleKey, moduleData, path, fuzzyMatchRefs);
+    };
+
     for (const auto &[channelKey, channelData] : d->m_summaryInfo.channelInfo)
     {
-        searchRef.clear();
-        kmlogger.debug("channelKey: %s", channelKey.c_str());
         if (!pmRef.ref.channel.empty() && channelKey != pmRef.ref.channel)
-        {
             continue;
-        }
-        string channelStr = searchRef.append(channelKey).append("/");
 
         for (const auto &[archKey, archData] : channelData.archInfo)
         {
-            searchRef = channelStr;
-            kmlogger.debug("archKey: %s", archKey.c_str());
             if (!pmRef.ref.arch.empty() && pmRef.ref.arch != archKey)
-            {
                 continue;
-            }
-            string archStr = searchRef.append(archKey).append("/");
 
             for (const auto &[kindKey, kindData] : archData.kindInfo)
             {
-                searchRef = archStr;
-                kmlogger.debug("kindKey: %s", kindKey.c_str());
                 if (!pmRef.ref.kind.empty() && pmRef.ref.kind != kindKey)
-                {
                     continue;
-                }
 
-                string kindStr = searchRef.append(kindKey).append("/");
+                if (kindKey == "depend" && pmRef.ref.module.empty())
+                {
+                    pmRef.ref.module = "devel";
+                }
 
                 for (const auto &[idKey, idData] : kindData.idInfo)
                 {
-                    searchRef = kindStr;
-                    kmlogger.debug("idKey: %s", idKey.c_str());
                     if (!pmRef.ref.id.empty() && pmRef.ref.id != idKey)
-                    {
                         continue;
-                    }
-                    if (kindKey == "depend" && pmRef.ref.module.empty())
-                    {
-                        pmRef.ref.module = "devel";
-                    }
-                    string idStr = searchRef.append(idKey).append("/");
 
                     for (const auto &[moduleKey, moduleData] : idData.moduleInfo)
                     {
-                        searchRef = idStr;
-                        kmlogger.debug("moduleKey: %s", moduleKey.c_str());
-                        if (!pmRef.ref.module.empty() && pmRef.ref.module != moduleKey)
+                        searchPath = channelKey + "/" + archKey + "/" + kindKey + "/" + idKey + "/" + moduleKey + "/";
+
+                        if (matchVersions(moduleKey, moduleData, searchPath))
                         {
-                            continue;
+                            isSearched = true;
+                            pmRef.ref.kind = kindKey;
                         }
-
-                        // module 为空时, 匹配所有 binary 模块
-                        if (pmRef.ref.module.empty() && moduleKey != "binary")
-                        {
-                            continue;
-                        }
-
-                        string moduleStr = searchRef.append(moduleKey).append("/");
-                        pmRef.ref.kind = kindKey;
-
-                        isSearched = matchVersionData(pmRef, moduleKey, moduleData, moduleStr, fuzzyMatchRefs);
                     }
                 }
             }
         }
     }
 
-    if (isSearched == false)
+    if (!isSearched)
     {
-        d->m_notFind.push_back(pmRef.ref.id);
+        d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
     }
 
     return isSearched;
@@ -797,7 +960,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
         if (!getMaxVersionStrFlag)
         {
-            d->m_notFind.push_back(pmRef.ref.id);
+            d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
             return isSearched;
         }
 
@@ -936,7 +1099,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
     if (isSearched == false)
     {
-        d->m_notFind.push_back(pmRef.ref.id);
+        d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
     }
 
     return isSearched;
@@ -972,9 +1135,9 @@ bool KMParseSummaryJson::currentFuzzyRefIsInstalled(KMPMRef &pmRef)
             installedVersion = KMVersion::parse(ref.version, false);
             if (ref.kind == "base" || ref.kind == "runtime" || ref.kind == "depend")
             {
-                if (installedVersion.getMajor() == currentVersion.getMajor() && installedVersion.getMinor() == currentVersion.getMinor())
+                if (installedVersion.getMajor() == currentVersion.getMajor())
                 {
-                    if (installedVersion.getPatch() >= currentVersion.getPatch())
+                    if (installedVersion >= currentVersion)
                     {
                         isInstalled = true;
                         break;
@@ -1094,12 +1257,12 @@ std::string KMParseSummaryJson::getNotInstallable()
 
 vector<std::string> KMParseSummaryJson::getNotFind()
 {
-    return d->m_notFind;
+    return d->m_vecNotFoundAppid;
 }
 
 bool KMParseSummaryJson::clearNotInstallable()
 {
-    d->m_notFind.clear();
+    d->m_vecNotFoundAppid.clear();
     d->m_notInstallable = "";
     return true;
 }

@@ -371,7 +371,15 @@ fs::path KMFolder::getDeployBasePath(const KMRef &ref)
 
 fs::path KMFolder::getHomePath()
 {
-    return fs::path(getenv("HOME"));
+    auto home = getenv("HOME");
+    if (home == nullptr)
+    {
+        if (getuid() == 0)
+        {
+            return fs::path("/root");
+        }
+    }
+    return fs::path(home);
 }
 
 fs::path KMFolder::getUserDataPath()

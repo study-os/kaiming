@@ -8,8 +8,6 @@
 
 #include "KMRunnerOptions.h"
 
-#include <unordered_set>
-
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
 

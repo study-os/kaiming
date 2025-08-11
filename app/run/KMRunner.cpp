@@ -8,12 +8,7 @@
 
 #include "KMRunner.h"
 
-#include <pwd.h>
-#include <grp.h>
 #include <unistd.h>
-#include <unordered_set>
-#include <type_traits>
-#include <sys/mount.h>
 #include <sys/utsname.h>
 #include <uuid/uuid.h>
 
@@ -25,14 +20,15 @@
 #include "common/KMContainer.h"
 #include "common/KMLogger.h"
 #include "common/KMUtil.h"
+#include "common/KMUnixSocketServer.h"
+#include "common/KMOverlay.h"
 
 REGISTER_SUBCOMMAND_DYNCREATE(run, KMRunner)
 
 class KMRunner::Private
 {
 public:
-    int configFlag;
-    int indexFlag;
+    int indexFlag = 0; // 0 代表默认值 1 代表true 2 代表false
     std::string appId;
     std::string appDir;
     std::string baseDir;
@@ -44,30 +40,37 @@ public:
     std::string runDir;
     std::string containerId;
     std::string homeDir;
+    std::string version;
+    std::string sockPath;
+    std::string pulseSocket;
     std::vector<std::string> commandArgs;
     std::vector<std::string> infoCommands;
+    std::vector<std::string> envs;
     std::map<std::string, std::string> infoEnvs;
     std::unique_ptr<KMContainer> container;
     std::unique_ptr<KMRunnerOptions> options;
     Permissions perms;
     Annotations annotations;
+    KMUnixSocketServer server;
 };
 
 static const std::vector<int> defCap = {
     CAP_CHOWN,
-    CAP_DAC_OVERRIDE,
-    CAP_FSETID,
+    CAP_DAC_READ_SEARCH,
     CAP_FOWNER,
+    CAP_FSETID,
     CAP_MKNOD,
-    CAP_NET_RAW,
+    CAP_KILL,
     CAP_SETGID,
     CAP_SETUID,
     CAP_SETFCAP,
     CAP_SETPCAP,
     CAP_NET_BIND_SERVICE,
+    CAP_NET_ADMIN,
+    CAP_NET_RAW,
+    CAP_SYS_RAWIO,
     CAP_SYS_CHROOT,
-    CAP_SYS_ADMIN,
-    CAP_KILL
+    CAP_SYS_ADMIN
 };
 
 static const std::vector<int> allCap = {
@@ -162,9 +165,10 @@ bool KMRunner::parseArgs(int argc, char **argv)
 
     for (auto &arg : d_ptr->options->getArgs())
     {
+        std::string completeArg = "\"" + arg + "\"";
         if (!d_ptr->options->isFileWarding())
         {
-            d_ptr->commandArgs.emplace_back(arg);
+            d_ptr->commandArgs.emplace_back(completeArg);
             continue;
         }
 
@@ -173,10 +177,10 @@ bool KMRunner::parseArgs(int argc, char **argv)
             continue;
         }
 
-        d_ptr->commandArgs.emplace_back(arg);
+        d_ptr->commandArgs.emplace_back(completeArg);
     }
 
-    kmlogger.info("start app %s", d_ptr->appId.c_str());
+    KMDebug("start app " + d_ptr->appId);
 
     return true;
 }
@@ -199,55 +203,157 @@ bool KMRunner::start()
         return false;
     }
 
+    if (!setupInterTty())
+    {
+        KMError("setup inter tty failed");
+        return false;
+    }
+
     if (!assembleCommand())
     {
         KMError("assemble command failed");
         return false;
     }
 
-    // 判断是否已经运行,若已经运行则进入已运行的容器环境内运行
-    if (std::string containerID; KMRunnerOnce::isAlreadyRun(d_ptr->appId, containerID) && KMRunnerOnce::runOnce(containerID, d_ptr->runCommands))
+    if (!assembleProcEnv())
     {
+        KMError("assemble process env failed");
+        return false;
+    }
+
+    // 试用模式处理
+    if (isTrialMode())
+    {
+        std::string cmd = "/opt/kaiming-tools/bin/trialmode.sh " + d_ptr->appDir + " " + d_ptr->runtimeDir + " " + d_ptr->baseDir + " " + KMUtil::getLibraryDir() + " " + d_ptr->runCommands;
+        int ret = system(cmd.c_str());
+        if (ret != 0)
+        {
+            KMError("Failed to run trial mode");
+            return false;
+        }
         return true;
     }
 
+    // 判断是否已经运行,若已经运行则进入已运行的容器环境内运行
+    if (KMRunnerOnce::run(d_ptr->appId, d_ptr->runCommands, d_ptr->sockPath, d_ptr->envs))
+    {
+        return d_ptr->server.wait();
+    }
+
+    // 挂载base/runtime/app
     if (!mountLayers())
     {
         KMError("mount layers failed");
         return false;
     }
 
+    // 挂载基础环境
     if (!mountBase())
     {
         KMError("mount others failed");
         return false;
     }
 
+    // 挂载数据目录
     if (!mountData())
     {
         KMError("mount data failed");
         return false;
     }
 
+    // 挂载gpu显卡驱动
+    if (!mountGpu())
+    {
+        KMError("mount gpu failed");
+        return false;
+    }
+
+    // 处理二进制依赖
+    if (!mountDepandApps())
+    {
+        KMError("mount depend apps failed");
+        return false;
+    }
+
+    // 权限管控
     if (!permissionControl())
     {
         KMError("permission control failed");
         return false;
     }
 
+    // 处理运行参数
     if (!setProcessCmd())
     {
         KMError("set process failed");
         return false;
     }
 
-    // run函数参数是wait(true阻塞等待，false不阻塞),与detach相反
-    if (!d_ptr->container->run(!d_ptr->options->isDetach()))
+    // 运行
+    if (!run())
     {
+        KMError("kaiming run failed");
         return false;
     }
 
     return true;
+}
+
+/**
+ * @brief 设置交互tty
+ * @return true 成功 false 失败
+ */
+bool KMRunner::setupInterTty()
+{
+    // wait(true阻塞等待，false不阻塞),与detach相反
+    if (!d_ptr->options->isDetach())
+    {
+        d_ptr->container->setProcessTerminal(true);
+        startUnixSocketServer();
+    }
+
+    return true;
+}
+
+/**
+ * @brief 运行
+ * @return true 成功 false 失败
+ */
+bool KMRunner::run()
+{
+    std::string runDir, containerId, crunDir, cmd;
+    if (!d_ptr->container->preRun(runDir, containerId))
+    {
+        return false;
+    }
+
+    cmd = assembleRunCommand(containerId, runDir);
+    if (!KMRunnerOnce::runCmd(cmd))
+    {
+        d_ptr->server.stop();
+        return false;
+    }
+
+    // 等待 socket server 完成
+    return d_ptr->server.wait();
+}
+
+/**
+ * @brief 构建run参数
+ * @param containerId 容器ID
+ * @param runDir 运行目录
+ * @return 返回 std::string类型的cmd字符串
+ */
+std::string KMRunner::assembleRunCommand(const std::string &containerId, const std::string &runDir)
+{
+    std::string cmd;
+    cmd.append("run --detach");
+    if (!d_ptr->sockPath.empty())
+    {
+        cmd.append(" --console-socket=").append(d_ptr->sockPath);
+    }
+    cmd.append(" -b ").append(runDir).append(" ").append(containerId);
+    return cmd;
 }
 
 /**
@@ -293,6 +399,12 @@ bool KMRunner::getLayersDirs()
         return false;
     }
 
+    if (!ref.getVersion(d_ptr->version))
+    {
+        KMError("get version failed");
+        return false;
+    }
+
     if (!ref.getCommands(d_ptr->infoCommands))
     {
         KMError("get commands failed");
@@ -310,8 +422,23 @@ bool KMRunner::getLayersDirs()
     // 获取自定义字段
     d_ptr->annotations = ref.getAnnotations();
 
-    kmlogger.info("app dir [%s], base dir: [%s], runtime dir: [%s]", d_ptr->appDir.c_str(), d_ptr->baseDir.c_str(), d_ptr->runtimeDir.c_str());
+    KMDebug("app dir: " + d_ptr->appDir + ", base dir: " + d_ptr->baseDir + ", runtime dir: " + d_ptr->runtimeDir);
+
     return true;
+}
+
+bool KMRunner::isTrialMode()
+{
+    std::ifstream cmdline("/proc/cmdline");
+    if (!cmdline.is_open())
+    {
+        KMError("failed to open /proc/cmdline");
+        return false;
+    }
+
+    std::string line;
+    std::getline(cmdline, line);
+    return line.find("live") != std::string::npos;
 }
 
 /**
@@ -334,16 +461,16 @@ bool KMRunner::ensureAppDataDir()
     std::error_code ec;
     fs::path appDataPath(d_ptr->appDataPath);
 
-    if (!fs::exists(appDataPath) && !fs::create_directories(appDataPath, ec))
+    if (!fs::exists(appDataPath, ec) && !fs::create_directories(appDataPath, ec))
         return false;
 
-    if (!fs::exists(appDataPath / "hostcache") && !fs::create_directories(appDataPath / "hostcache", ec))
+    if (!fs::exists(appDataPath / "hostcache", ec) && !fs::create_directories(appDataPath / "hostcache", ec))
         return false;
 
-    if (!fs::exists(appDataPath / "upperdir") && !fs::create_directories(appDataPath / "upperdir", ec))
+    if (!fs::exists(appDataPath / "upperdir", ec) && !fs::create_directories(appDataPath / "upperdir", ec))
         return false;
 
-    if (!fs::exists(appDataPath / "workdir") && !fs::create_directories(appDataPath / "workdir", ec))
+    if (!fs::exists(appDataPath / "workdir", ec) && !fs::create_directories(appDataPath / "workdir", ec))
         return false;
 
     return true;
@@ -360,10 +487,9 @@ bool KMRunner::getAppDataPath()
 }
 
 /**
- * @brief 挂载app,base,runtime目录
- * @return true 成功 false 失败
+ *@brief 设置容器annotation信息
  */
-bool KMRunner::mountLayers()
+void KMRunner::setAnnotationInfo()
 {
     d_ptr->container->setAppID(d_ptr->appId);
     d_ptr->container->setBaseDir(d_ptr->baseDir);
@@ -371,14 +497,18 @@ bool KMRunner::mountLayers()
     d_ptr->container->addAnnotation("kaiming.app.dir", d_ptr->appDir);
     d_ptr->container->addAnnotation("kaiming.base.dir", d_ptr->baseDir);
     d_ptr->container->addAnnotation("kaiming.runtime.dir", d_ptr->runtimeDir);
+}
 
-    // 多个挂载不能使用同一upperdir,workdir,否则会导致未知风险问题
-    std::string upperdir = d_ptr->appDataPath + "/upperdir";
-    std::string workdir = d_ptr->appDataPath + "/workdir";
+/**
+ * @brief 挂载app,base,runtime目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountLayers()
+{
+    setAnnotationInfo();
 
-    /* mount overlayfs
-       /proc /sys /dev /run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
-       /media /cdrom /mnt /home /root 属于数据保存目录，无需叠加 */
+    /* mount overlayfs /proc /sys /dev /run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
+        /media /cdrom /mnt /home /root 属于数据保存目录，无需叠加  */
     std::vector<std::string> ovlDir = { "/usr", "/lib", "/lib32", "/lib64", "/bin", "/sbin", "/etc" };
     for (auto &entry : fs::directory_iterator(d_ptr->baseDir + "/files"))
     {
@@ -390,29 +520,38 @@ bool KMRunner::mountLayers()
         string dir = string("/") + entry.path().filename().string();
         if (std::find(ovlDir.begin(), ovlDir.end(), dir) != ovlDir.end())
         {
-            overlayDir(dir, false);
+            overlayDir(dir);
         }
     }
 
-    std::vector<std::string> options = { "rbind", "rprivate" };
-    std::string type = "bind";
-    std::string appDir = d_ptr->appDir + string("/files");
-    if (fs::exists(appDir))
+    // 叠加share目录
+    if (!overlayShare())
     {
-        if (d_ptr->annotations.sysapp)
+        KMError("overlay share failed");
+        return false;
+    }
+    // 创建usr子目录软连接
+    createUsrSymlinkSubdir("share", "/share");
+    createUsrSymlinkSubdir("lib", "/lib");
+    createUsrSymlinkSubdir("lib32", "/lib32");
+    createUsrSymlinkSubdir("lib64", "/lib64");
+    createUsrSymlinkSubdir("bin", "/bin");
+    createUsrSymlinkSubdir("sbin", "/sbin");
+
+    std::error_code ec;
+    std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string appDir = d_ptr->appDir + string("/files");
+    if (fs::exists(appDir, ec))
+    {
+        // 使用app数据配置目录
+        std::vector<std::string> dirs = { "/opt", "/var", "/srv" };
+        for (auto dir : dirs)
         {
-            // 使用app数据配置目录
-            std::vector<std::string> configDirs = { "/opt", "/var", "/srv" };
-            for (auto dir : configDirs)
-            {
-                std::string configDir = appDir + dir;
-                if (fs::exists(configDir))
-                {
-                    d_ptr->container->addMount(Mount{ .source = configDir, .destination = dir, .type = type, .options = options });
-                }
-            }
+            std::string srcDir = appDir + dir;
+            mountDir(srcDir, dir, type, options);
         }
-        else
+        if (!d_ptr->annotations.sysapp)
         {
             // 按照标准规范绑定挂载目录
             std::string dstDir = "/opt/apps/" + d_ptr->appId + "/files";
@@ -420,23 +559,89 @@ bool KMRunner::mountLayers()
         }
     }
 
-    // 持久化存储,每个app都需要家目录需创建一些必要的空目录,存放自己的配置文件等
+    // 持久化存储家目录
+    PerStorageHome();
+
+    return true;
+}
+
+/**
+ * @brief 创建usr子目录软连接
+ * @param link 软连接文件
+ * @param target 软连接目标
+ * @return true 成功 false 失败
+ */
+void KMRunner::createUsrSymlinkSubdir(const std::string &link, const std::string &target)
+{
+    // 创建挂载软连接
+    std::error_code ec;
+    std::string linkDir = d_ptr->appDataPath + "/upperdir/usr/" + link;
+    if (fs::is_symlink(linkDir, ec))
     {
-        std::string homedir = d_ptr->appDataPath + string("/hostcache") + d_ptr->homeDir;
-        if (!fs::exists(homedir))
+        return;
+    }
+
+    if (fs::is_directory(linkDir, ec))
+    {
+        fs::remove_all(linkDir, ec);
+    }
+
+    fs::create_symlink(target, linkDir, ec);
+}
+
+/**
+ * @brief 持久化存储家目录信息
+ * @return true 成功 false 失败
+ */
+bool KMRunner::PerStorageHome()
+{
+    // 持久化存储,每个app都需要家目录需创建一些必要的空目录,存放自己的配置文件等
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string type = "bind";
+    uid_t uid = getuid();
+    if (uid == 0)
+    {
+        // root级服务需要可以访问home,run目录
+        mountDir("/home", "/home", type, options);
+        mountDir(d_ptr->homeDir, d_ptr->homeDir, type, options);
+        return true;
+    }
+
+    if (d_ptr->perms.all)
+    {
+        mountDir(d_ptr->homeDir, d_ptr->homeDir, type, options);
+        return true;
+    }
+
+    std::error_code ec;
+    std::string homedir = d_ptr->appDataPath + string("/hostcache") + d_ptr->homeDir;
+    if (!fs::exists(homedir, ec))
+    {
+        std::vector<std::string> dirs = { ".config", ".local", ".log" };
+        for (auto const &dir : dirs)
         {
-            std::vector<std::string> dirs = { ".config", ".local", ".log", ".cache" };
-            for (auto const &dir : dirs)
+            std::string src = homedir + string("/") + dir;
+            if (!fs::exists(src, ec))
             {
-                std::string src = homedir + string("/") + dir;
-                if (!fs::exists(src))
-                {
-                    std::error_code ec;
-                    fs::create_directories(src, ec);
-                }
+                fs::create_directories(src, ec);
             }
         }
-        d_ptr->container->addMount(Mount{ .source = homedir, .destination = d_ptr->homeDir, .type = type, .options = options });
+    }
+    d_ptr->container->addMount(Mount{ .source = homedir, .destination = d_ptr->homeDir, .type = type, .options = options });
+
+    // 绑定用户目录,服务级进程不需要绑定xdg规范目录
+    if (d_ptr->perms.xdgUserDirs)
+    {
+        // 绑定userdir指定目录
+        std::vector<std::string> userDirs = { "桌面", "视频", "音乐", "文档", "图片", "公共", "下载", "模板" };
+        for (auto const &subdir : userDirs)
+        {
+            std::string userdir = d_ptr->homeDir + string("/") + subdir;
+            if (fs::exists(userdir, ec))
+            {
+                d_ptr->container->addMount(Mount{ .source = userdir, .destination = userdir, .type = type, .options = options });
+            }
+        }
     }
 
     return true;
@@ -448,12 +653,6 @@ bool KMRunner::mountLayers()
  */
 bool KMRunner::setProcessCmd()
 {
-    if (!assembleProcEnv())
-    {
-        KMError("assemble process env failed");
-        return false;
-    }
-
     if (!setProcessCmdArgs())
     {
         KMError("set process command failed");
@@ -475,19 +674,15 @@ bool KMRunner::setProcessCmd()
 }
 
 /**
-  * @brief 挂载运行结束需要清除的目录
-  * @return true 成功 false 失败
-  */
-bool KMRunner::mountCleanDir()
+ * @brief 挂载运行启动程序
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountStartsh()
 {
     string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
-    std::string dst = "/crun";
-    uid_t uid = getuid();
-    std::string src = (uid == 0) ? std::string("/run/crun") : std::string("/run/user/") + to_string(uid) + "/crun";
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    dst = "/opt/apps/kaiming/bin/" + d_ptr->appId;
-    src = "/opt/kaiming-tools/bin/start.sh";
+    std::string dst = "/opt/apps/kaiming/bin/" + d_ptr->appId;
+    std::string src = "/opt/kaiming-tools/bin/start.sh";
     d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
     return true;
 }
@@ -498,7 +693,15 @@ bool KMRunner::mountCleanDir()
  */
 bool KMRunner::setProcessCmdArgs()
 {
-    d_ptr->container->setProcessCwd(d_ptr->homeDir);
+    std::string cwd;
+    if (KMUtil::getCwdDir(cwd))
+    {
+        d_ptr->container->setProcessCwd(cwd);
+    }
+    else
+    {
+        d_ptr->container->setProcessCwd(d_ptr->homeDir);
+    }
 
     if (d_ptr->runCommands.empty())
     {
@@ -506,10 +709,18 @@ bool KMRunner::setProcessCmdArgs()
         return false;
     }
 
-    bool isDetach = d_ptr->options->isDetach();
     d_ptr->container->genRunDir(d_ptr->runDir, d_ptr->containerId);
-    std::vector<string> args = { "/bin/bash", "--login", "-e", "-c" };
-    std::string additionalCommand = "/opt/apps/kaiming/bin/" + d_ptr->appId + " " + d_ptr->appId + " " + d_ptr->containerId + " " + std::to_string(isDetach) + " " + d_ptr->runCommands;
+
+    int polkit = 0;
+    std::error_code ec;
+    std::string polkitDir = d_ptr->appDir + "/entries/share/polkit-1/actions";
+    if (d_ptr->annotations.polkit || (fs::exists(polkitDir, ec) && !fs::is_empty(polkitDir, ec)))
+    {
+        polkit = 1;
+    }
+
+    std::vector<string> args = { "/bin/bash", "-c" };
+    std::string additionalCommand = "/opt/apps/kaiming/bin/" + d_ptr->appId + " " + d_ptr->appId + " " + std::to_string(polkit) + " " + d_ptr->runCommands;
     args.emplace_back(additionalCommand);
     d_ptr->container->setProcessArgs(args);
 
@@ -528,19 +739,10 @@ bool KMRunner::privileged()
         return true;
     }
 
-    if (getuid() != 0)
-    {
-        return true;
-    }
-
-    //去除user命名空间才能插入ko,fanotify等功能
+    // 去除user命名空间才能插入ko,fanotify等功能
     d_ptr->container->rmNameSpace("user");
 
-    if (!setProcessCap(allCap))
-    {
-        KMError("privilege capability failed");
-        return false;
-    }
+    setProcessCap(allCap);
 
     return true;
 }
@@ -556,7 +758,12 @@ bool KMRunner::setProcessCap(const std::vector<int> &cap)
     d_ptr->container->setProcessBoundingCapabilities(cap);
     d_ptr->container->setProcessAmbientCapabilities(cap);
     d_ptr->container->setProcessEffectiveCapabilities(cap);
-    d_ptr->container->setProcessInheritableCapabilities(cap);
+
+    if (d_ptr->annotations.privilege)
+    {
+        d_ptr->container->setProcessInheritableCapabilities(cap);
+    }
+
     d_ptr->container->setProcessPermittedCapabilities(cap);
 
     return true;
@@ -612,44 +819,88 @@ bool KMRunner::assembleProcEnv()
     }
 
     // 设置开明需要的环境变量
+    std::error_code ec;
     std::map<std::string, std::string> newEnvs;
-    auto sessionAddress = getenv("DBUS_SESSION_BUS_ADDRESS");
-    string session = (sessionAddress == nullptr) ? string("unix:path=") + string("/run/user/") + to_string(getuid()) + string("/bus") : string(sessionAddress);
-    newEnvs["DBUS_SESSION_BUS_ADDRESS"] = session;
-
     auto sysAddress = getenv("DBUS_SYSTEM_BUS_ADDRESS");
     if (sysAddress != nullptr)
     {
         newEnvs["DBUS_SYSTEM_BUS_ADDRESS"] = string(sysAddress);
     }
-    else if (fs::exists(string("/run/dbus/system_bus_socket")))
+    else if (fs::exists("/run/dbus/system_bus_socket", ec))
     {
         newEnvs["DBUS_SYSTEM_BUS_ADDRESS"] = string("unix:path=/run/dbus/system_bus_socket");
     }
 
-    auto homeDir = d_ptr->homeDir;
-    string xauthFile;
-    auto pXauthFile = getenv("XAUTHORITY");
-    if (pXauthFile != nullptr && fs::exists(pXauthFile))
+    if (uid_t loginuid; getLoginUid(loginuid))
     {
-        xauthFile = string(pXauthFile);
+        auto sessionAddress = getenv("DBUS_SESSION_BUS_ADDRESS");
+        string session = (sessionAddress == nullptr) ? string("unix:path=") + string("/run/user/") + to_string(loginuid) + string("/bus") : string(sessionAddress);
+        newEnvs["DBUS_SESSION_BUS_ADDRESS"] = session;
+
+        newEnvs["XDG_RUNTIME_DIR"] = string("/run/user/") + to_string(loginuid);
+
+        std::string pulseDir = string("/run/user/") + to_string(loginuid) + "/pulse";
+        std::string pulseSocket = pulseDir + "/native";
+        if (!fs::exists(pulseSocket, ec))
+        {
+            if (fs::exists("/var/run/pulse/native", ec))
+            {
+                pulseSocket = "/var/run/pulse/native";
+            }
+            else
+            {
+                pulseSocket = "";
+            }
+        }
+
+        if (!pulseSocket.empty())
+        {
+            d_ptr->pulseSocket = pulseSocket;
+            string configPath = KMFolder::getPulseRuntimePath() / "config";
+            newEnvs["PULSE_SERVER"] = pulseSocket;
+            newEnvs["PULSE_CLIENTCONFIG"] = configPath;
+        }
+
+        auto homeDir = d_ptr->homeDir;
+        string xauthFile;
+        auto pXauthFile = getenv("XAUTHORITY");
+        if (pXauthFile != nullptr && fs::exists(pXauthFile, ec))
+        {
+            xauthFile = string(pXauthFile);
+        }
+        else
+        {
+            xauthFile = homeDir + string("/.Xauthority");
+        }
+        newEnvs["XAUTHORITY"] = xauthFile;
+
+        auto pXdgDataHome = getenv("XDG_DATA_HOME");
+        std::string XDGDataHome = pXdgDataHome == nullptr ? (homeDir + string("/.local/share")) : string(pXdgDataHome);
+        newEnvs["XDG_DATA_HOME"] = XDGDataHome;
+        newEnvs["XDG_CONFIG_HOME"] = homeDir + string("/.config");
+        newEnvs["XDG_CACHE_HOME"] = homeDir + string("/.cache");
+        newEnvs["XDG_STATE_HOME"] = homeDir + string("/.local/state");
+    }
+
+    if (isatty(fileno(stdin)) == 1)
+    {
+        if (std::string appDesktopPath = string("/opt/kaiming/exports/share/applications/") + d_ptr->appId + ".desktop"; fs::exists(appDesktopPath, ec))
+        {
+            newEnvs["PANSHI_APP_DESKTOP"] = appDesktopPath;
+        }
+        else if (appDesktopPath = string("/opt/kaiming/share/applications/") + d_ptr->appId + ".desktop"; fs::exists(appDesktopPath, ec))
+        {
+            newEnvs["PANSHI_APP_DESKTOP"] = appDesktopPath;
+        }
     }
     else
     {
-        xauthFile = homeDir + string("/.Xauthority");
-    }
-    newEnvs["XAUTHORITY"] = xauthFile;
-    newEnvs["XDG_RUNTIME_DIR"] = string("/run/user/") + to_string(getuid());
-    auto pXdgDataHome = getenv("XDG_DATA_HOME");
-    std::string XDGDataHome = pXdgDataHome == nullptr ? (homeDir + string("/.local/share")) : string(pXdgDataHome);
-    newEnvs["XDG_DATA_HOME"] = XDGDataHome;
-    newEnvs["XDG_CONFIG_HOME"] = homeDir + string("/.config");
-    newEnvs["XDG_CACHE_HOME"] = homeDir + string("/.cache");
-    newEnvs["XDG_STATE_HOME"] = homeDir + string("/.local/state");
-
-    if (std::string appDesktopPath = string("/opt/kaiming/exports/share/applications/") + d_ptr->appId + string(".desktop"); std::filesystem::exists(appDesktopPath))
-    {
-        newEnvs["PANSHI_APP_DESKTOP"] = appDesktopPath;
+        auto desktopFile = getenv("GIO_LAUNCHED_DESKTOP_FILE");
+        if (desktopFile != nullptr)
+        {
+            newEnvs["PANSHI_APP_DESKTOP"] = string(desktopFile);
+            newEnvs["GIO_LAUNCHED_DESKTOP_FILE"] = string(desktopFile);
+        }
     }
 
     // 设置Display
@@ -663,21 +914,34 @@ bool KMRunner::assembleProcEnv()
         newEnvs["DISPLAY"] = string(":0");
     }
 
+    // 设置SessionManager环境变量
+    auto sessionManagerEnv = getenv("SESSION_MANAGER");
+    if (sessionManagerEnv != nullptr)
+    {
+        newEnvs["SESSION_MANAGER"] = std::string(sessionManagerEnv);
+    }
+
+    // 设置Version环境变量
+    newEnvs["APP_VERSION"] = d_ptr->version;
+
     // 主要编包环境变量
     newEnvs["KAIMING_ID"] = d_ptr->appId;
 
     // 增加QT相关环境变量
     newEnvs["QML2_IMPORT_PATH"] = string("/lib64/qml:") + string("/lib/qml");
-    newEnvs["QT_PLUGIN_PATH"] = string("/lib64/plugins:") + string("/lib/plugins:") + string("/lib/x86_64-linux-gnu/qt5/plugins/");
-    newEnvs["__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS"] = string("/etc/egl/egl_external_platform.d:"
-                                                            "/usr/lib/x86_64-linux-gnu/GL/egl/egl_external_platform.d:"
-                                                            "/usr/share/egl/egl_external_platform.d");
+    std::string platLibDir = std::string("/usr/lib/") + KMUtil::getLibraryDir();
+    newEnvs["QT_PLUGIN_PATH"] = string("/lib64/plugins:") + string("/lib/plugins:") + string(platLibDir + "/qt5/plugins/");
+    std::string glExtendDir = string("/etc/egl/egl_external_platform.d:") + platLibDir + "/GL/egl/egl_external_platform.d:" + "/usr/share/egl/egl_external_platform.d";
+    newEnvs["__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS"] = glExtendDir;
 
     // 增加XDG相关环境变量
     std::string xdgConfig = string("/opt/apps/") + d_ptr->appId + string("/files/etc/xdg");
     std::string xdgData = string("/opt/apps/") + d_ptr->appId + string("/files/share");
     newEnvs["XDG_CONFIG_DIRS"] = xdgConfig + string(":/etc/xdg:/etc/xdg/xdg-ukui");
     newEnvs["XDG_DATA_DIRS"] = xdgData + string(":/usr/share:/usr/local/share:/usr/share/ukui:/share:/run/host/share:/run/host/local-share:/run/host/user-share");
+
+    newEnvs["QT_ACCESSIBILITY"] = "1";
+    newEnvs["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "1";
 
     // 增加app应用中的环境变量
     std::map<std::string, std::string> infoEnvs = d_ptr->infoEnvs;
@@ -703,6 +967,9 @@ bool KMRunner::assembleProcEnv()
             }
         }
     }
+
+    // 后续的PATH和LD_LIBRARY_PATH不能完全被用户设置的替换
+    newEnvs.clear();
 
     // 设置PATH环境变量
     std::string valueOfpath;
@@ -732,13 +999,8 @@ bool KMRunner::assembleProcEnv()
         }
     }
 
-    std::string archLdPath = std::string("/usr/lib/") + d_ptr->arch + "-linux-gnu";
     std::string defLibraryPath = "/usr/lib:/lib:/usr/local/lib:/usr/lib64:/usr/lib32:/lib64:/lib32";
-    if (valueOfldlibrarypath.empty())
-    {
-        defLibraryPath.append(":").append(archLdPath);
-    }
-    else
+    if (!valueOfldlibrarypath.empty())
     {
         defLibraryPath = valueOfldlibrarypath + ":" + defLibraryPath;
     }
@@ -749,18 +1011,19 @@ bool KMRunner::assembleProcEnv()
         newEnvs["LD_LIBRARY_PATH"] = standard + defLibraryPath;
     }
 
-    // 更新环境变量
+    // 更新环境变量,主要修改PATH和LD_LIBRARY_PATH
     for (const auto &[k, v] : newEnvs)
     {
         envs[k] = v;
     }
-    std::vector<string> dedupEnvs;
+
+    // 修改环境变量格式
     for (const auto &[k, v] : envs)
     {
-        dedupEnvs.emplace_back(k + "=" + v);
+        d_ptr->envs.emplace_back(k + "=" + v);
     }
 
-    d_ptr->container->setProcessEnv(dedupEnvs);
+    d_ptr->container->setProcessEnv(d_ptr->envs);
 
     return true;
 }
@@ -775,71 +1038,66 @@ bool KMRunner::mountBase()
     std::vector<std::string> options;
 
     dst = string("/proc");
-    src = string("proc");
-    type = string("proc");
-    options = { "nosuid", "noexec", "nodev" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type });
-
-    // tmp目录下的临时文件可能会需要执行，所以去掉noexec选项
-    dst = string("/tmp");
-    src = string("/tmp");
+    src = string("/proc");
     type = string("bind");
     options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-
-    dst = string("/sys");
-    src = string("tmpfs");
-    type = string("tmpfs");
-    options = { "nodev", "nosuid", "noexec" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-
-    dst = string("/sys");
-    src = string("/sys");
-    type = string("bind");
-    options = { "rbind", "rprivate" };
-    if (fs::exists(src))
-    {
-        d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    }
-
-    dst = string("/var/tmp");
-    src = string("/var/tmp");
-    type = string("bind");
-    options = { "rbind", "rprivate" };
-    if (fs::exists(src))
-    {
-        d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    }
-
-    dst = string("/sys/fs/cgroup");
-    src = string("cgroup");
-    type = string("cgroup");
-    options = { "nodev", "nosuid", "noexec" };
     d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 
     dst = string("/proc/self/ns/user");
     src = string("/run/.userns");
     options = { "rbind", "ro", "rprivate" };
-    if (fs::exists(src))
-    {
-        d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    }
+    mountDir(src, dst, type, options);
 
-    dst = string("/etc/timezone");
-    src = string("/var/db/zoneinfo");
-    if (fs::exists(src))
-    {
-        d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    }
+    dst = string("/tmp");
+    src = string("/tmp");
+    type = string("bind");
+    options = { "rbind", "rprivate" };
+    mountDir(src, dst, type, options);
+
+    dst = string("/sys");
+    src = string("/sys");
+    type = string("bind");
+    options = { "rbind", "rprivate" };
+    mountDir(src, dst, type, options);
 
     // 解决udev管控信息
     src = string("/run/udev");
     dst = string("/run/udev");
     options = { "rbind", "rprivate" };
-    if (fs::exists(src))
-    {
-        d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
-    }
+    mountDir(src, dst, type, options);
+
+    // 解决systemd信息
+    src = string("/run/systemd");
+    dst = string("/run/systemd");
+    options = { "rbind", "rprivate" };
+    mountDir(src, dst, type, options);
+
+    // 挂载用户运行信息
+    src = string("/run/user/") + std::to_string(getuid());
+    dst = src;
+    options = { "rbind", "rprivate" };
+    mountDir(src, dst, type, options);
+
+    return true;
+}
+
+/**
+ * @brief 挂载var基础目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountVar()
+{
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string type = "bind";
+
+    // 挂载var临时目录
+    mountDir("/var/tmp", "/var/tmp", type, options);
+
+    // 挂载var缓存目录
+    mountDir("/var/cache", "/var/cache", type, options);
+
+    // 挂载var日志目录
+    mountDir("/var/log", "/var/log", type, options);
 
     return true;
 }
@@ -857,11 +1115,11 @@ bool KMRunner::mountDev()
     src = string("/dev");
     type = string("bind");
     options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
+    mountDir(src, dst, type, options);
 
-    if ((d_ptr->perms.all || d_ptr->perms.microphone) && !mountPulseaudio())
+    if ((d_ptr->perms.all || d_ptr->perms.microphone) && (!mountPulseaudio() || !mountAlsa()))
     {
-        KMError("mount pulseaudio failed");
+        KMError("mount audio config failed");
         return false;
     }
 
@@ -892,6 +1150,7 @@ bool KMRunner::mountDev()
                 if (dev.find(control) != string::npos)
                 {
                     isControlDevice = true;
+                    break;
                 }
             }
             if (!isControlDevice)
@@ -912,14 +1171,11 @@ bool KMRunner::mountDev()
  */
 bool KMRunner::permDev(std::string const &dev)
 {
-    if (!fs::exists(d_ptr->appDataPath + string("/dev")))
+    std::error_code ec;
+    std::string devDir = d_ptr->appDataPath + "/upperdir/dev";
+    if (!fs::exists(devDir, ec))
     {
-        std::error_code ec;
-        fs::create_directories(d_ptr->appDataPath + string("/dev"), ec);
-        if (ec)
-        {
-            KMError("create dev directory failed: " + ec.message());
-        }
+        fs::create_directories(devDir, ec);
     }
 
     std::string overDir;
@@ -932,10 +1188,13 @@ bool KMRunner::permDev(std::string const &dev)
     }
     else
     {
-        std::string overDir = d_ptr->appDataPath + dev;
-        std::ofstream ofs(overDir, std::ios::out);
-        ofs << "" << std::endl;
-        ofs.close();
+        std::string overDir = d_ptr->appDataPath + "/upperdir" + dev;
+        if (!fs::exists(overDir, ec))
+        {
+            std::ofstream ofs(overDir, std::ios::out);
+            ofs << "" << std::endl;
+            ofs.close();
+        }
         options = { "rbind", "rprivate" };
         d_ptr->container->addMount(Mount{ .source = overDir, .destination = dev, .type = type, .options = options });
     }
@@ -975,20 +1234,79 @@ bool KMRunner::mountSocket()
 }
 
 /**
+ * @brief 挂载overlay 
+ * @param lowers目录
+ * @param upper目录
+ * @param merge目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountOverlay(const std::vector<std::string> &lowers, const std::string &upper, const std::string &merge)
+{
+    // 多个挂载不能使用同一upperdir,workdir,否则会导致未知风险问题
+    std::error_code ec;
+    std::string workdir = d_ptr->appDataPath + "/workdir" + upper;
+    std::string upperdir = d_ptr->appDataPath + "/upperdir" + upper;
+    if (!fs::exists(upperdir, ec) || !fs::exists(workdir, ec))
+    {
+        fs::create_directories(upperdir, ec);
+        fs::create_directories(workdir, ec);
+    }
+
+    string upperOpt = string("upperdir=") + upperdir;
+    string workOpt = string("workdir=") + workdir;
+    string lowerOpt = "lowerdir=";
+
+    for (auto const &dir : lowers)
+    {
+        appendLowerDir(lowerOpt, dir);
+    }
+
+    std::vector<std::string> options = { lowerOpt, upperOpt, workOpt };
+
+    if (KMOverlay::isOverlayFsIndexOff())
+    {
+        options.emplace_back("index=off");
+    }
+
+    // 判断内核版本，如果支持userxattr，则添加到options中
+    if (KMOverlay::isOverlayUserXAttr())
+    {
+        options.emplace_back("userxattr");
+    }
+
+    d_ptr->container->addMount(Mount{ .source = string("overlay"), .destination = merge, .type = string("overlay"), .options = options });
+
+    return true;
+}
+
+/**
+ * @brief 挂载share目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::overlayShare()
+{
+    // 叠加share目录
+    std::vector<std::string> shareDirs = {
+        d_ptr->appDir + "/files/share",
+        d_ptr->appDir + "/depends/usr/share",
+        d_ptr->runDir + "/files/share",
+        d_ptr->baseDir + "/files/share",
+        "/opt/kaiming/exports/share",
+        "/opt/kaiming/share",
+        "/opt/system/resource",
+        "/usr/share"
+    };
+    return mountOverlay(shareDirs, "/share", "/share");
+}
+
+/**
  * @brief 挂载share,包含字体,icon等
  * @return true 成功 false 失败
  */
 bool KMRunner::mountShare()
 {
-    // 创建挂载目录
-    std::error_code ec;
-    std::string appLocalShareDir = d_ptr->appDataPath + std::string("/upperdir/usr/local/share");
-    std::string appShareDir = d_ptr->appDataPath + std::string("/upperdir/usr/share");
-    std::filesystem::create_directories(appLocalShareDir, ec);
-    std::filesystem::create_directories(appShareDir, ec);
-
-    std::vector<std::string> options = { "rbind", "rprivate" };
     std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
 
     // 挂载主题配置
     mountDir("/usr/share/themes", "/usr/share/themes", type, options);
@@ -1019,6 +1337,13 @@ bool KMRunner::mountShare()
         mountDir(config, config, type, options);
     }
 
+    // 挂载用户目录缓存
+    if (!d_ptr->perms.all)
+    {
+        std::string cacheDir = d_ptr->homeDir + "/.cache";
+        mountDir(cacheDir, cacheDir, type, options);
+    }
+
     // 挂载主机配置到容器内,方便xdg桌面应用使用
     mountDir("/usr/share", "/run/host/share", type, options);
     mountDir("/usr/local/share", "/run/host/local-share", type, options);
@@ -1028,108 +1353,33 @@ bool KMRunner::mountShare()
 }
 
 /**
- * @brief 检查内核配置文件中是否设置了 CONFIG_OVERLAY_FS_INDEX=y
- */
-bool KMRunner::isOverlayFsIndexOff()
-{
-    if (!d_ptr->configFlag)
-    {
-        d_ptr->configFlag = 1;
-        std::string configFilePath = "/opt/kaiming-tools/config/overlay_index.config";
-        std::ifstream configFile(configFilePath);
-        std::string line;
-
-        if (configFile.is_open())
-        {
-            while (std::getline(configFile, line))
-            {
-                if (line.find("CONFIG_OVERLAY_FS_INDEX=true") != std::string::npos)
-                {
-                    d_ptr->indexFlag = 1;
-                    break;
-                }
-            }
-        }
-        else
-        {
-            KMError("Failed to open file: /opt/kaiming-tools/config/overlay_index.config");
-        }
-    }
-
-    if (d_ptr->indexFlag == 1)
-    {
-        return true;
-    }
-    else
-    {
-        return false;
-    }
-}
-
-/**
  * @brief 叠加目录
  * @param dir overlay目录路径
  * @param isHost 是否叠加宿主机目录
  */
-void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
+void KMRunner::overlayDir(const std::string &dir)
 {
-    std::string hostDir = isOverlayHost ? dir : "";
-    std::string baseDir = d_ptr->baseDir + string("/files") + dir;
-    std::string runtimeDir = d_ptr->runtimeDir + string("/files") + dir;
-    std::string appDir = d_ptr->appDir + string("/files") + dir;
-    std::string dependsDir = d_ptr->appDir + string("/depends") + dir;
-
-    std::string workdir, upperdir;
-
-    //overlay叠加目录创建，解决后续绑定挂载问题
-    workdir = d_ptr->appDataPath + string("/workdir") + dir;
-    upperdir = d_ptr->appDataPath + string("/upperdir") + dir;
-    if (!fs::exists(upperdir) || !fs::exists(workdir))
+    const std::vector<std::string> dirs = {
+        d_ptr->appDir + string("/files") + dir,
+        d_ptr->appDir + string("/files/usr") + dir,
+        d_ptr->appDir + string("/depends") + dir,
+        d_ptr->appDir + string("/depends/usr") + dir,
+        d_ptr->runtimeDir + string("/files") + dir,
+        d_ptr->runtimeDir + string("/files/usr") + dir,
+        d_ptr->baseDir + string("/files") + dir,
+        d_ptr->baseDir + string("/files/usr") + dir
+    };
+    std::vector<std::string> lowers;
+    std::error_code ec;
+    for (auto &dir : dirs)
     {
-        fs::create_directories(upperdir);
-        fs::create_directories(workdir);
+        if (!fs::is_symlink(dir, ec))
+        {
+            lowers.emplace_back(dir);
+        }
     }
 
-    // 主机目录叠加时不能和base,runtime,app等目录使用同一upperdir和workdir
-    if (isOverlayHost)
-    {
-        workdir = d_ptr->appDataPath + string("/hostworkdir") + dir;
-        upperdir = d_ptr->appDataPath + string("/hostupperdir") + dir;
-    }
-    if (!fs::exists(upperdir) || !fs::exists(workdir))
-    {
-        fs::create_directories(upperdir);
-        fs::create_directories(workdir);
-    }
-
-    string upperDir = string("upperdir=") + upperdir;
-    string workDir = string("workdir=") + workdir;
-
-    // 叠加lowerdir目录
-    string lowerDir = "lowerdir=";
-    appendLowerDir(lowerDir, hostDir);
-    // 系统app才需要叠加
-    if (d_ptr->annotations.sysapp)
-    {
-        appendLowerDir(lowerDir, appDir);
-    }
-    appendLowerDir(lowerDir, dependsDir);
-    appendLowerDir(lowerDir, runtimeDir);
-    appendLowerDir(lowerDir, baseDir);
-    std::vector<std::string> options = { lowerDir, upperDir, workDir };
-
-    if (isOverlayFsIndexOff())
-    {
-        options.emplace_back("index=off");
-    }
-
-    // 判断内核版本，如果支持userxattr，则添加到options中
-    if (supportsUserXAttr())
-    {
-        options.emplace_back("userxattr");
-    }
-
-    d_ptr->container->addMount(Mount{ .source = string("overlay"), .destination = dir, .type = string("overlay"), .options = options });
+    mountOverlay(lowers, dir, dir);
 }
 
 /**
@@ -1139,7 +1389,8 @@ void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
  */
 void KMRunner::appendLowerDir(std::string &lowerdir, const std::string &dir) const
 {
-    if (!dir.empty() && fs::exists(dir))
+    std::error_code ec;
+    if (!dir.empty() && fs::exists(dir, ec))
     {
         if (lowerdir.length() > strlen("lowerdir="))
         {
@@ -1157,10 +1408,7 @@ void KMRunner::mountGssproxy()
     string gssproxy = KMFolder::getXdgRuntimePath() / "gssproxy";
     std::vector<string> options = { "rbind", "ro", "rprivate" };
     std::string type = "bind";
-    if (fs::exists(gssproxy))
-    {
-        d_ptr->container->addMount(Mount{ .source = gssproxy, .destination = gssproxy, .type = type, .options = options });
-    }
+    mountDir(gssproxy, gssproxy, type, options);
 }
 
 /**
@@ -1168,13 +1416,10 @@ void KMRunner::mountGssproxy()
  */
 void KMRunner::mountResolved()
 {
-    string resolved = "/run/systemd/resolve/io.systemd.Resolve";
+    std::string resolved = "/run/systemd/resolve/io.systemd.Resolve";
     std::vector<string> options = { "rbind", "ro", "rprivate" };
     std::string type = "bind";
-    if (fs::exists(resolved))
-    {
-        d_ptr->container->addMount(Mount{ .source = resolved, .destination = resolved, .type = type, .options = options });
-    }
+    mountDir(resolved, resolved, type, options);
 }
 
 /**
@@ -1186,14 +1431,8 @@ void KMRunner::mountJournal()
     string journalStdout = "/run/systemd/journal/stdout";
     std::vector<string> options = { "rbind", "ro", "rprivate" };
     std::string type = "bind";
-    if (fs::exists(journalSocket))
-    {
-        d_ptr->container->addMount(Mount{ .source = journalSocket, .destination = journalSocket, .type = type, .options = options });
-    }
-    if (fs::exists(journalStdout))
-    {
-        d_ptr->container->addMount(Mount{ .source = journalStdout, .destination = journalStdout, .type = type, .options = options });
-    }
+    mountDir(journalSocket, journalSocket, type, options);
+    mountDir(journalStdout, journalStdout, type, options);
 }
 
 /**
@@ -1202,46 +1441,31 @@ void KMRunner::mountJournal()
  */
 bool KMRunner::mountPulseaudio()
 {
-    std::string pulseSocket = KMFolder::getPulseRuntimePath() / "native";
-    if (!fs::exists(pulseSocket))
+    if (!d_ptr->pulseSocket.empty())
     {
-        if (fs::exists(string("/var/run/pulse/native")))
-        {
-            pulseSocket = string("/var/run/pulse/native");
-        }
-        else
-        {
-            pulseSocket = string("");
-        }
-    }
-
-    if (!pulseSocket.empty())
-    {
-        string configPath = KMFolder::getPulseRuntimePath() / "config";
-        string hostConfigPath = d_ptr->appDataPath + "/hostcache/config";
-
-        ofstream ofs(hostConfigPath, std::ios::out | std::ios::trunc);
-        if (!ofs.is_open())
-        {
-            ofs.close();
-            KMError("create pulse config file failed");
-            return false;
-        }
-
-        ofs << string("enable-shm=no") << std::endl;
-        ofs.close();
-
         // 设置挂载
-        d_ptr->container->addMount(Mount{ .source = pulseSocket, .destination = pulseSocket, .type = "bind", .options = { { "rbind", "rprivate" } } });
-        d_ptr->container->addMount(Mount{ .source = hostConfigPath, .destination = configPath, .type = "bind", .options = { { "rbind", "ro", "rprivate" } } });
-
-        // 设置环境变量
-        Process process = d_ptr->container->getProcess();
-        process.env.emplace_back(string("PULSE_SERVER=") + pulseSocket);
-        process.env.emplace_back(string("PULSE_CLIENTCONFIG=") + configPath);
-        d_ptr->container->setProcess(process);
+        std::string parentDir = fs::path(d_ptr->pulseSocket).parent_path().string();
+        std::string pulseConfig = "/opt/kaiming-tools/config/pulse-config";
+        string configPath = parentDir + "/config";
+        std::string type = "bind";
+        std::vector<std::string> options = { "rbind", "rprivate" };
+        mountDir(d_ptr->pulseSocket, d_ptr->pulseSocket, type, options);
+        mountDir(pulseConfig, configPath, type, options);
     }
 
+    return true;
+}
+
+/**
+ * @brief 挂载alsa配置
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountAlsa()
+{
+    std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    mountDir("/usr/share/alsa", "/usr/share/alsa", type, options);
+    mountDir("/etc/alsa", "/etc/alsa", type, options);
     return true;
 }
 
@@ -1269,7 +1493,8 @@ bool KMRunner::mountDbus()
     d_ptr->container->addMount(Mount{ .source = systemBus, .destination = "/run/dbus/system_bus_socket", .type = type, .options = roOptions });
 
     // 只有普通用户才能挂载session bus
-    if (getuid() != 0)
+    uid_t uid = getuid();
+    if (uid != 0)
     {
         // 挂载user session bus地址
         auto sessionAddress = getenv("DBUS_SESSION_BUS_ADDRESS");
@@ -1295,7 +1520,16 @@ bool KMRunner::mountDbus()
         }
         else
         {
-            KMInfo("DBUS_SESSION_BUS_ADDRESS not found");
+            std::error_code ec;
+            std::string session = "/run/user/" + std::to_string(uid) + "/bus";
+            if (!fs::exists(session, ec))
+            {
+                KMInfo("DBUS_SESSION_BUS_ADDRESS not found");
+            }
+            else
+            {
+                mountDir(session, session, type, roOptions);
+            }
         }
     }
 
@@ -1308,11 +1542,12 @@ bool KMRunner::mountDbus()
  */
 bool KMRunner::mountX11()
 {
-    string x11Socket = "/tmp/.X11-unix";
-    if (fs::exists(x11Socket))
-    {
-        d_ptr->container->addMount(Mount{ .source = x11Socket, .destination = x11Socket, .type = "bind", .options = { { "rbind", "rprivate" } } });
-    }
+    // 因为/tmp默认挂载,所以此挂载注释掉即可
+    // string x11Socket = "/tmp/.X11-unix";
+    // if (fs::exists(x11Socket))
+    // {
+    //     d_ptr->container->addMount(Mount{ .source = x11Socket, .destination = x11Socket, .type = "bind", .options = { { "rbind", "rprivate" } } });
+    // }
 
     return true;
 }
@@ -1340,10 +1575,8 @@ bool KMRunner::mountWayland()
         waylandSocker = KMFolder::getXdgRuntimePath() / waylandDisplay;
     }
 
-    if (fs::exists(waylandSocker))
-    {
-        d_ptr->container->addMount(Mount{ .source = waylandSocker, .destination = waylandSocker, .type = "bind", .options = { { "rbind", "ro", "rprivate" } } });
-    }
+    std::vector<std::string> options = { "rbind", "ro", "rprivate" };
+    mountDir(waylandSocker, waylandSocker, "bind", options);
 
     // 解决wayland兼容x11问题
     mountX11Wayland();
@@ -1356,42 +1589,11 @@ bool KMRunner::mountWayland()
  */
 void KMRunner::mountX11Wayland()
 {
-    std::string config = d_ptr->homeDir + string("/.var/app/config");
-    if (!fs::exists(config))
-    {
-        std::error_code ec;
-        fs::create_directories(config, ec);
-        if (ec)
-        {
-            KMWarn("can not create dir: " + config);
-            return;
-        }
-    }
-
-    std::string x11ext = config + "/x11-ext.sh";
-    if (!fs::exists(x11ext))
-    {
-        std::ofstream ofs(x11ext);
-        if (!ofs.is_open())
-        {
-            KMWarn("create x11-ext.sh file failed ");
-            return;
-        }
-
-        ofs << "#This is used for set environment to x11 and use default mesa libs" << endl;
-        ofs << "export XDG_SESSION_TYPE=\"x11\"" << endl;
-        ofs << "unset WAYLAND_DISPLAY" << endl;
-        ofs.close();
-
-        mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
-        chmod(x11ext.c_str(), mode);
-    }
-
-    std::string type = "bind";
-    std::string src = x11ext;
-    std::string dst = "/opt/x11-wayland/x11-ext.sh";
     std::vector<std::string> options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
+    std::string type = "bind";
+    std::string src = "/opt/kaiming-tools/bin/x11-ext.sh";
+    std::string dst = "/opt/x11-wayland/x11-ext.sh";
+    mountDir(src, dst, type, options);
 }
 
 /**
@@ -1400,6 +1602,12 @@ void KMRunner::mountX11Wayland()
  */
 bool KMRunner::mountData()
 {
+    if (!mountVar())
+    {
+        KMError("mount var failed");
+        return false;
+    }
+
     if (!mountEtc())
     {
         KMError("mount etc failed");
@@ -1442,7 +1650,7 @@ bool KMRunner::mountData()
         KMError("mount depend apps directory failed");
     }
 
-    if (!mountCleanDir())
+    if (!mountStartsh())
     {
         KMError("mount crun config dir failed");
         return false;
@@ -1460,53 +1668,39 @@ bool KMRunner::mountDependAppsDir()
     // 挂载依赖应用目录
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "ro", "rprivate" };
-    if (fs::exists("/opt/kaiming/bin"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/opt/kaiming/bin", .destination = "/opt/kaiming/bin", .type = type, .options = options });
-    }
+    std::string src = "/opt/kaiming/bin";
+    mountDir(src, src, type, options);
 
     // 挂载dbus客户端
-    if (fs::exists("/opt/kaiming-tools/bin/dbus-cli.sh"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/opt/kaiming-tools/bin/dbus-cli.sh", .destination = "/opt/kaiming-tools/bin/kaiming", .type = type, .options = options });
-    }
+    std::string srcCli = "/opt/kaiming-tools/bin/dbus-cli.sh";
+    std::string dst = "/opt/kaiming-tools/bin/kaiming";
+    mountDir(srcCli, dst, type, options);
 
-    if (d_ptr->annotations.dependApps.empty())
-    {
-        return true;
-    }
+    return true;
+}
 
-    // 处理依赖应用绝对路径问题
-    std::string appDir = d_ptr->appDataPath + string("/upperdir");
-    if (!fs::exists(appDir))
-    {
-        return false;
-    }
+/**
+ * @brief 处理依赖应用问题
+ * @return true 成功 false 失败
+ */
+bool KMRunner::mountDepandApps()
+{
+    // xdg-open 默认兼容
+    d_ptr->annotations.dependApps.emplace_back("/usr/bin/xdg-open");
 
-    for (const auto &app : d_ptr->annotations.dependApps)
+    // 挂载依赖
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string type = "bind";
+    std::string proxyCli = "/opt/kaiming-tools/bin/dbus-cli.sh";
+    for (auto &app : d_ptr->annotations.dependApps)
     {
-        std::string appFile = appDir + app;
-        std::string curdir = fs::path(appFile).parent_path().string();
-        std::error_code ec;
-        if (!fs::exists(curdir))
+        // 若不是绝对路径，则添加默认路径
+        if (app.at(0) != '/')
         {
-            fs::create_directories(curdir, ec);
-            if (ec)
-            {
-                KMError("create depend app dir failed: " + ec.message());
-                continue;
-            }
+            app = std::string("/usr/bin/") + app;
         }
-        if (fs::exists(appFile))
-        {
-            continue;
-        }
-        fs::create_symlink("/opt/kaiming-tools/bin/kaiming", appFile, ec);
-        if (ec)
-        {
-            KMError("create symlink failed: " + ec.message());
-            continue;
-        }
+
+        mountDir(proxyCli, app, type, options);
     }
 
     return true;
@@ -1518,46 +1712,37 @@ bool KMRunner::mountDependAppsDir()
  */
 bool KMRunner::mountShareData()
 {
-    // 非root用户不挂载数据目录
-    if (getuid() == 0)
-    {
-        return true;
-    }
-
     // 挂载用户数据目录
+    std::error_code ec;
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
-    if (fs::exists("/data"))
+    if (fs::exists("/data", ec))
     {
         d_ptr->container->addMount(Mount{ .source = "/data", .destination = "/data", .type = type, .options = options });
     }
-    if (fs::exists("/srv") && !fs::exists(d_ptr->appDir + "/files/srv"))
+    if (fs::exists("/srv", ec) && !fs::exists(d_ptr->appDir + "/files/srv", ec))
     {
         d_ptr->container->addMount(Mount{ .source = "/srv", .destination = "/srv", .type = type, .options = options });
     }
 
     // 处理移动存储设备
+    d_ptr->container->setRootfsPropagation("shared"); // 设置/根挂载属性为从属,即只能接收传播,不能对外传播
+    options = { "rbind", "rshared" };
+    if (fs::exists("/cdrom", ec))
     {
-        // 设置/根挂载属性为从属,即只能接收传播,不能对外传播
-        d_ptr->container->setRootfsPropagation("slave");
-        options = { "rbind", "rshared" };
-        if (fs::exists("/cdrom"))
-        {
-            d_ptr->container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = type, .options = options });
-        }
-        if (fs::exists("/media"))
-        {
-            d_ptr->container->addMount(Mount{ .source = "/media", .destination = "/media", .type = type, .options = options });
-        }
-        if (fs::exists("/mnt"))
-        {
-            d_ptr->container->addMount(Mount{ .source = "/mnt", .destination = "/mnt", .type = type, .options = options });
-        }
-
-        if (fs::exists("/run/media"))
-        {
-            d_ptr->container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = type, .options = options });
-        }
+        d_ptr->container->addMount(Mount{ .source = "/cdrom", .destination = "/cdrom", .type = type, .options = options });
+    }
+    if (fs::exists("/run/media", ec) && !fs::is_symlink("/run/media", ec))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/run/media", .destination = "/run/media", .type = type, .options = options });
+    }
+    if (fs::exists("/media", ec) && !fs::is_symlink("/media", ec))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/media", .destination = "/media", .type = type, .options = options });
+    }
+    if (fs::exists("/mnt", ec))
+    {
+        d_ptr->container->addMount(Mount{ .source = "/mnt", .destination = "/mnt", .type = type, .options = options });
     }
 
     return true;
@@ -1570,6 +1755,9 @@ bool KMRunner::mountShareData()
 bool KMRunner::mountXauthority()
 {
     // 此配置不应该影响应用的正常启动
+    if (getuid() == 0)
+        return true;
+
     auto pXauthFile = getenv("XAUTHORITY");
     std::string xauthFile;
     if (pXauthFile == nullptr)
@@ -1581,13 +1769,8 @@ bool KMRunner::mountXauthority()
         xauthFile = string(pXauthFile);
     }
 
-    if (!fs::exists(xauthFile))
-    {
-        return true;
-    }
-
     std::vector<std::string> options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = xauthFile, .destination = xauthFile, .type = "bind", .options = options });
+    mountDir(xauthFile, xauthFile, "bind", options);
 
     return true;
 }
@@ -1598,9 +1781,6 @@ bool KMRunner::mountXauthority()
  */
 bool KMRunner::permissionControl()
 {
-    // xdg-open创建失败不应影响应用启动
-    mountXdgOpen();
-
     if (!mountFileSystem())
     {
         KMError("mount specified path failed");
@@ -1630,6 +1810,7 @@ bool KMRunner::permissionControl()
         KMError("bluetooth control failed");
         return false;
     }
+
     return true;
 }
 
@@ -1677,33 +1858,10 @@ bool KMRunner::setNetwork()
  */
 bool KMRunner::mountFileSystem()
 {
+    // 绑定指定路径挂载
+    std::error_code ec;
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
-
-    // 绑定用户目录,服务级进程不需要绑定用户目录
-    if (getuid() != 0)
-    {
-        if (d_ptr->perms.all)
-        {
-            // 使用宿主机家目录
-            d_ptr->container->addMount(Mount{ .source = d_ptr->homeDir, .destination = d_ptr->homeDir, .type = type, .options = options });
-        }
-        else if (d_ptr->perms.xdgUserDirs)
-        {
-            // 绑定userdir指定目录
-            std::vector<std::string> userDirs = { "桌面", "视频", "音乐", "文档", "图片", "公共", "下载", "模板" };
-            for (auto const &subdir : userDirs)
-            {
-                std::string userdir = d_ptr->homeDir + string("/") + subdir;
-                if (fs::exists(userdir))
-                {
-                    d_ptr->container->addMount(Mount{ .source = userdir, .destination = userdir, .type = type, .options = options });
-                }
-            }
-        }
-    }
-
-    //　绑定指定路径挂载
     for (auto &specdir : d_ptr->perms.filesystemDirs)
     {
         if (specdir[0] == '~')
@@ -1718,23 +1876,12 @@ bool KMRunner::mountFileSystem()
             }
         }
 
-        if (!fs::exists(specdir))
+        if (!fs::exists(specdir, ec))
         {
             continue;
         }
 
-        std::string containerPath = d_ptr->appDataPath + "/upperdir" + specdir;
-        if (!fs::exists(containerPath))
-        {
-            std::error_code ec;
-            fs::create_directories(containerPath, ec);
-            if (ec)
-            {
-                KMError("Failed to create directory: " + containerPath + ", error: " + ec.message());
-                continue; // 如果创建失败，跳过这个路径
-            }
-        }
-        d_ptr->container->addMount(Mount{ .source = specdir, .destination = specdir, .type = type, .options = options });
+        mountDir(specdir, specdir, type, options);
     }
 
     return true;
@@ -1754,85 +1901,11 @@ bool KMRunner::mountAutoStart()
     std::vector<std::string> options = { "rbind", "rprivate" };
     std::string type = "bind";
     std::string etcAutoStart = "/etc/xdg/autostart";
-    if (fs::exists(etcAutoStart))
-    {
-        d_ptr->container->addMount(Mount{ .source = etcAutoStart, .destination = etcAutoStart, .type = type, .options = options });
-    }
-
+    mountDir(etcAutoStart, etcAutoStart, type, options);
     std::string homeAutoStart = d_ptr->homeDir + "/.config/autostart";
-    if (fs::exists(homeAutoStart))
-    {
-        d_ptr->container->addMount(Mount{ .source = homeAutoStart, .destination = homeAutoStart, .type = type, .options = options });
-    }
+    mountDir(homeAutoStart, homeAutoStart, type, options);
 
     return true;
-}
-
-/**
- * @brief 挂载xdg-open,解决xdg-open穿透问题
- * @return true 成功 false 失败
- */
-void KMRunner::mountXdgOpen()
-{
-    std::string config = d_ptr->homeDir + "/.var/app/config";
-    if (!fs::exists(config))
-    {
-        std::error_code ec;
-        fs::create_directories(config, ec);
-        if (ec)
-        {
-            KMWarn("can not create dir: " + config);
-            return;
-        }
-    }
-
-    std::string xdg = config + "/xdg-open";
-    if (!fs::exists(xdg))
-    {
-        std::ofstream ofs(xdg);
-        if (!ofs.is_open())
-        {
-            KMWarn("create xdg-open file failed ");
-            return;
-        }
-
-        ofs << "#!/bin/bash" << endl;
-        ofs << "dbus-send --session --print-reply --dest=org.kaiming.proxy --type=method_call /org/kaiming/proxy org.kaiming.proxy.session.xdgOpen string:$1 >/dev/null" << endl;
-        ofs.close();
-
-        mode_t mode = S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH;
-        chmod(xdg.c_str(), mode);
-    }
-
-    std::string xdgdir = d_ptr->appDataPath + "/upperdir/usr/bin";
-    if (!fs::exists(xdgdir))
-    {
-        std::error_code ec;
-        fs::create_directories(xdgdir, ec);
-        if (ec)
-        {
-            KMWarn("can not create dir: " + xdgdir);
-            return;
-        }
-    }
-
-    std::string upperXdgOpen = xdgdir + "/xdg-open";
-    if (!fs::exists(upperXdgOpen))
-    {
-        std::ofstream xdgofs(upperXdgOpen);
-        if (!xdgofs.is_open())
-        {
-            KMWarn("create upper xdg-open file failed ");
-            return;
-        }
-        xdgofs.close();
-    }
-
-    std::string type = "bind";
-    std::string src = xdg;
-    std::string dst = "/usr/bin/xdg-open";
-    std::vector<std::string> options = { "rbind", "rprivate" };
-    d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = options });
 }
 
 /**
@@ -1841,30 +1914,28 @@ void KMRunner::mountXdgOpen()
  */
 bool KMRunner::mountDconf()
 {
-    // 挂载 dconf
     std::string type = "bind";
     std::vector<std::string> options = { "rbind", "rprivate" };
+    if (getuid() == 0)
+    {
+        return true;
+    }
+
+    // 挂载 dconf
+
     std::string dconf = d_ptr->homeDir + "/.config/dconf";
-    if (fs::exists(dconf))
+    std::error_code ec;
+    if (fs::exists(dconf, ec))
     {
         d_ptr->container->addMount(Mount{ .source = dconf, .destination = dconf, .type = type, .options = options });
         std::string runDconf = std::string("/run/user/") + std::to_string(getuid()) + "/dconf";
-        if (fs::exists(runDconf))
-        {
-            d_ptr->container->addMount(Mount{ .source = runDconf, .destination = runDconf, .type = type, .options = options });
-        }
+        mountDir(runDconf, runDconf, type, options);
 
         string userDirs = d_ptr->homeDir + "/.config/user-dirs.dirs";
-        if (fs::exists(userDirs))
-        {
-            d_ptr->container->addMount(Mount{ .source = userDirs, .destination = userDirs, .type = type, .options = options });
-        }
+        mountDir(userDirs, userDirs, type, options);
 
         string userDirsLocale = d_ptr->homeDir + "/.config/user-dirs.locale";
-        if (fs::exists(userDirsLocale))
-        {
-            d_ptr->container->addMount(Mount{ .source = userDirsLocale, .destination = userDirsLocale, .type = type, .options = options });
-        }
+        mountDir(userDirsLocale, userDirsLocale, type, options);
     }
 
     return true;
@@ -1878,26 +1949,15 @@ bool KMRunner::mountEtc()
 {
     std::string type = "bind";
     std::vector<std::string> roOptions = { "rbind", "ro", "rprivate" };
-    if (fs::exists(string("/etc/passwd")))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/passwd", .destination = "/etc/passwd", .type = type, .options = roOptions });
-    }
+    // 挂载账户信息
+    mountDir("/etc/passwd", "/etc/passwd", type, roOptions);
+    mountDir("/etc/group", "/etc/group", type, roOptions);
 
-    if (fs::exists(string("/etc/group")))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/group", .destination = "/etc/group", .type = type, .options = roOptions });
-    }
-
-    // 挂载x window相关配置,奇安信浏览器需要此配置
-    if (fs::exists(string("/etc/x-proj")))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/x-proj", .destination = "/etc/x-proj", .type = type, .options = roOptions });
-    }
-
-    if (!fs::exists(d_ptr->baseDir + string("/files/pkcs11/pkcs11.conf")))
+    std::error_code ec;
+    if (!fs::exists(d_ptr->baseDir + "/files/pkcs11/pkcs11.conf", ec))
     {
         std::string pkcsconf = d_ptr->appDataPath + string("/hostcache") + string("/pkcs11.conf");
-        if (!fs::exists(pkcsconf))
+        if (!fs::exists(pkcsconf, ec))
         {
             std::ofstream ofs(pkcsconf, std::ios::out | std::ios::trunc);
             if (!ofs.is_open())
@@ -1914,66 +1974,72 @@ bool KMRunner::mountEtc()
         d_ptr->container->addMount(Mount{ .source = pkcsconf, .destination = "/etc/pkcs11/pkcs11.conf", .type = type, .options = roOptions });
     }
 
-    if (fs::exists("/etc/machine-id"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/machine-id", .destination = "/etc/machine-id", .type = type, .options = roOptions });
-    }
-    else if (fs::exists("/var/lib/dbus/machine-id"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/var/lib/dbus/machine-id", .destination = "/var/lib/dbus/machine-id", .type = type, .options = roOptions });
-    }
+    // 处理/etc/mtab
+    std::string mtab = d_ptr->appDataPath + "/upperdir/etc/mtab";
+    fs::create_symlink("../proc/self/mounts", mtab, ec);
 
-    if (fs::exists("/etc/resolv.conf"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/resolv.conf", .destination = "/etc/resolv.conf", .type = type, .options = roOptions });
-    }
+    // 挂载文管配置
+    mountDir("/etc/xdg/peony-data.conf", "/etc/xdg/peony-data.conf", type, roOptions);
 
-    if (fs::exists("/etc/host.conf"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/host.conf", .destination = "/etc/host.conf", .type = type, .options = roOptions });
-    }
+    // 挂载机器ID
+    mountDir("/etc/machine-id", "/etc/machine-id", type, roOptions);
+    mountDir("/var/lib/dbus/machine-id", "/var/lib/dbus/machine-id", type, roOptions);
 
-    if (fs::exists("/etc/hosts"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/hosts", .destination = "/etc/hosts", .type = type, .options = roOptions });
-    }
+    // 挂载resolv路由
+    mountDir("/etc/resolv.conf", "/etc/resolv.conf", type, roOptions);
 
-    if (fs::exists("/etc/gai.conf"))
-    {
-        d_ptr->container->addMount(Mount{ .source = "/etc/gai.conf", .destination = "/etc/gai.conf", .type = type, .options = roOptions });
-    }
+    // 挂载host信息
+    mountDir("/etc/host.conf", "/etc/host.conf", type, roOptions);
+    mountDir("/etc/hosts", "/etc/hosts", type, roOptions);
+    mountDir("/etc/hostname", "/etc/hostname", type, roOptions);
+
+    // 挂载gai.conf
+    mountDir("/etc/gai.conf", "/etc/gai.conf", type, roOptions);
 
     // 设置系统时间挂载参数，如果系统的存在用系统的，系统的不存在，用 runtime/files 下的
     string rawTimeZone = KMUtil::kmGetTimeZone();
     string localtimeZone = string("/usr/share/zoneinfo/") + rawTimeZone;
-    string runtimeTimezone = d_ptr->baseDir + string("/files/usr/share/zoneinfo");
 
-    if (fs::exists(runtimeTimezone))
+    if (fs::exists("/usr/share/zoneinfo", ec))
     {
-        if (fs::exists("/usr/share/zoneinfo"))
+        d_ptr->container->addMount(Mount{ .source = "/usr/share/zoneinfo", .destination = "/usr/share/zoneinfo", .type = type, .options = roOptions });
+        if (fs::exists(localtimeZone, ec))
         {
-            d_ptr->container->addMount(Mount{ .source = "/usr/share/zoneinfo", .destination = "/usr/share/zoneinfo", .type = type, .options = roOptions });
-            d_ptr->container->addMount(Mount{ .source = localtimeZone, .destination = "/etc/localtime", .type = type, .options = roOptions });
-        }
-        else if (fs::exists(runtimeTimezone + string("/") + rawTimeZone))
-        {
-            d_ptr->container->addMount(Mount{ .source = localtimeZone, .destination = "/etc/localtime", .type = type, .options = roOptions });
+            std::string upperLocaltime = d_ptr->appDataPath + "/upperdir/etc";
+            if (fs::exists(upperLocaltime, ec))
+            {
+                fs::create_symlink(localtimeZone, upperLocaltime + "/localtime", ec);
+            }
         }
     }
 
-    // 挂载/etc/timezone
+    if (fs::exists("/etc/timezone, ec"))
     {
-        std::ofstream ofs(d_ptr->appDataPath + "/hostcache" + "/timezone", std::ios::out | std::ios::trunc);
-        if (!ofs.is_open())
+        d_ptr->container->addMount(Mount{ .source = "/etc/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
+    }
+    else
+    {
+        std::string src = string("/var/db/zoneinfo");
+        std::string dst = string("/etc/timezone");
+        if (fs::exists(src, ec))
         {
-            ofs.close();
-            KMError("create timezone file failed");
-            return false;
+            d_ptr->container->addMount(Mount{ .source = src, .destination = dst, .type = type, .options = roOptions });
         }
+        else
+        {
+            // 挂载/etc/timezone
+            std::ofstream ofs(d_ptr->appDataPath + "/hostcache" + "/timezone", std::ios::out | std::ios::trunc);
+            if (!ofs.is_open())
+            {
+                ofs.close();
+                KMError("create timezone file failed");
+                return false;
+            }
 
-        ofs << rawTimeZone << std::endl;
-        ofs.close();
-        d_ptr->container->addMount(Mount{ .source = d_ptr->appDataPath + "/hostcache" + "/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
+            ofs << rawTimeZone << std::endl;
+            ofs.close();
+            d_ptr->container->addMount(Mount{ .source = d_ptr->appDataPath + "/hostcache" + "/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
+        }
     }
 
     return true;
@@ -2005,26 +2071,6 @@ string KMRunner::pathFromAddress(const string &address) const
 }
 
 /**
- *@brief 支持用户xattr
- *@return true 支持 false 不支持
- */
-bool KMRunner::supportsUserXAttr()
-{
-    struct utsname uname_info;
-    if (uname(&uname_info) == 0)
-    {
-        std::string kernel_version = uname_info.release;
-        // 提取内核主版本号和次版本号
-        int major_version = std::stoi(kernel_version.substr(0, kernel_version.find('.')));
-        int minor_version = std::stoi(kernel_version.substr(kernel_version.find('.') + 1, kernel_version.find_last_of('.') - kernel_version.find('.') - 1));
-
-        // 判断内核版本是否大于 5.4
-        return (major_version > 5) || (major_version == 5 && minor_version > 4);
-    }
-    return false;
-}
-
-/**
  *@brief 挂载指定目
  */
 void KMRunner::mountDir(const std::string &hostDir, const std::string &containDir, const std::string &type, std::vector<std::string> options)
@@ -2035,7 +2081,8 @@ void KMRunner::mountDir(const std::string &hostDir, const std::string &containDi
         return;
     }
 
-    if (fs::exists(hostDir))
+    std::error_code ec;
+    if (fs::exists(hostDir, ec))
     {
         d_ptr->container->addMount(Mount{ .source = hostDir, .destination = containDir, .type = type, .options = options });
     }
@@ -2047,16 +2094,76 @@ void KMRunner::mountDir(const std::string &hostDir, const std::string &containDi
  */
 bool KMRunner::isExistHomeDir()
 {
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
+    return KMUtil::getHomeDir(d_ptr->homeDir);
+}
+
+/**
+ * @brief 启动Unix Socket服务器
+ * @return true 存在 false 不存在
+ */
+bool KMRunner::startUnixSocketServer()
+{
+    if (!d_ptr->server.create())
         return false;
-    }
-    std::string homeDir = std::string(home);
-    if (!fs::exists(homeDir))
+
+    d_ptr->sockPath = d_ptr->server.getPath();
+
+    return d_ptr->server.run();
+}
+
+/**
+ * @brief 获取登录用的uid
+ * @param uid 用户ID
+ * @return true 存在 false 不存在
+ */
+bool KMRunner::getLoginUid(uid_t &uid)
+{
+    uid = getuid();
+    if (uid != 0)
     {
-        return false;
+        return true;
     }
-    d_ptr->homeDir = homeDir;
+    else
+    {
+        const char *command = "loginctl list-sessions --no-legend | awk '/seat0/ {print $2}' | head -n 1";
+        const auto ret = KMProcessUtils::execCmd(command);
+        if (ret.first.empty())
+        {
+            KMError("Failed to get login session ID");
+            return false;
+        }
+        else
+        {
+            uid = std::stoi(ret.first);
+            if (uid < 1000)
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+}
+
+/**
+ * @brief 挂载GPU显卡驱动 
+ * @return true 存在 false 不存在
+ */
+bool KMRunner::mountGpu()
+{
+    if (!d_ptr->annotations.gpu)
+    {
+        return true;
+    }
+
+    std::string archDir = KMUtil::getLibraryDir();
+    std::vector<std::string> options = { "rbind", "rprivate" };
+    std::string type = "bind";
+    for (auto &gpu : gpus)
+    {
+        std::string dir = gpu;
+        KMStringUtils::replace(dir, "myarch-linux-gnu", archDir);
+        mountDir(dir, dir, type, options);
+    }
+
     return true;
 }
