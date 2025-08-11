@@ -507,10 +507,6 @@ bool KMRunner::mountLayers()
 {
     setAnnotationInfo();
 
-    // 多个挂载不能使用同一upperdir,workdir,否则会导致未知风险问题
-    std::string upperdir = d_ptr->appDataPath + "/upperdir";
-    std::string workdir = d_ptr->appDataPath + "/workdir";
-
     /* mount overlayfs /proc /sys /dev /run属于特殊的内存文件系统,不属于具体的硬件设备,无须叠加
         /media /cdrom /mnt /home /root 属于数据保存目录，无需叠加  */
     std::vector<std::string> ovlDir = { "/usr", "/lib", "/lib32", "/lib64", "/bin", "/sbin", "/etc" };
@@ -524,7 +520,7 @@ bool KMRunner::mountLayers()
         string dir = string("/") + entry.path().filename().string();
         if (std::find(ovlDir.begin(), ovlDir.end(), dir) != ovlDir.end())
         {
-            overlayDir(dir, false);
+            overlayDir(dir);
         }
     }
 
@@ -534,18 +530,17 @@ bool KMRunner::mountLayers()
         KMError("overlay share failed");
         return false;
     }
+    // 创建usr子目录软连接
+    createUsrSymlinkSubdir("share", "/share");
+    createUsrSymlinkSubdir("lib", "/lib");
+    createUsrSymlinkSubdir("lib32", "/lib32");
+    createUsrSymlinkSubdir("lib64", "/lib64");
+    createUsrSymlinkSubdir("bin", "/bin");
+    createUsrSymlinkSubdir("sbin", "/sbin");
 
-    // 创建挂载软连接
     std::error_code ec;
-    std::string appShareDir = d_ptr->appDataPath + std::string("/upperdir/usr/share");
-    if (fs::exists(appShareDir, ec) && fs::is_directory(appShareDir, ec))
-    {
-        fs::remove(appShareDir, ec);
-    }
-    fs::create_symlink("/share", appShareDir, ec);
-
-    std::vector<std::string> options = { "rbind", "rprivate" };
     std::string type = "bind";
+    std::vector<std::string> options = { "rbind", "rprivate" };
     std::string appDir = d_ptr->appDir + string("/files");
     if (fs::exists(appDir, ec))
     {
@@ -568,6 +563,30 @@ bool KMRunner::mountLayers()
     PerStorageHome();
 
     return true;
+}
+
+/**
+ * @brief 创建usr子目录软连接
+ * @param link 软连接文件
+ * @param target 软连接目标
+ * @return true 成功 false 失败
+ */
+void KMRunner::createUsrSymlinkSubdir(const std::string &link, const std::string &target)
+{
+    // 创建挂载软连接
+    std::error_code ec;
+    std::string linkDir = d_ptr->appDataPath + "/upperdir/usr/" + link;
+    if (fs::is_symlink(linkDir, ec))
+    {
+        return;
+    }
+
+    if (fs::is_directory(linkDir, ec))
+    {
+        fs::remove_all(linkDir, ec);
+    }
+
+    fs::create_symlink(target, linkDir, ec);
 }
 
 /**
@@ -1153,13 +1172,10 @@ bool KMRunner::mountDev()
 bool KMRunner::permDev(std::string const &dev)
 {
     std::error_code ec;
-    if (!fs::exists(d_ptr->appDataPath + "/dev", ec))
+    std::string devDir = d_ptr->appDataPath + "/upperdir/dev";
+    if (!fs::exists(devDir, ec))
     {
-        fs::create_directories(d_ptr->appDataPath + "/dev", ec);
-        if (ec)
-        {
-            KMError("create dev directory failed: " + ec.message());
-        }
+        fs::create_directories(devDir, ec);
     }
 
     std::string overDir;
@@ -1172,10 +1188,13 @@ bool KMRunner::permDev(std::string const &dev)
     }
     else
     {
-        std::string overDir = d_ptr->appDataPath + dev;
-        std::ofstream ofs(overDir, std::ios::out);
-        ofs << "" << std::endl;
-        ofs.close();
+        std::string overDir = d_ptr->appDataPath + "/upperdir" + dev;
+        if (!fs::exists(overDir, ec))
+        {
+            std::ofstream ofs(overDir, std::ios::out);
+            ofs << "" << std::endl;
+            ofs.close();
+        }
         options = { "rbind", "rprivate" };
         d_ptr->container->addMount(Mount{ .source = overDir, .destination = dev, .type = type, .options = options });
     }
@@ -1215,14 +1234,18 @@ bool KMRunner::mountSocket()
 }
 
 /**
- * @brief 挂载desktop目录
+ * @brief 挂载overlay 
+ * @param lowers目录
+ * @param upper目录
+ * @param merge目录
  * @return true 成功 false 失败
  */
-bool KMRunner::overlayShare()
+bool KMRunner::mountOverlay(const std::vector<std::string> &lowers, const std::string &upper, const std::string &merge)
 {
-    std::string workdir = d_ptr->appDataPath + string("/workdir/share");
-    std::string upperdir = d_ptr->appDataPath + string("/upperdir/share");
+    // 多个挂载不能使用同一upperdir,workdir,否则会导致未知风险问题
     std::error_code ec;
+    std::string workdir = d_ptr->appDataPath + "/workdir" + upper;
+    std::string upperdir = d_ptr->appDataPath + "/upperdir" + upper;
     if (!fs::exists(upperdir, ec) || !fs::exists(workdir, ec))
     {
         fs::create_directories(upperdir, ec);
@@ -1233,11 +1256,7 @@ bool KMRunner::overlayShare()
     string workOpt = string("workdir=") + workdir;
     string lowerOpt = "lowerdir=";
 
-    // 叠加share目录
-    std::vector<std::string> shareDirs = { d_ptr->appDir + "/files/share", d_ptr->appDir + "/depends/usr/share", d_ptr->runDir + "/files/share",
-                                           d_ptr->baseDir + "/files/share", "/opt/kaiming/exports/share", "/opt/kaiming/share", "/opt/system/resource",
-                                           "/usr/share" };
-    for (auto const &dir : shareDirs)
+    for (auto const &dir : lowers)
     {
         appendLowerDir(lowerOpt, dir);
     }
@@ -1255,9 +1274,29 @@ bool KMRunner::overlayShare()
         options.emplace_back("userxattr");
     }
 
-    d_ptr->container->addMount(Mount{ .source = string("overlay"), .destination = "/share", .type = string("overlay"), .options = options });
+    d_ptr->container->addMount(Mount{ .source = string("overlay"), .destination = merge, .type = string("overlay"), .options = options });
 
     return true;
+}
+
+/**
+ * @brief 挂载share目录
+ * @return true 成功 false 失败
+ */
+bool KMRunner::overlayShare()
+{
+    // 叠加share目录
+    std::vector<std::string> shareDirs = {
+        d_ptr->appDir + "/files/share",
+        d_ptr->appDir + "/depends/usr/share",
+        d_ptr->runDir + "/files/share",
+        d_ptr->baseDir + "/files/share",
+        "/opt/kaiming/exports/share",
+        "/opt/kaiming/share",
+        "/opt/system/resource",
+        "/usr/share"
+    };
+    return mountOverlay(shareDirs, "/share", "/share");
 }
 
 /**
@@ -1318,62 +1357,29 @@ bool KMRunner::mountShare()
  * @param dir overlay目录路径
  * @param isHost 是否叠加宿主机目录
  */
-void KMRunner::overlayDir(const std::string &dir, bool isOverlayHost)
+void KMRunner::overlayDir(const std::string &dir)
 {
+    const std::vector<std::string> dirs = {
+        d_ptr->appDir + string("/files") + dir,
+        d_ptr->appDir + string("/files/usr") + dir,
+        d_ptr->appDir + string("/depends") + dir,
+        d_ptr->appDir + string("/depends/usr") + dir,
+        d_ptr->runtimeDir + string("/files") + dir,
+        d_ptr->runtimeDir + string("/files/usr") + dir,
+        d_ptr->baseDir + string("/files") + dir,
+        d_ptr->baseDir + string("/files/usr") + dir
+    };
+    std::vector<std::string> lowers;
     std::error_code ec;
-    std::string hostDir = isOverlayHost ? dir : "";
-    std::string baseDir = d_ptr->baseDir + string("/files") + dir;
-    std::string runtimeDir = d_ptr->runtimeDir + string("/files") + dir;
-    std::string appDir = d_ptr->appDir + string("/files") + dir;
-    std::string dependsDir = d_ptr->appDir + string("/depends") + dir;
-
-    std::string workdir, upperdir;
-
-    // overlay叠加目录创建，解决后续绑定挂载问题
-    workdir = d_ptr->appDataPath + string("/workdir") + dir;
-    upperdir = d_ptr->appDataPath + string("/upperdir") + dir;
-    if (!fs::exists(upperdir, ec) || !fs::exists(workdir, ec))
+    for (auto &dir : dirs)
     {
-        fs::create_directories(upperdir);
-        fs::create_directories(workdir);
+        if (!fs::is_symlink(dir, ec))
+        {
+            lowers.emplace_back(dir);
+        }
     }
 
-    // 主机目录叠加时不能和base,runtime,app等目录使用同一upperdir和workdir
-    if (isOverlayHost)
-    {
-        workdir = d_ptr->appDataPath + string("/hostworkdir") + dir;
-        upperdir = d_ptr->appDataPath + string("/hostupperdir") + dir;
-    }
-    if (!fs::exists(upperdir, ec) || !fs::exists(workdir, ec))
-    {
-        fs::create_directories(upperdir);
-        fs::create_directories(workdir);
-    }
-
-    string upperDir = string("upperdir=") + upperdir;
-    string workDir = string("workdir=") + workdir;
-
-    // 叠加lowerdir目录
-    string lowerDir = "lowerdir=";
-    appendLowerDir(lowerDir, hostDir);
-    appendLowerDir(lowerDir, appDir);
-    appendLowerDir(lowerDir, dependsDir);
-    appendLowerDir(lowerDir, runtimeDir);
-    appendLowerDir(lowerDir, baseDir);
-    std::vector<std::string> options = { lowerDir, upperDir, workDir };
-
-    if (KMOverlay::isOverlayFsIndexOff())
-    {
-        options.emplace_back("index=off");
-    }
-
-    // 判断内核版本，如果支持userxattr，则添加到options中
-    if (KMOverlay::isOverlayUserXAttr())
-    {
-        options.emplace_back("userxattr");
-    }
-
-    d_ptr->container->addMount(Mount{ .source = string("overlay"), .destination = dir, .type = string("overlay"), .options = options });
+    mountOverlay(lowers, dir, dir);
 }
 
 /**
@@ -1804,6 +1810,7 @@ bool KMRunner::permissionControl()
         KMError("bluetooth control failed");
         return false;
     }
+
     return true;
 }
 

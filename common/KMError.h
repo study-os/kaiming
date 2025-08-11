@@ -82,7 +82,8 @@ typedef enum
     KM_ERROR_CREATE_FILE_FAILED,             // Failed to create file
     KM_ERROR_MD5_CHECK_FAILED,               // MD5 check failed
     KM_ERROR_REPAIR_FAILED,                  // Can not repair
-    KM_ERROR_CANNOT_UNINSTALL                // Can not uninstall
+    KM_ERROR_CANNOT_UNINSTALL,               // Can not uninstall
+    KM_ERROR_INSTALLING                      // Is installing
 } KMErrorCodeEnum;
 
 namespace KMErrorMsg
@@ -153,6 +154,7 @@ namespace KMErrorMsg
         {KM_ERROR_MD5_CHECK_FAILED, "MD5检测失败"},
         {KM_ERROR_REPAIR_FAILED, "repair修复失败"},
         {KM_ERROR_CANNOT_UNINSTALL, "无法卸载该软件包"},
+        {KM_ERROR_INSTALLING, "已有安装程序在运行"},
     };
 
     static std::string getErrorMessage(int errorCode)

@@ -65,6 +65,7 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/gbm",
     "/usr/lib/myarch-linux-gnu/vdpau",
     "/usr/lib/myarch-linux-gnu/musa",
+    "/usr/lib/myarch-linux-gnu/genbu",
     "/usr/lib/xorg/modules",
     "/usr/lib/dri",
     "/usr/lib/kgc",
@@ -174,14 +175,17 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/arise_driocl.so",
     "/usr/lib/myarch-linux-gnu/ariseoclcompiler.so",
     "/usr/lib/myarch-linux-gnu/ariseoclasm.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_arise.so.0",
     "/usr/lib/myarch-linux-gnu/libEGL_arise.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_arise.so.0",
     "/usr/lib/myarch-linux-gnu/libGLX_arise.so.0.0.0",
     "/usr/lib/myarch-linux-gnu/libariseGLSLCompiler.so",
     "/usr/lib/myarch-linux-gnu/libarisearb_compiler.so",
     "/usr/lib/myarch-linux-gnu/libarisebec.so",
+    "/usr/lib/myarch-linux-gnu/libarisekeinterface_v2.so.0",
     "/usr/lib/myarch-linux-gnu/libarisekeinterface_v2.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libglapi_arise.so.0",
     "/usr/lib/myarch-linux-gnu/libglapi_arise.so.0.0.0",
-    "/usr/lib/myarch-linux-gnu/libarisekeinterface_v2.so.0 ",
 
     // musa
     "/etc/musa.ini",
@@ -214,7 +218,7 @@ const std::vector<std::string> gpus = {
 
     // mwv206
     "/usr/lib/myarch-linux-gnu/libmwv206api.so",
-    "/usr/lib/myarch-linux-gnu/libmwv206dec.so ",
+    "/usr/lib/myarch-linux-gnu/libmwv206dec.so",
     "/usr/lib/myarch-linux-gnu/mwv206",
 
     // sietium-arch
@@ -224,11 +228,76 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libvpu.so",
     "/usr/lib/myarch-linux-gnu/rxview",
 
-    // musa-aarch64
+    // musa-myarch
     "/usr/lib/arm-linux-gnueabihf/musa",
     "/usr/lib/arm-linux-gnueabihf/dri",
     "/usr/lib/arm-linux-gnueabihf/gbm",
-    "/usr/lib/arm-linux-gnu/gbm"
+    "/usr/lib/arm-linux-gnu/gbm",
+
+    // genbu
+    "/usr/lib/myarch-linux-gnu/libEGL_genbu.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_genbu.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_genbu.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_genbu.so.0",
+    "/usr/lib/myarch-linux-gnu/libglapi_genbu.so",
+    "/usr/lib/myarch-linux-gnu/libglapi_genbu.so.0",
+
+    // fantgpu-fh2m
+    "/usr/lib/myarch-linux-gnu/libEGL_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libEGL_fant.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libFTOCL.so.1",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CM_FT_MESA.so.1",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_FT_MESA.so.1",
+    "/usr/lib/myarch-linux-gnu/libGLX_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_fant.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libGL_FT_MESA.so.1",
+    "/usr/lib/myarch-linux-gnu/libVK_FANT.so.1",
+    "/usr/lib/myarch-linux-gnu/libfant_codec.so",
+    "/usr/lib/myarch-linux-gnu/libfantgpu_gbm.so.1",
+    "/usr/lib/myarch-linux-gnu/libfantgpu_gbm.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libft_dri_support.so.1",
+    "/usr/lib/myarch-linux-gnu/libft_mesa_wsi.so.1",
+    "/usr/lib/myarch-linux-gnu/libglapi_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libglapi_fant.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libsrv_um.so.1",
+    "/usr/lib/myarch-linux-gnu/libufwriter.so.1",
+    "/usr/lib/myarch-linux-gnu/libusc.so.1",
+    "/usr/lib/myarch-linux-gnu/libEGL_fant.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libFTOCL.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CM_FT_MESA.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_FT_MESA.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_fant.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libGL_FT_MESA.so",
+    "/usr/lib/myarch-linux-gnu/libVK_FANT.so",
+    "/usr/lib/myarch-linux-gnu/libfantgpu_gbm.so",
+    "/usr/lib/myarch-linux-gnu/libfantgpu_gbm.so.1",
+    "/usr/lib/myarch-linux-gnu/libft_dri_support.so",
+    "/usr/lib/myarch-linux-gnu/libft_mesa_wsi.so",
+    "/usr/lib/myarch-linux-gnu/libglapi_fant.so",
+    "/usr/lib/myarch-linux-gnu/libglapi_fant.so.0",
+    "/usr/lib/myarch-linux-gnu/libsrv_um.so",
+    "/usr/lib/myarch-linux-gnu/libufwriter.so",
+    "/usr/lib/myarch-linux-gnu/libusc.so",
+
+    // mesa
+    "/usr/lib/myarch-linux-gnu/libEGL_mesa.so.0",
+    "/usr/lib/myarch-linux-gnu/libEGL_mesa.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libglapi.so.0",
+    "/usr/lib/myarch-linux-gnu/libglapi.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libVkLayer_MESA_device_select.so",
+    "/usr/lib/myarch-linux-gnu/libVkLayer_MESA_overlay.so",
+    "/usr/lib/myarch-linux-gnu/libvulkan_broadcom.so",
+    "/usr/lib/myarch-linux-gnu/libvulkan_freedreno.so",
+    "/usr/lib/myarch-linux-gnu/libvulkan_lvp.so",
+    "/usr/lib/myarch-linux-gnu/libvulkan_radeon.so",
+    "/usr/lib/myarch-linux-gnu/libvulkan_virtio.so",
+    "/usr/lib/myarch-linux-gnu/libGLU.so.1",
+    "/usr/lib/myarch-linux-gnu/libGLU.so.1.3.1",
+    "/usr/lib/myarch-linux-gnu/libGLX_mesa.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_mesa.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_indirect.so.0",
 
 };
 

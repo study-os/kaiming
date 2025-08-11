@@ -275,9 +275,8 @@ private:
     /**
      * @brief 叠加目录
      * @param dir overlay目录路径
-     * @param isOverlayHost 是否叠加宿主机目录
      */
-    void overlayDir(const std::string &dir, bool isOverlayHost = true);
+    void overlayDir(const std::string &dir);
 
     /**
      * @brief 挂载dconf目录
@@ -352,6 +351,23 @@ private:
      * @return 返回 std::string类型的cmd字符串
      */
     std::string assembleRunCommand(const std::string &containerId, const std::string &runDir);
+
+    /**
+     * @brief 创建usr子目录软连接
+     * @param link 软连接文件
+     * @param target 软连接目标
+     * @return true 成功 false 失败
+     */
+    void createUsrSymlinkSubdir(const std::string &link, const std::string &target);
+
+    /**
+     * @brief 挂载overlay 
+     * @param lowers目录
+     * @param upper目录
+     * @param merge目录
+     * @return true 成功 false 失败
+     */
+    bool mountOverlay(const std::vector<std::string> &lowers, const std::string &upper, const std::string &merge);
 
     /**
      * @brief 挂载GPU显卡驱动 

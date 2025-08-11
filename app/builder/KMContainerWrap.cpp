@@ -113,7 +113,7 @@ const std::vector<std::string> KMContainerWrap::m_overlayfs = {
     "/lib32",
     "/lib64",
     "/libx32",
-    // "/opt",
+    "/opt",
     "/sbin",
     "/usr"
 };
@@ -717,6 +717,13 @@ void KMContainerWrap::mountBase()
         options = { "rbind", "rprivate" };
         // addShareMount("/etc/default/locale", content, "/etc/default/locale", options);
         createUpperdirFile("/etc/default/locale", content);
+    }
+
+    {
+        // 安全编译用的，刘波那边要求加上的
+        std::string content("zlib");
+        options = { "rbind", "rprivate" };
+        addShareMount("/CurrentlyBuilding", content, "/CurrentlyBuilding", options);
     }
 
     {
