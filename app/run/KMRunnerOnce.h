@@ -42,9 +42,11 @@ public:
     /**
      * @brief 运行命令
      * @param cmd 运行命令
+     * @param appid 应用名
+     * @param cid 容器id
      * @return true 成功 false 失败
     */
-    static bool runCmd(const std::string &cmd);
+    static bool runCmd(const std::string &cmd, const std::string &appid, const std::string &cid);
 
     /**
      * @brief 组装二次运行命令

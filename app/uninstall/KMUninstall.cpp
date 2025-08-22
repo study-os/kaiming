@@ -136,7 +136,7 @@ int KMUninstall::process(const vector<string> &vectorAppIds)
     pmOptions.deletedataYes = m_dPtr->m_options->m_deleteDataYes;
     pmOptions.relativeRepoPath = m_dPtr->m_options->m_repoPath;
 
-    int ret = m_dPtr->m_packageManager->processTask(TASK_TYPE_UNINSTALL, vectorAppIds, pmOptions);
+    int ret = m_dPtr->m_packageManager->processTask(TaskType::TASK_TYPE_UNINSTALL, vectorAppIds, pmOptions);
     return ret;
 }
 

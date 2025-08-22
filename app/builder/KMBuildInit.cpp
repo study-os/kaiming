@@ -143,10 +143,10 @@ public:
     std::string m_filesDir;
     std::string m_metadataFile;
 
-    bool m_disableKysec = false;
-
     // 依赖包的环境变量
     std::map<std::string, std::string> m_envsOfDepends;
+    // 用于记录KAIMING/depends文件，每行格式：${id}/${version}
+    std::vector<std::string> m_appDepends;
 };
 
 REGISTER_SUBCOMMAND_DYNCREATE(build-init, KMBuildInit)
@@ -200,10 +200,6 @@ KMBuildInit::KMBuildInit()
 
 KMBuildInit::~KMBuildInit()
 {
-    // if (d->m_disableKysec)
-    // {
-    //     enableKysec();
-    // }
 }
 
 int KMBuildInit::dispose(int argc, char **argv)
@@ -218,96 +214,11 @@ int KMBuildInit::dispose(int argc, char **argv)
     return ret;
 }
 
-// void KMBuildInit::disableKysec()
-// {
-//     std::vector<std::string> args;
-//     args.push_back("disable");
-
-//     KMProcessUtils::spawn("setstatus", args);
-// }
-
-// void KMBuildInit::enableKysec()
-// {
-//     std::vector<std::string> args;
-//     args.push_back("enable");
-
-//     KMProcessUtils::spawn("setstatus", args);
-// }
-
-// bool KMBuildInit::hasKysecAttr(const std::string& path, const std::string& attrName)
-// {
-//     std::vector<std::string> args;
-//     args.push_back("-m");
-//     args.push_back(attrName);
-//     args.push_back("-d");
-//     args.push_back(path);
-
-//     std::string result;
-//     KMProcessUtils::spawn("getfattr", args, result);
-
-//     return KMStringUtils::contains(result, attrName);
-// }
-
-// void KMBuildInit::unsetFilesSecurityAttr(const std::string& path, const std::string& attrName)
-// {
-//     // 例：find . -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
-//     std::string cmd("find ");
-//     cmd += path;
-//     cmd += " -type f | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
-//     cmd += attrName;
-//     cmd += " {} ";
-
-//     KMProcessUtils::spawn("bash", path, { "-c", cmd });
-// }
-
-// void KMBuildInit::unsetDirsSecurityAttr(const std::string& path, const std::string& attrName)
-// {
-//     // 例：find . -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x security.ksip {} 
-//     std::string cmd("find ");
-//     cmd += path;
-//     cmd += " -type d | xargs -P 8 -I {} pkexec /usr/bin/setfattr -x ";
-//     cmd += attrName;
-//     cmd += " {} ";
-
-//     KMProcessUtils::spawn("bash", path, { "-c", cmd });
-// }
-
-// bool KMBuildInit::isV10Sp1()
-// {
-//     std::ifstream file("/etc/os-release");
-    
-//     bool isV10Sp1 = false;
-//     if (file.is_open())
-//     {
-//         std::string line;
-//         while (std::getline(file, line))
-//         {
-//             if (KMStringUtils::startsWith(line, "PRETTY_NAME=") && KMStringUtils::contains(line, "Kylin V10 SP1"))
-//             {
-//                 isV10Sp1 = true;
-//                 break;
-//             }
-//         }
-//     }
-
-//     return isV10Sp1;
-// }
-
 void KMBuildInit::init(int argc, char **argv)
 {
     KMTrace("KMBuildInit::init invoke begin");
 
     d->m_kmOptions->parseCommandLine(argc, argv);
-
-    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
-    // if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
-    // {
-    //     if (hasKysecAttr("/usr/bin", "security.ksip"))
-    //     {
-    //         disableKysec();
-    //         d->m_disableKysec = true;
-    //     }
-    // }
 
     // 解析base、runtime，并校验是否已经安装
     d->m_originalBaseRef = KMBuildInit::parsePref(d->m_kmOptions->m_base);
@@ -419,28 +330,6 @@ void KMBuildInit::init(int argc, char **argv)
         throw KMException(std::string(_("Build directory already initialized : ")) + d->m_kmOptions->m_buildDir);
     }
 
-    // "Kylin V10 SP1"中需要剔除base\runtime的安全附加属性
-    // if (isV10Sp1() && fs::exists("/usr/bin/setfattr"))
-    // {
-    //     KMInfo("Checking kysec xattr, please wait ... ...");
-    //     bool disable = false;
-    //     if (hasKysecAttr(d->m_baseFiles + "/usr", "security.ksip"))
-    //     {
-    //         // unsetFilesSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
-    //         // unsetFilesSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
-    //         unsetDirsSecurityAttr(d->m_baseFiles + "/usr", "security.ksip");
-    //         unsetDirsSecurityAttr(d->m_baseFiles + "/etc", "security.ksip");
-    //     }
-
-    //     if (!d->m_runtimeFiles.empty() && hasKysecAttr(d->m_baseFiles + "/usr", "security.ksip"))
-    //     {
-    //         // unsetFilesSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
-    //         // unsetFilesSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
-    //         unsetDirsSecurityAttr(d->m_runtimeFiles + "/usr", "security.ksip");
-    //         unsetDirsSecurityAttr(d->m_runtimeFiles + "/etc", "security.ksip");
-    //     }
-    // }
-
     KMTrace("KMBuildInit::init invoke end");
 }
 
@@ -468,6 +357,8 @@ int KMBuildInit::run()
         {
             std::vector<std::string> all_depends;
             addDependsForApp(d->m_kmOptions->m_depends, all_depends);
+
+            generateDepends();
         }
         else if (d->m_kmOptions->m_type == BASE_TYPE_DEPEND)
         {
@@ -482,6 +373,27 @@ int KMBuildInit::run()
 
     KMTrace("KMBuildInit::run invoke end");
     return EXIT_SUCCESS;
+}
+
+/**
+ * @brief : 生成KAIMING/depends文件，并填充内容
+ */
+void KMBuildInit::generateDepends()
+{
+    std::string kaimingDir = d->m_kmOptions->m_buildDir + "/KAIMING";
+    std::error_code ec;
+    if (!KMFileUtils::mkpath(kaimingDir, ec))
+    {
+        throw KMException(ec.message());
+    }
+
+    std::string dependsFile = kaimingDir + "/depends";
+
+    std::ofstream o(dependsFile);
+    for (auto& depend : d->m_appDepends)
+    {
+        o << depend << std::endl;
+    }
 }
 
 /**
@@ -547,9 +459,12 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
 /**
  * @brief: 处理depend依赖
  */
-
 void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std::vector<std::string> &all_depends)
 {
+    // 用于记录递归深度
+    static int s_depth = 0;
+    int depth = ++s_depth;
+
     std::string depend_file_target = "files";
     for (auto const &depend : depends)
     {
@@ -559,6 +474,7 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
             continue;
         }
 
+        // 去重
         if (std::find(all_depends.begin(), all_depends.end(), depend) != all_depends.end())
         {
             continue;
@@ -597,6 +513,7 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
         std::vector<std::string> depends_tmp = dependJson.annotations.depends;
         if (!depends_tmp.empty())
         {
+            s_depth = depth; // 重置递归深度
             addDependsForApp(depends_tmp,all_depends);
         }
 
@@ -604,6 +521,15 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
         for (auto& env : dependJson.envs)
         {
             KMBuildInit::addEnv(d->m_envsOfDepends, env.first, env.second);
+        }
+
+        if (depth == 1)
+        {
+            d->m_appDepends.push_back("[direct depend]: " + dependJson.id + "/" + dependJson.version);
+        }
+        else
+        {
+            d->m_appDepends.push_back("[nested depend]: " + dependJson.id + "/" + dependJson.version);
         }
     }
 }

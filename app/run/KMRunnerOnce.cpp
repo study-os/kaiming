@@ -36,7 +36,7 @@ bool KMRunnerOnce::run(const std::string &appid, const std::string &commandArgs,
         return false;
     }
 
-    if (!runCmd(cmd))
+    if (!runCmd(cmd, appid, containerid))
     {
         KMError("Failed to run command: " + cmd);
         return false;
@@ -72,12 +72,14 @@ bool KMRunnerOnce::isAlreadyRun(const std::string &appid, std::string &container
 /**
  * @brief 运行命令
  * @param cmd 运行命令及参数
+ * @param appid 应用名
+ * @param cid 容器id
  * @return true 成功 false 失败
  */
-bool KMRunnerOnce::runCmd(const std::string &cmd)
+bool KMRunnerOnce::runCmd(const std::string &cmd, const std::string &appid, const std::string &cid)
 {
     std::tuple<int, std::string> reply;
-    GVariant *var = g_variant_new("(s)", cmd.c_str());
+    GVariant *var = g_variant_new("(sss)", cmd.c_str(), appid.c_str(), cid.c_str());
     KMDbusProxyCall dbusCall("org.kaiming.proxy", "/org/kaiming/proxy", "org.kaiming.proxy.system");
     if (!dbusCall.methodCallSync("run", var, "(is)", reply, true))
     {
@@ -107,7 +109,7 @@ bool KMRunnerOnce::assembleRunOnceCmd(const std::string &containerid, const std:
     }
 
     cmd.append("exec --detach");
-    for(const auto &env : envs)
+    for (const auto &env : envs)
     {
         cmd.append(" --env=").append(env);
     }

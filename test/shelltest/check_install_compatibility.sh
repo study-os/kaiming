@@ -12,7 +12,7 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 # architecture=$(arch)
-sudo kaiming install --compatibility $1
+sudo kaiming install --compatibility -y $1
 if [ $? -ne 0 ]; then
     echo "安装失败:$1"
     exit 1

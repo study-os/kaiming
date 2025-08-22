@@ -31,14 +31,23 @@ if is_app_running "$target"; then
     exit 0
 fi
 
-kaiming run --command=$command "$target"
-sleep 20
-container_env=$(kaiming run --command=$command "$target"  2>/dev/null)
+kaiming run  $target  > /dev/null 2>&1 &
+sleep 10
+# 检查应用是否运行
+if is_app_running "$target"; then
+    echo "应用'$target'正在运行" > /dev/null 2>&1 
+else
+    echo "应用'$target'未运行"
+    exit 1
+fi
+
+container_env=$(kaiming enter "$target" $command 2>/dev/null)
 
 if echo "$container_env" | grep  -q "APP_VERSION"; then
     echo "command命令执行成功"
 else
     echo "command命令执行失败"
+    kaiming kill $target
     exit 1
 fi
-
+kaiming kill $target

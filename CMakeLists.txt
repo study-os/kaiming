@@ -7,17 +7,51 @@ project(kaiming
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
-set(CMAKE_BUILD_TYPE "debug")
+
+# 默认构建类型为Release
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 # 安全编译选项
-set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
-set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE -pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
-# 单元测试编译选项
-#add_definitions(-DCPPUNIT_TEST)
-#set(CMAKE_C_FLAGS "$ENV{CFLAGS} -O0 -g -ggdb -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
-#set(CMAKE_CXX_FLAGS "$ENV{CXXFLAGS} -O0 -g -ggdb -std=c++17 -frtti -fPIC -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -fprofile-arcs -ftest-coverage")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
-set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -pie")
+set(SECURITY_COMPILE_FLAGS "-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE")
+set(SECURITY_LINK_FLAGS "-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
+
+# Debug 构建选项
+set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O0 -g -ggdb ${SECURITY_COMPILE_FLAGS}")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O0 -g -ggdb -std=c++17 -frtti ${SECURITY_COMPILE_FLAGS}")
+
+# Release 构建选项
+set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O2 ${SECURITY_COMPILE_FLAGS}")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O2 -std=c++17 -frtti ${SECURITY_COMPILE_FLAGS}")
+
+# 设置链接选项
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${SECURITY_LINK_FLAGS}")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${SECURITY_LINK_FLAGS}")
+set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} ${SECURITY_LINK_FLAGS}")
+
+# 单元测试编译选项（仅在 Debug 下可用）
+option(ENABLE_COVERAGE "Enable coverage flags" OFF)
+if(ENABLE_COVERAGE)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        message(STATUS "Coverage enabled in Debug mode")
+        set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
+        set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
+        add_definitions(-DCPPUNIT_TEST)
+    else()
+        message(WARNING "Coverage can only be enabled in Debug build type")
+        set(ENABLE_COVERAGE OFF CACHE BOOL "Enable coverage flags" FORCE)
+    endif()
+endif()
+
+# 处理环境变量
+if(DEFINED ENV{CFLAGS})
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} $ENV{CFLAGS}")
+endif()
+
+if(DEFINED ENV{CXXFLAGS})
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} $ENV{CXXFLAGS}")
+endif()
 
 find_package(PkgConfig REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -109,6 +143,8 @@ add_executable(kaiming-sessionproxy-dbus
     ./common/KMCrun.cpp
     ./common/KMStringUtils.cpp
     ./common/KMProcessUtils.cpp
+    ./common/KMJsonHelper.cpp
+    ./common/KMException.cpp
 )
 
 # 增加SystemAsync dbus
@@ -118,6 +154,8 @@ add_executable(kaiming-systemproxy-dbus
     ./common/KMCrun.cpp
     ./common/KMStringUtils.cpp
     ./common/KMProcessUtils.cpp
+    ./common/KMJsonHelper.cpp
+    ./common/KMException.cpp
 )
 
 add_dependencies(kaiming-system-dbus build_kmsysteminterface)
@@ -190,6 +228,7 @@ target_link_libraries(kaiming-common PUBLIC
     ${LIBELF_LIBRARIES}
     -lelf
     -ldl
+    -latomic
 )
 
 target_link_libraries(kaiming PRIVATE
@@ -207,6 +246,7 @@ target_link_libraries(kaiming PRIVATE
     ${LIBELF_LIBRARIES}
     -lelf
     -ldl
+    -latomic
 )
 
 target_link_libraries(kaiming-system-dbus PRIVATE
@@ -224,6 +264,7 @@ target_link_libraries(kaiming-system-dbus PRIVATE
     ${LIBELF_LIBRARIES}
     -lelf
     -ldl
+    -latomic
     ${CMAKE_BINARY_DIR}/dbus/kmsysteminterface.a
     ${GLIB_LIBRARIES}
 )

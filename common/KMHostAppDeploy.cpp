@@ -9,12 +9,16 @@
 #include "KMHostAppDeploy.h"
 #include "common/KMLogger.h"
 #include "common/KMFileUtils.h"
+#include "common/KMPackageManager.h"
 
 #include <iostream>
 #include <sstream>
 #include <fstream>
 #include <stdexcept>
 #include <dirent.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
 
 class KMHostAppDeploy::Private
 {
@@ -32,6 +36,7 @@ public:
     std::vector<std::string> m_vecUninstallkills;
     std::vector<std::string> m_vecStopservices;
     std::vector<std::string> m_vecRmdir;
+    bool m_hostScript;
 };
 
 KMHostAppDeploy::KMHostAppDeploy(const std::string &infoPath)
@@ -67,6 +72,7 @@ bool KMHostAppDeploy::loadHostAppInfo()
     d->m_vecUninstallkills = annotations.uninstallkills;
     d->m_vecStopservices = annotations.stopservices;
     d->m_vecRmdir = annotations.rmdir;
+    d->m_hostScript = annotations.hostscript;
 
     return annotations.hostapp;
 }
@@ -189,6 +195,19 @@ void KMHostAppDeploy::synchronizeFiles()
 
     handleSchemaCompilation();
     startServices();
+
+    if (d->m_hostScript)
+    {
+        try
+        {
+            std::string basePath = "/opt/kaiming/exports/share/hostscript/" + d->m_downloadRefId + "/";
+            executeScript(basePath + "postinst", "install");
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Execute postinst script error: %s", e.what());
+        }
+    }
 }
 
 void KMHostAppDeploy::handleSchemaCompilation()
@@ -317,20 +336,74 @@ void KMHostAppDeploy::handleChmods()
             continue;
         }
 
-        // 转换权限字符串为八进制
-        mode_t mode = static_cast<mode_t>(std::strtol(modeStr.c_str(), nullptr, 8));
-        int ret = chmod(filePath.c_str(), mode);
-        if (ret == 0)
+        bool isRecursive = false;
+        size_t r_pos = modeStr.find("-R");
+
+        if (r_pos != std::string::npos)
         {
-            kmlogger.info("Set permission %s for %s", modeStr.c_str(), filePath.c_str());
+            std::string suffix = modeStr.substr(r_pos);
+            suffix.erase(std::remove_if(suffix.begin(), suffix.end(), ::isspace), suffix.end());
+            if (suffix == "-R")
+            {
+                isRecursive = true;
+                modeStr = modeStr.substr(0, r_pos);
+            }
+        }
+
+        mode_t mode = static_cast<mode_t>(std::strtol(modeStr.c_str(), nullptr, 8));
+
+        if (isRecursive)
+        {
+            chmodRecursive(filePath, mode);
+            kmlogger.info("Recursively set permission %s for %s", modeStr.c_str(), filePath.c_str());
         }
         else
         {
-            kmlogger.error("Failed to set permission %s for %s", modeStr.c_str(), filePath.c_str());
+            int ret = chmod(filePath.c_str(), mode);
+            if (ret == 0)
+            {
+                struct stat pathStat;
+                stat(filePath.c_str(), &pathStat);
+                const char *type = S_ISDIR(pathStat.st_mode) ? "directory" : "file";
+                kmlogger.info("Set permission %s for %s %s", modeStr.c_str(), type, filePath.c_str());
+            }
+            else
+            {
+                kmlogger.error("Failed to set permission %s for %s", modeStr.c_str(), filePath.c_str());
+            }
         }
     }
 }
 
+void KMHostAppDeploy::chmodRecursive(const std::string& path, mode_t mode)
+{
+    struct stat statBuf;
+    if (stat(path.c_str(), &statBuf) != 0) {
+        return;
+    }
+
+    chmod(path.c_str(), mode);
+
+    if (!S_ISDIR(statBuf.st_mode)) {
+        return;
+    }
+
+    DIR* dir = opendir(path.c_str());
+    if (!dir) {
+        return;
+    }
+
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+
+        std::string fullPath = path + "/" + entry->d_name;
+        chmodRecursive(fullPath, mode);
+    }
+    closedir(dir);
+}
 void KMHostAppDeploy::handleInstallKills()
 {
     processKillList(d->m_vecInstallkills);
@@ -539,8 +612,22 @@ void KMHostAppDeploy::writeSynchronizedFileList()
     }
 }
 
-void KMHostAppDeploy::uninstall()
+void KMHostAppDeploy::uninstall(TaskType type)
 {
+    if (d->m_hostScript)
+    {
+        try
+        {
+            std::string basePath = "/opt/kaiming/exports/share/hostscript/" + d->m_downloadRefId + "/";
+            std::string action = (type == TaskType::TASK_TYPE_UPGRADE) ? "upgrade" : "uninstall";
+            executeScript(basePath + "prerm", action);
+        }
+        catch (const std::exception &e)
+        {
+            kmlogger.error("Execute prerm script error: %s", e.what());
+        }
+    }
+
     fs::path synchronizedPath = d->m_infoPath / (d->m_downloadRefId + ".hostlist");
     // 读取已安装文件列表
     std::set<std::string> installedFiles = readSynchronizedFileList(synchronizedPath);
@@ -575,7 +662,7 @@ void KMHostAppDeploy::uninstall()
         }
         catch (const std::exception &e)
         {
-            KMError("Failed to delete file: " + filePath.string() + " - " + std::string(e.what()));
+            kmlogger.error("Failed to delete file: %s - %s", filePathStr.c_str(), e.what());
         }
     }
 
@@ -715,5 +802,56 @@ void KMHostAppDeploy::exportDesktopFile()
         const fs::path targetPath = targetDir / (d->m_downloadRefId + ".desktop");
         fs::rename(filePath, targetPath);
         d->m_SynchronizedFiles.insert(targetPath.string());
+
+        KMPackageManager pkgManger;
+        pkgManger.recordDesktopMd5(d->m_downloadRefId, targetPath.string(), d->m_SynchronizedFiles);
+    }
+}
+
+void KMHostAppDeploy::executeScript(const std::string &scriptPath, const std::string &arg)
+{
+    struct stat fileStat;
+    if (stat(scriptPath.c_str(), &fileStat) != 0)
+    {
+        throw std::runtime_error("Script not found: " + scriptPath);
+    }
+
+    if (chmod(scriptPath.c_str(), fileStat.st_mode | S_IXUSR) != 0)
+    {
+        throw std::runtime_error("Failed to make script executable: " + scriptPath);
+    }
+
+    pid_t pid = fork();
+    if (pid < 0)
+    {
+        throw std::runtime_error("fork() failed");
+    }
+
+    if (pid == 0)
+    {
+        execl(scriptPath.c_str(), scriptPath.c_str(), arg.c_str(), (char *)nullptr);
+
+        kmlogger.error("Failed to execute: %s - %s", scriptPath.c_str(), strerror(errno));
+        exit(EXIT_FAILURE);
+    }
+    else
+    {
+        int status;
+        if (waitpid(pid, &status, 0) == -1)
+        {
+            throw std::runtime_error("waitpid() failed for " + scriptPath);
+        }
+
+        if (WIFEXITED(status))
+        {
+            if (WEXITSTATUS(status) != 0)
+            {
+                throw std::runtime_error(scriptPath + " failed with exit code: " + std::to_string(WEXITSTATUS(status)));
+            }
+        }
+        else
+        {
+            throw std::runtime_error(scriptPath + " terminated abnormally");
+        }
     }
 }

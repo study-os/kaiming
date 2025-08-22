@@ -13,6 +13,8 @@
     </signal>
     <method name="run">
       <arg type="s" name="command" direction="in"/>
+      <arg type="s" name="appid" direction="in"/>
+      <arg type="s" name="cid" direction="in"/>
       <arg type="i" name="ret" direction="out"/>
       <arg type="s" name="msg" direction="out"/>
     </method>
@@ -38,7 +40,7 @@
       <arg type="s" name="appId" direction="in"/>
       <arg type="s" name="uid" direction="in"/>
       <arg type="b" name="ret" direction="out"/>
-      <arg type="s" name="containerId" direction="out"/>
+      <arg type="s" name="cid" direction="out"/>
     </method>    
   </interface>
 </node>

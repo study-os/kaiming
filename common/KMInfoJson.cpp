@@ -189,16 +189,20 @@ void KMInfoJson::parseAnnotations()
     if (m_root.contains("annotations") && m_root["annotations"].is_object())
     {
         KMJsonHelper annotions(m_root["annotations"]);
+
         annotations.privilege = annotions.getBoolValue("kylin.privilege", false);
         annotations.sysapp = annotions.getBoolValue("kylin.sysapp", false);
         annotations.gpu = annotions.getBoolValue("kylin.gpu", false);
         annotations.polkit = annotions.getBoolValue("kylin.polkit", false);
         annotations.depends = annotions.getStringListValue("kylin.depends");
-        annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
-        annotations.service = annotions.getStringListValue("service");
-        annotations.sysgroup = annotions.getStringListValue("kylin.addsystemgroup");
         annotations.dependApps = annotions.getStringListValue("kylin.depend-apps");
         annotations.desktops = annotions.getStringListValue("kylin.desktop");
+        // -------原生安装属性-------------
+        annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
+        annotations.hostscript = annotions.getBoolValue("kylin.script", false);
+        annotations.deltas = annotions.getBoolValue("kylin.deltas", false);
+        annotations.service = annotions.getStringListValue("service");
+        annotations.sysgroup = annotions.getStringListValue("kylin.addsystemgroup");
         annotations.autostart = annotions.getStringListValue("kylin.autostart");
         annotations.chmods = annotions.getStringListValue("kylin.chmod");
         annotations.installkills = annotions.getStringListValue("kylin.installkill");
@@ -315,18 +319,48 @@ void KMInfoJson::permissionToJson()
 
 void KMInfoJson::annotationsToJson()
 {
-    if (annotations.privilege || annotations.sysapp || annotations.hostapp || !annotations.depends.empty() || !annotations.dependApps.empty() || !annotations.service.empty() || !annotations.sysgroup.empty())
+    if (annotations.privilege || 
+        annotations.sysapp || 
+        annotations.gpu || 
+        annotations.polkit || 
+        !annotations.depends.empty() || 
+        !annotations.dependApps.empty() || 
+        !annotations.desktops.empty() || 
+        // -------原生安装属性-------------
+        annotations.hostapp || 
+        annotations.hostscript ||
+        annotations.deltas || 
+        !annotations.service.empty() || 
+        !annotations.sysgroup.empty() ||
+        !annotations.autostart.empty() ||
+        !annotations.chmods.empty() ||
+        !annotations.installkills.empty() ||
+        !annotations.uninstallkills.empty() ||
+        !annotations.stopservices.empty() ||
+        !annotations.rmdir.empty()
+       )
     {
         KMJsonHelper annotationsHelper(m_root["annotations"]);
+
         annotationsHelper.setBoolValue("kylin.privilege", annotations.privilege, annotations.privilege);
         annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
         annotationsHelper.setBoolValue("kylin.gpu", annotations.gpu, annotations.gpu);
         annotationsHelper.setBoolValue("kylin.polkit", annotations.polkit, annotations.polkit);
-        annotationsHelper.setBoolValue("kylin.hostapp", annotations.hostapp, annotations.hostapp);
         annotationsHelper.setStringListValue("kylin.depends", annotations.depends);
+        annotationsHelper.setStringListValue("kylin.depend-apps", annotations.dependApps);
+        annotationsHelper.setStringListValue("kylin.desktop", annotations.desktops);
+        // -------原生安装属性-------------
+        annotationsHelper.setBoolValue("kylin.hostapp", annotations.hostapp, annotations.hostapp);
+        annotationsHelper.setBoolValue("kylin.script", annotations.hostscript, annotations.hostscript);
+        annotationsHelper.setBoolValue("kylin.deltas", annotations.deltas, annotations.deltas);   
         annotationsHelper.setStringListValue("service", annotations.service);
         annotationsHelper.setStringListValue("kylin.addsystemgroup", annotations.sysgroup);
-        annotationsHelper.setStringListValue("kylin.depend-apps", annotations.dependApps);
+        annotationsHelper.setStringListValue("kylin.autostart", annotations.autostart);
+        annotationsHelper.setStringListValue("kylin.chmod", annotations.chmods);
+        annotationsHelper.setStringListValue("kylin.installkill", annotations.installkills);
+        annotationsHelper.setStringListValue("kylin.uninstallkill", annotations.uninstallkills);
+        annotationsHelper.setStringListValue("kylin.stopservice", annotations.stopservices);
+        annotationsHelper.setStringListValue("kylin.rmdir", annotations.rmdir);
     }
 }
 

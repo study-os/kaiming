@@ -240,7 +240,7 @@ void KMApplication::specialHandle(const std::string &fileName)
             for (auto &arg : args)
             {
                 auto buffer = std::make_unique<char[]>(arg.size() + 1);
-                std::strncpy(buffer.get(), arg.c_str(), arg.size());
+                std::copy(arg.c_str(), arg.c_str() + arg.size() + 1, buffer.get());
                 argvs.emplace_back(std::move(buffer));
             }
             argvs.emplace_back(nullptr);

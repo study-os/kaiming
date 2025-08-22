@@ -328,7 +328,7 @@ bool KMRunner::run()
     }
 
     cmd = assembleRunCommand(containerId, runDir);
-    if (!KMRunnerOnce::runCmd(cmd))
+    if (!KMRunnerOnce::runCmd(cmd, d_ptr->appId, containerId))
     {
         d_ptr->server.stop();
         return false;
@@ -531,12 +531,12 @@ bool KMRunner::mountLayers()
         return false;
     }
     // 创建usr子目录软连接
-    createUsrSymlinkSubdir("share", "/share");
-    createUsrSymlinkSubdir("lib", "/lib");
-    createUsrSymlinkSubdir("lib32", "/lib32");
-    createUsrSymlinkSubdir("lib64", "/lib64");
-    createUsrSymlinkSubdir("bin", "/bin");
-    createUsrSymlinkSubdir("sbin", "/sbin");
+    createUsrSymlinkSubdir("share", "../share");
+    createUsrSymlinkSubdir("lib", "../lib");
+    createUsrSymlinkSubdir("lib32", "../lib32");
+    createUsrSymlinkSubdir("lib64", "../lib64");
+    createUsrSymlinkSubdir("bin", "../bin");
+    createUsrSymlinkSubdir("sbin", "../sbin");
 
     std::error_code ec;
     std::string type = "bind";
@@ -930,7 +930,6 @@ bool KMRunner::assembleProcEnv()
     // 增加QT相关环境变量
     newEnvs["QML2_IMPORT_PATH"] = string("/lib64/qml:") + string("/lib/qml");
     std::string platLibDir = std::string("/usr/lib/") + KMUtil::getLibraryDir();
-    newEnvs["QT_PLUGIN_PATH"] = string("/lib64/plugins:") + string("/lib/plugins:") + string(platLibDir + "/qt5/plugins/");
     std::string glExtendDir = string("/etc/egl/egl_external_platform.d:") + platLibDir + "/GL/egl/egl_external_platform.d:" + "/usr/share/egl/egl_external_platform.d";
     newEnvs["__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS"] = glExtendDir;
 
@@ -1178,7 +1177,6 @@ bool KMRunner::permDev(std::string const &dev)
         fs::create_directories(devDir, ec);
     }
 
-    std::string overDir;
     std::vector<std::string> options;
     std::string type = "bind";
     if (fs::is_directory(dev))
@@ -1188,15 +1186,13 @@ bool KMRunner::permDev(std::string const &dev)
     }
     else
     {
-        std::string overDir = d_ptr->appDataPath + "/upperdir" + dev;
-        if (!fs::exists(overDir, ec))
+        std::string ovl = d_ptr->appDataPath + "/upperdir" + dev;
+        if (!fs::exists(ovl, ec))
         {
-            std::ofstream ofs(overDir, std::ios::out);
-            ofs << "" << std::endl;
-            ofs.close();
+            std::ofstream(ovl, std::ios::trunc);
         }
         options = { "rbind", "rprivate" };
-        d_ptr->container->addMount(Mount{ .source = overDir, .destination = dev, .type = type, .options = options });
+        d_ptr->container->addMount(Mount{ .source = ovl, .destination = dev, .type = type, .options = options });
     }
 
     return true;
@@ -1261,6 +1257,12 @@ bool KMRunner::mountOverlay(const std::vector<std::string> &lowers, const std::s
         appendLowerDir(lowerOpt, dir);
     }
 
+    // 判断是否存在lower层
+    if (lowerOpt == "lowerdir=")
+    {
+        return true;
+    }
+
     std::vector<std::string> options = { lowerOpt, upperOpt, workOpt };
 
     if (KMOverlay::isOverlayFsIndexOff())
@@ -1288,9 +1290,11 @@ bool KMRunner::overlayShare()
     // 叠加share目录
     std::vector<std::string> shareDirs = {
         d_ptr->appDir + "/files/share",
+        d_ptr->appDir + "/files/usr/share",
         d_ptr->appDir + "/depends/usr/share",
-        d_ptr->runDir + "/files/share",
-        d_ptr->baseDir + "/files/share",
+        d_ptr->appDir + "/depends/share",
+        d_ptr->runDir + "/files/usr/share",
+        d_ptr->baseDir + "/files/usr/share",
         "/opt/kaiming/exports/share",
         "/opt/kaiming/share",
         "/opt/system/resource",
@@ -1379,7 +1383,10 @@ void KMRunner::overlayDir(const std::string &dir)
         }
     }
 
-    mountOverlay(lowers, dir, dir);
+    if (!lowers.empty())
+    {
+        mountOverlay(lowers, dir, dir);
+    }
 }
 
 /**
@@ -1971,7 +1978,7 @@ bool KMRunner::mountEtc()
             ofs.close();
         }
 
-        d_ptr->container->addMount(Mount{ .source = pkcsconf, .destination = "/etc/pkcs11/pkcs11.conf", .type = type, .options = roOptions });
+        mountDir(pkcsconf, "/etc/pkcs11/pkcs11.conf", type, roOptions);
     }
 
     // 处理/etc/mtab
@@ -2028,17 +2035,21 @@ bool KMRunner::mountEtc()
         else
         {
             // 挂载/etc/timezone
-            std::ofstream ofs(d_ptr->appDataPath + "/hostcache" + "/timezone", std::ios::out | std::ios::trunc);
-            if (!ofs.is_open())
+            std::string timezoneFile = d_ptr->appDataPath + "/hostcache" + "/timezone";
+            if (!fs::exists(timezoneFile, ec))
             {
+                std::ofstream ofs(timezoneFile, std::ios::out | std::ios::trunc);
+                if (!ofs.is_open())
+                {
+                    ofs.close();
+                    KMError("create timezone file failed");
+                    return false;
+                }
+                ofs << rawTimeZone << std::endl;
                 ofs.close();
-                KMError("create timezone file failed");
-                return false;
             }
 
-            ofs << rawTimeZone << std::endl;
-            ofs.close();
-            d_ptr->container->addMount(Mount{ .source = d_ptr->appDataPath + "/hostcache" + "/timezone", .destination = "/etc/timezone", .type = type, .options = roOptions });
+            mountDir(timezoneFile, "/etc/timezone", type, roOptions);
         }
     }
 
@@ -2084,6 +2095,34 @@ void KMRunner::mountDir(const std::string &hostDir, const std::string &containDi
     std::error_code ec;
     if (fs::exists(hostDir, ec))
     {
+        std::string dst = d_ptr->appDataPath + "/upperdir" + containDir;
+        if (!fs::exists(dst, ec))
+        {
+            std::vector<std::string> ovls = { "/usr", "/lib", "/lib32", "/lib64", "/bin", "/sbin", "/etc" };
+            size_t pos = containDir.find('/', 1);
+            std::string dir = containDir;
+            if (pos != std::string::npos)
+            {
+                dir = containDir.substr(0, pos);
+            }
+            if (std::find(ovls.begin(), ovls.end(), dir) != ovls.end())
+            {
+                // 创建overlay需要的upperdir目录
+                if (fs::is_directory(hostDir, ec))
+                {
+                    fs::create_directories(dst, ec);
+                }
+                else
+                {
+                    fs::path parent = fs::path(dst).parent_path();
+                    if (!fs::exists(parent, ec))
+                    {
+                        fs::create_directories(parent, ec);
+                    }
+                    std::ofstream(dst, std::ios::trunc);
+                }
+            }
+        }
         d_ptr->container->addMount(Mount{ .source = hostDir, .destination = containDir, .type = type, .options = options });
     }
 }

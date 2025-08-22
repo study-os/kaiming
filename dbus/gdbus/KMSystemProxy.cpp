@@ -31,11 +31,11 @@ struct TaskResult
     std::string msg;
 };
 
-struct CleanTask
+struct TaskRunParams
 {
-    std::string runDir;
-    ProxySystem *object;
-    GDBusMethodInvocation *invocation;
+    std::string command;
+    std::string appid;
+    std::string cid;
 };
 
 static void taskReply(void *taskData, const char *reply)
@@ -84,7 +84,7 @@ static gboolean onHandleStartBinaryAsUser(ProxySystem *object, GDBusMethodInvoca
 
 static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
 {
-    gchar *command = static_cast<gchar *>(taskData);
+    auto data = static_cast<TaskRunParams *>(taskData);
     pid_t pid = fork();
     if (pid == -1)
     {
@@ -95,7 +95,7 @@ static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellabl
     if (pid == 0)
     {
         std::string cmd;
-        cmd.append(KAIMING_BOX).append(" ").append(command);
+        cmd.append(KAIMING_BOX).append(" ").append(data->command);
         const char *args[] = { "/bin/bash", "-c", cmd.c_str(), nullptr };
         execv("/bin/bash", const_cast<char *const *>(args));
         KMError("exec command failed !");
@@ -107,6 +107,7 @@ static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellabl
         int status = 0;
         waitpid(pid, &status, 0);
         int ret = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        runPost(data->appid, data->cid);
         TaskResult *result = new TaskResult{ ret, strerror(ret) };
         g_task_return_pointer(task, result, [](void *data) {
             TaskResult *res = static_cast<TaskResult *>(data);
@@ -133,7 +134,7 @@ static void onCommandDone(GObject *, GAsyncResult *res, gpointer userData)
     }
 }
 
-static gboolean asyncTask(GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
+static gboolean asyncTask(GDBusMethodInvocation *invocation, const gchar *command, const gchar *appid, const gchar *cid, gpointer userData)
 {
     if (command == nullptr)
     {
@@ -141,21 +142,23 @@ static gboolean asyncTask(GDBusMethodInvocation *invocation, const gchar *comman
         return false;
     }
 
-    auto *data = strdup(command);
+    auto *data = new TaskRunParams{ strdup(command), strdup(appid), strdup(cid) };
     auto *task = g_task_new(invocation, nullptr, onCommandDone, userData);
-    g_task_set_task_data(task, data, g_free);
+    g_task_set_task_data(task, data, [](gpointer d) {
+        delete static_cast<TaskRunParams *>(d);
+    });
     g_task_run_in_thread(task, onCommandAsync);
     return true;
 }
 
-static gboolean onHandleRun(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
+static gboolean onHandleRun(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *command, const gchar *appid, const gchar *cid, gpointer userData)
 {
-    return asyncTask(invocation, command, userData);
+    return asyncTask(invocation, command, appid, cid, userData);
 }
 
 static gboolean onHandleEnter(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *command, gpointer userData)
 {
-    return asyncTask(invocation, command, userData);
+    return asyncTask(invocation, command, "", "", userData);
 }
 
 static gboolean onHandleKill(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *id, gpointer userData)
@@ -173,12 +176,6 @@ static gboolean onHandlePs(ProxySystem *object, GDBusMethodInvocation *invocatio
     std::string msg;
     ps(ret, msg);
     proxy_system_complete_ps(PROXY_SYSTEM(userData), invocation, ret, msg.c_str());
-    return true;
-}
-
-static gboolean onHandleClean(ProxySystem *object, GDBusMethodInvocation *invocation, const gchar *runDir, gpointer userData)
-{
-    proxy_system_complete_clean(PROXY_SYSTEM(userData), invocation, true);
     return true;
 }
 
@@ -200,8 +197,7 @@ static void onBusAcquired(GDBusConnection *connection, const gchar *, gpointer)
     g_signal_connect(service, "handle-enter", G_CALLBACK(onHandleEnter), nullptr);
     g_signal_connect(service, "handle-ps", G_CALLBACK(onHandlePs), nullptr);
     g_signal_connect(service, "handle-kill", G_CALLBACK(onHandleKill), nullptr);
-    g_signal_connect(service, "handle-clean", G_CALLBACK(onHandleClean), nullptr);
-    g_signal_connect(service, "handle_get_run_status", G_CALLBACK(onHandleGetRunStatus), nullptr);
+    g_signal_connect(service, "handle-get-run-status", G_CALLBACK(onHandleGetRunStatus), nullptr);
 
     g_dbus_interface_skeleton_export(G_DBUS_INTERFACE_SKELETON(service), connection, KAIMING_DBUS_PATH, &error);
     if (error)

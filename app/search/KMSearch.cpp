@@ -173,7 +173,7 @@ int KMSearch::start(const vector<string> &vectorIds)
     {
         pmOptions.arch = KMUtil::kmGetArch();
     }
-    int ret = d->m_packageManager->processTask(TASK_TYPE_SEARCH, vectorIds, pmOptions);
+    int ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_SEARCH, vectorIds, pmOptions);
 
     if ((d->m_options->m_remote == "kaiming-repo" || d->isRemoteApi) && !d->isSearchId)
     {

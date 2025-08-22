@@ -573,7 +573,8 @@ std::string KMOABUtils::getTimeZone()
         const char *tzdir = ::getenv("TZDIR");
         if (tzdir != nullptr && KMStringUtils::startsWith(canonical, tzdir))
         {
-            std::string canonicalSuffix = canonical.substr(strlen(tzdir));
+            std::string_view tzdirView(tzdir); // 自动计算长度
+            std::string canonicalSuffix = canonical.substr(tzdirView.size());
             while (canonicalSuffix.at(0) == '/')
             {
                 canonicalSuffix = canonicalSuffix.substr(1);

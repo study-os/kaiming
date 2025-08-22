@@ -256,34 +256,20 @@ std::string KMList::formatFileSize(double size) const
 void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targetFilename, const std::string &destDir, const bool &isPrint)
 {
     KMInfoJson infoJson;
+    bool found = false;
+    // 先遍历当前目录下的所有文件
     for (const auto &dirEntry : fs::directory_iterator(dirPath))
     {
-        KMEntry localInfo;
-        KMLocalInfoList localList;
-
         if (fs::is_symlink(fs::path(dirEntry)))
         {
             continue;
         }
 
-        if (fs::is_directory(dirEntry))
+        if (dirEntry.is_regular_file() && dirEntry.path().filename() == targetFilename)
         {
-            // 递归处理子目录
-            std::string subSrcDir = dirEntry.path().string();
-            std::string subDestDir = destDir + "/" + dirEntry.path().filename().string();
-            fs::create_directory(subDestDir);
-
-            // 过滤 "entires", "files" 目录，避免过深遍历或遍历到 bluetooth 这种 700权限目录导致读取权限有问题
-            if (subSrcDir.find("/entries") != std::string::npos || subSrcDir.find("/files") != std::string::npos)
-            {
-                continue;
-            }
-
-            // 如果是目录，则递归调用
-            findInfoJsonFiles(subSrcDir, targetFilename, subDestDir, isPrint);
-        }
-        else if (dirEntry.is_regular_file() && dirEntry.path().filename() == targetFilename)
-        {
+            KMEntry localInfo;
+            KMLocalInfoList localList;
+            
             fs::path infoJsonPath = dirEntry.path();
 
             // 调用 loadFile() 函数解析info.json文件
@@ -299,6 +285,7 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             localInfo.description = infoJson.description;
             localInfo.base = infoJson.base;
             localInfo.runtime = infoJson.runtime;
+            
             // 检查是否已存在相同的 id
             auto it = d->m_localAppsInfo.find(infoJson.id);
             if (it == d->m_localAppsInfo.end()) 
@@ -369,7 +356,38 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
                     d->m_formatter->printEntry(localInfo);
                 }
             }
-            break;
+            found = true;
+            break; // 处理完一个文件后跳出当前目录的文件遍历
+        }
+    }
+
+    if (!found)
+    { 
+        // 再遍历当前目录下的所有子目录
+        for (const auto &dirEntry : fs::directory_iterator(dirPath))
+        {
+            if (fs::is_symlink(fs::path(dirEntry)))
+            {
+                continue;
+            }
+
+            if (fs::is_directory(dirEntry))
+            {
+                std::string subSrcDir = dirEntry.path().string();
+                std::string subDestDir = destDir + "/" + dirEntry.path().filename().string();
+                
+                // 过滤 "entires", "files" 目录，避免过深遍历或遍历到 bluetooth 这种 700权限目录导致读取权限有问题
+                if (subSrcDir.find("/entries") != std::string::npos || subSrcDir.find("/files") != std::string::npos)
+                {
+                    continue;
+                }
+
+                // 创建目标目录
+                fs::create_directory(subDestDir);
+
+                // 递归处理子目录
+                findInfoJsonFiles(subSrcDir, targetFilename, subDestDir, isPrint);
+            }
         }
     }
 }

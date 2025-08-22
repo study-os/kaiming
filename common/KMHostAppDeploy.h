@@ -16,8 +16,10 @@
 #include <fstream>
 #include <stdexcept>
 #include <memory>
+#include <vector>
 
-#include "KMPackageManager.h"
+#include "common/KMCommonTypePrivate.h"
+#include "common/KMInfoJson.h"
 
 namespace fs = std::filesystem;
 
@@ -62,7 +64,7 @@ public:
     /**
      * @brief 卸载方法
      */
-    void uninstall();
+    void uninstall(TaskType type = TaskType::TASK_TYPE_UNINSTALL);
 
 private:
 
@@ -122,6 +124,8 @@ private:
      */
     void handleChmods();
 
+    void chmodRecursive(const std::string &path, mode_t mode);
+
     /**
      * @description: 安装时结束进程
      * @return {*}
@@ -156,6 +160,8 @@ private:
      * @brief 导出desktop文件，开始菜单卸载等使用
      */
     void exportDesktopFile();
+
+    void executeScript(const std::string &scriptPath, const std::string &arg);
 
 private:
     class Private;

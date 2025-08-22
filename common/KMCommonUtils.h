@@ -16,6 +16,7 @@
 #include "KMLogger.h"
 #include "KMStringUtils.h"
 #include "KMProcessUtils.h"
+#include "KMJsonHelper.h"
 
 namespace fs = std::filesystem;
 
@@ -55,7 +56,10 @@ static void runGtaskCommand(GTask *task, const std::string &command, const std::
         close(pipeFD[1]);
         if (!pwd.empty())
         {
-            chdir(pwd.c_str());
+            if (chdir(pwd.c_str()) != 0)
+            {
+                KMInfo(std::string("chdir failed: ") + strerror(errno));
+            }
         }
 
         std::string cmd = command;
@@ -126,7 +130,7 @@ static void runGtaskCommand(GTask *task, const std::string &command, const std::
  * @brief 获取ps信息
  * @param psInfos 获取的ps信息结构
  */
-static void getPsInfo(KMPSInfoList &psInfos)
+static void getPsInfo(KMPSInfoList &psInfos , std::string targetAppid = "" , bool isFind = false)
 {
     std::string dir = "/run/crun";
     if (!fs::exists(dir))
@@ -143,31 +147,71 @@ static void getPsInfo(KMPSInfoList &psInfos)
             if (cid == ".cache")
                 continue; // 跳过缓存目录
 
-            // 获取信息
-            State app;
-            std::vector<std::string> argsAppid = { "state", cid };
-            if (!KMCrun::exec<State>(argsAppid, app))
-            {
-                continue;
-            }
+            if (cid.find("crun") != std::string::npos)
+                continue; // 只处理开明相关的容器
 
-            if (app.status == Status::Stopped)
+            std::string crunDir = entry.path().string();
+
+            // 解析status文件，获取pid,bundle
+            std::string statusDir = dir + "/" + cid + "/status";
+            if (!fs::exists(statusDir))
             {
-                std::string crunDir = entry.path().string();
                 std::error_code ec;
                 fs::remove_all(crunDir, ec);
                 continue;
             }
 
-            std::string appid = app.annotations.value_or(std::map<std::string, std::string>{})["kaiming.app.id"];
-            if (!appid.empty())
+            nlohmann::json j = KMJsonHelper::loadFile(statusDir);
+            int64_t pid = j["pid"];
+            std::string path = j["bundle"];
+            std::error_code ec;
+            // 用kill系统命令判断这个容器是否在运行中
+            if (kill(pid, 0) == -1)
             {
-                KMPSInfoItem item;
-                item.cid = cid;
-                item.pid = app.pid.value_or(-1);
-                item.path = app.bundle;
-                item.appid = appid;
-                psInfos.infolist.emplace_back(item);
+                fs::remove_all(crunDir, ec);
+                continue;
+            }
+
+            // 获取appid
+            std::string appid;
+            std::string appidFile = dir + "/" + cid + "appid";
+            if (fs::exists(appidFile) && fs::is_symlink(appidFile))
+            {
+                appid = fs::read_symlink(appidFile, ec);
+                // char buffer[PATH_MAX];
+                // appid = readlink(appidFile.c_str(), buffer, sizeof(buffer));
+            }
+            else
+            {
+                //解析config.json文件，获取appid,兼容老版本,新版本不会走此分支
+                std::string configDir = dir + "/" + cid + "/config.json";
+                if (fs::exists(configDir))
+                {
+                    nlohmann::json config = KMJsonHelper::loadFile(configDir);
+                    if (config.is_null())
+                    {
+                        continue;
+                    }
+                    if (config.contains("annotations") && config["annotations"].contains("kaiming.app.id"))
+                    {
+                        appid = config["annotations"]["kaiming.app.id"];
+                    }
+                }
+            }
+
+            if (appid.empty())
+            {
+                continue;
+            }
+            KMPSInfoItem item;
+            item.cid = cid;
+            item.pid = pid;
+            item.path = path;
+            item.appid = appid;
+            psInfos.infolist.emplace_back(item);
+            if (isFind && appid == targetAppid)
+            {    
+                break;
             }
         }
     }
@@ -282,7 +326,7 @@ static bool kmkill(int &ret, std::string &msg, const std::string &appid)
 static bool getRunStatus(const std::string &appid, const std::string &uid, std::string &cid)
 {
     KMPSInfoList info;
-    getPsInfo(info);
+    getPsInfo(info, appid, true);
     for (const auto &item : info.infolist)
     {
         if (item.appid == appid)
@@ -324,6 +368,23 @@ std::string getSingleSubdirectory(const std::string &path)
     }
 
     return {};
+}
+
+static void runPost(const std::string &appid, const std::string &cid)
+{
+    if (appid.empty() || cid.empty())
+    {
+        return;
+    }
+
+    // 设置appid信息
+    std::error_code ec;
+    std::string crunDir = "/run/crun/" + cid;
+    std::string appidFile = crunDir + "/appid";
+    if (fs::exists(crunDir, ec) && !fs::exists(appidFile))
+    {
+        fs::create_symlink(appid, appidFile, ec);
+    }
 }
 
 #endif // KMCOMMON_UTILS_H
