@@ -21,7 +21,7 @@ kaimingmimedir="/opt/kaiming/share/icons/hicolor/scalable/mimetypes"
 kaimingdir="/opt/kaiming"
 kaimingrepo="/opt/kaiming/repo"
 kaimingreposummaries="/opt/kaiming/repo/tmp/cache/summaries"
-kaimingurl="https://archive2.kylinos.cn/KM/repo-v11"
+kaimingurl="https://archive2.kylinos.cn/KM/OPENKYLIN/repo"
 
 etc_path="/etc"
 lib_path="/opt/system/lib"
