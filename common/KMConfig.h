@@ -11,7 +11,7 @@
 
 #define REPO_NAME "kaiming-repo"
 //#define REPO_URL "http://ostree.openkylin.top/openkylin-kaiming"
-#define REPO_URL "https://archive2.kylinos.cn/KM/repo-v11"
+#define REPO_URL "https://archive2.kylinos.cn/KM/OPENKYLIN/repo"
 
 #define KAIMING_CONFIG_PATH "/usr/local/etc/kaiming"
 #define KAIMING_SYSTEM_PATH "/opt/kaiming"

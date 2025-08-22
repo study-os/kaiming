@@ -304,7 +304,7 @@ run_test_case() {
     echo
     echo "-------------------------------start--------------------------------"
     echo "-------------------------------40 check_remotemodify--------------------------------"
-    run_script check_remotemodify.sh https://archive2.kylinos.cn/KM/repo-v11
+    run_script check_remotemodify.sh https://archive2.kylinos.cn/KM/OPENKYLIN/repo
     echo "-------------------------------end--------------------------------"
 
     echo
