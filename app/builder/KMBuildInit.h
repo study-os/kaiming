@@ -60,14 +60,10 @@ private:
 
     int run();
 
-    // static bool isV10Sp1();
-    // void disableKysec();
-    // void enableKysec();
-    // bool hasKysecAttr(const std::string& path, const std::string& attrName);
-    // void unsetFilesSecurityAttr(const std::string& path, const std::string& attrName);
-    // void unsetDirsSecurityAttr(const std::string& path, const std::string& attrName);
+    void generateDepends();
 
     void generateMetadata();
+
     bool installDev(KMDbusClient& client, const std::string& name, const std::string& channel);
 
     /**

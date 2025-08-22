@@ -77,7 +77,10 @@ bool KMUnixSocketServer::create()
 
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, m_socketPath.c_str(), sizeof(addr.sun_path) - 1);
+
+    size_t copyLen = std::min(m_socketPath.size(), sizeof(addr.sun_path) - 1);
+    std::copy_n(m_socketPath.c_str(), copyLen, addr.sun_path);
+    addr.sun_path[copyLen] = '\0';
 
     if (bind(m_serverfd, (struct sockaddr *)&addr, sizeof(addr)) < 0)
     {

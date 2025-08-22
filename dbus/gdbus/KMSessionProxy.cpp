@@ -34,7 +34,10 @@ static gboolean on_handle_xdg_open(ProxySession *object, GDBusMethodInvocation *
 
     if (pwd != nullptr)
     {
-        chdir(pwd);
+        if (chdir(pwd) != 0)
+        {
+            KMInfo(std::string("chdir failed: ")+ strerror(errno));
+        }
     }
 
     // 处理 http/https，直接用 xdg-open
@@ -65,7 +68,9 @@ static gboolean on_handle_xdg_open(ProxySession *object, GDBusMethodInvocation *
             KMError("Invalid file:// URI");
             return false;
         }
-        if (strlen(pLocalPath) > 1 && *(pLocalPath + 1) == '/')
+
+        std::string_view localPathView(pLocalPath);
+        if (localPathView.size() > 1 && *(pLocalPath + 1) == '/')
         {
             pLocalPath++;
         }

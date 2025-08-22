@@ -1040,9 +1040,10 @@ bool KMFileUtils::replaceFileContentsWithPermsAt(int dfd, const char *subpath, c
         return false;
     }
 
+    std::string_view bufView(reinterpret_cast<const char*>(buf));
     if (size == -1)
     {
-        size = strlen((char *)buf);
+        size = bufView.size();
     }
 
     // 快速的为某个文件分配实际的磁盘空间

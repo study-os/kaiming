@@ -167,7 +167,7 @@ int KMInstall::start(const vector<string> &vectorAppIds)
     pmOptions.kind = d->m_options->m_kind;
     pmOptions.force = d->m_options->m_force;
     pmOptions.compatible = d->m_options->m_compatibility;
-    int ret = d->m_packageManager->processTask(TASK_TYPE_INSTALL, vectorAppIds, pmOptions);
+    int ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_INSTALL, vectorAppIds, pmOptions);
 
     return ret;
 }

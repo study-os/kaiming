@@ -41,22 +41,91 @@ struct Permissions
 
 struct Annotations
 {
+    // 是否提权运行（即需要超级用户权限）
     bool privilege = false;
+
+    // 是否系统应用（即应用安装在/usr、/etc等系统目录中，而不是遵循规范安装到/opt/apps/${id}/files为前缀的目录中）
     bool sysapp = false;
+
+    // 是否需要polkit鉴权弹窗
     bool polkit= false;
+
+    // 是否需要使用gpu驱动
     bool gpu = false;
+
+    /*
+        编译依赖的所有包列表。
+        格式为：${id}/${version}，其中id为必须说明，version可以没有(没有版本则下载安装最新版本)。
+        如：top.openkylin.mpv/0.32.0。
+        一般只有depend类型的包才有，用于递归依赖。
+    */ 
     std::vector<std::string> depends;
-    bool hostapp = false;
-    std::vector<std::string> service;
-    std::vector<std::string> sysgroup;
+
+    /*
+        依赖的其他应用的程序，每个数组元素都是一个可执行程序。可以是绝对路径，也可以只写程序名，建议和本应用中使用方式一致。
+        如：
+        开明应用A需要调用开明应用B的可执行程序b，
+            - 如果在A中使用程序b是使用的绝对路径，如：/usr/bin/b [args]，那么在此配置中也配置为/usr/bin/b
+            - 如果在A中使用程序b是只用程序名，如：b [args]，那么在此处配置中也建议配置为b
+    */ 
     std::vector<std::string> dependApps;
+
+    /*
+        安装时，需要创建桌面快捷方式的desktop文件名列表。这些desktop文件必须安装到标准路径/opt/apps/${id}/file/share/applications/目录
+        （kylin.sysapp=true时安装到/usr/share/applications/目录）下此功能才能生效。
+    */
     std::vector<std::string> desktops;
+
+    // ------------------原生部署专用的属性begin----------------------------
+    // 是否需要部署到宿主环境（即原生部署，不在容器中运行）
+    bool hostapp = false;
+
+    // 是否支持脚本编译
+    bool hostscript = false;
+
+    // 是否为增量包
+    bool deltas = false;
+    
+    /*
+        安装时，需要启动的服务列表。如run-wine.mount是kylinwine.wecom要启动的服务
+    */
+    std::vector<std::string> service;
+
+    /*
+        安装时，需要添加的系统用户组列表。需要在服务启动之前执行，如"kylin.addsystemgroup" : [“docker”]
+    */
+    std::vector<std::string> sysgroup;
+    
+    /*
+        安装时，设置开机自启列表
+    */
     std::vector<std::string> autostart;
+
+    /*
+        安装时，设置目录或文件的权限。 权限和文件路径之间用空格分隔，如："kylin.chmod": ["777 /etc/qemu-delete-bridge", "777 /etc/qemu-ifup"]
+    */
     std::vector<std::string> chmods;
+
+    /*
+        安装时，需关闭的程序列表
+    */
     std::vector<std::string> installkills;
+
+    /*
+        卸载时，需关闭的程序列表
+    */
     std::vector<std::string> uninstallkills;
+
+    /*
+        安装时，需停止的服务列表
+    */
     std::vector<std::string> stopservices;
+
+    /*
+        卸载相关目录列表
+    */
     std::vector<std::string> rmdir;
+    // ------------------原生部署专用的属性end----------------------------
 };
 
 /**

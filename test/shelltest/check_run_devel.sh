@@ -39,8 +39,8 @@ if is_app_running "$target"; then
     exit 0  
 fi 
 
-kaiming run $devel $target # > /dev/null 2>&1 &
-sleep 20
+kaiming run $devel $target  > /dev/null 2>&1 &
+sleep 10
 # 检查应用是否运行
 if is_app_running "$target"; then
     echo "应用'$target'正在运行" > /dev/null 2>&1 

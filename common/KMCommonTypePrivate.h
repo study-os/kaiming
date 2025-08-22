@@ -125,4 +125,16 @@ typedef enum
     KAIMING_REPO_UPDATE_FLAG_DISABLE_INDEX = 1 << 0,
 } KMRepoUpdateFlags;
 
+// 任务类型定义
+enum class TaskType
+{
+    TASK_TYPE_INSTALL = 0,          // 安装
+    TASK_TYPE_UNINSTALL = (1 << 0), // 卸载
+    TASK_TYPE_UPDATE = (1 << 1),    // 更新
+    TASK_TYPE_REPAIR = (1 << 2),    // 修复
+    TASK_TYPE_SEARCH = (1 << 3),    // 查询
+    TASK_TYPE_UPGRADE = (1 << 4)    // 更新所有
+};
+
+
 #endif // !__KMCOMMONTYPESPRIVATE_H__

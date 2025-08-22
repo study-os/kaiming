@@ -1,3 +1,42 @@
+kaiming (1.0.0-ok1k0.26) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修复share叠加目录不全的问题
+                  2.优化编译选项，提高运行速度
+                  3.安全问题
+                  4.增加app的依赖信息记录
+                  5.修复info.json中null属性问题
+                  6.修复base中没有lib64目录的问题
+  * 其他改动影响域: 构建、运行、安装
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 20 Aug 2025 17:31:30 +0800
+
+kaiming (1.0.0-ok1k0.25) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.增加安全编译支持
+                  2.scripts support postinst & prerm for hostapp
+                  3.安全热点函数整改
+                  4.优化wps安装耗时及符号链接层次过多问题
+                  5.修复5.4版本内核绑定挂载无法挂载overlay的lower层问题
+                  6.修复QT_PLUGIN_PATH环境变量设置问题
+                  7.add -latomic for riscv64 compatibility
+                  8.补充info.json最近增加的附加属性的读写
+                  9.优化getPsInfo耗时
+                  10.distinguish between upgrade and direct uninstall types
+                  11.修复一些软连接导致overlay中的lower为空的情况
+                  12.优化获取容器状态接口
+                  13.update kaiming.postinst
+                  14.修复base中没有lib64目录的问题
+
+  * 其他改动影响域: 构建、运行、安装
+
+ -- caoxiansheng <caoxiansheng@kylinos.cn>  Tue, 19 Aug 2025 16:43:22 +0800
+
 kaiming (1.0.0-ok1k0.24) v11-2603-preview; urgency=medium
 
   * BUG: #396899 【安全基线】【kaiming】安全编码/编译-安全编译选项检查，kaiming包有不符合安全编译的项，请修改确认

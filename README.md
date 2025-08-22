@@ -10,11 +10,22 @@ You can also check the "Build-Depends" provided in the debian/control file.
 
 ## Build
 
+- **Debug build**
+
 ```shell
-mkdir build
-cd build
-cmake ..
-make -j$(nproc)
+cmake -DCMAKE_BUILD_TYPE=Debug -B build
+cmake --build build
+```
+- **Release build**
+```shell
+cmake -DCMAKE_BUILD_TYPE=Release -B build
+cmake --build build
+```
+
+- **Debug build with coverage**
+```shell
+cmake -DCMAKE_BUILD_TYPE=Debug -DENABLE_COVERAGE=ON -B build
+cmake --build build
 ```
 
 ## License

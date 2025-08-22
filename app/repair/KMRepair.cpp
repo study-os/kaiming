@@ -159,7 +159,7 @@ int KMRepair::start(const vector<string> &vectorIds)
 {
     PackageManagerOptions pmOptions;
     pmOptions.relativeRepoPath = d->m_options->m_remote;
-    int ret = d->m_packageManager->processTask(TASK_TYPE_REPAIR, vectorIds, pmOptions);
+    int ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_REPAIR, vectorIds, pmOptions);
     
     return ret;
 }

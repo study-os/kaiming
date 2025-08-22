@@ -505,7 +505,8 @@ const string KMUtil::kmGetTimeZone()
         const char *tzdir = getenv("TZDIR");
         if (tzdir != nullptr && KMStringUtils::startsWith(canonical, tzdir))
         {
-            std::string canonicalSuffix = canonical.substr(strlen(tzdir));
+            std::string_view tzdirView(tzdir);
+            std::string canonicalSuffix = canonical.substr(tzdirView.size());
             while (canonicalSuffix.at(0) == '/')
             {
                 canonicalSuffix = canonicalSuffix.substr(1);
@@ -903,7 +904,8 @@ std::string KMUtil::getKernelArch()
 
     m = buf.machine;
     /* i?86 */
-    if (strlen(m) == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6')
+    std::string_view mView(m);
+    if (mView.size() == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6')
     {
         arch = "i386";
     }

@@ -145,10 +145,10 @@ int KMUpgrade::start(const vector<string> &vecName)
     std::cout << _("Search matching packages... ") << std::endl;
     std::vector<std::string> filterIds = filterIdsNotInRemote(pmOptions);
 
-    int ret;
+    int ret = 0;
     if (!filterIds.empty())
     {
-        ret = d->m_packageManager->processTask(TASK_TYPE_UPGRADE, filterIds, pmOptions);
+        ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_UPGRADE, filterIds, pmOptions);
     }
 
     return ret;

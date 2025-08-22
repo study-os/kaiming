@@ -61,17 +61,6 @@ typedef struct _KMfilterInfo
 
 typedef function<void(std::string ProgressStatus)> KMPMProgressCallBack;
 
-// 任务类型定义
-enum TaskType
-{
-    TASK_TYPE_INSTALL = 0,          // 安装
-    TASK_TYPE_UNINSTALL = (1 << 0), // 卸载
-    TASK_TYPE_UPDATE = (1 << 1),    // 更新
-    TASK_TYPE_REPAIR = (1 << 2),    // 修复
-    TASK_TYPE_SEARCH = (1 << 3),    // 查询
-    TASK_TYPE_UPGRADE = (1 << 4)    // 更新所有
-};
-
 /**
  * @brief 从用户传来的命令行参数
  * 
@@ -829,12 +818,29 @@ public:
 
     void modifyBaseDir(std::string baseDir);
 
-    bool acquireInstallLock();
+    /**
+     * @brief Record the desktop filename and its md5
+     * 
+     * @param id 包名
+     * @param desktopFilePath desktop文件路径
+     * @return true 
+     * @return false 
+     */
 
-    void releaseInstallLock();
+    bool recordDesktopMd5(const std::string &id, const std::string &desktopFilePath, std::set<std::string> &installedFiles);
+
+    /**
+     * @brief Remove user desktop shortcuts matching md5 values
+     * 
+     * @param id 
+     * @return true 
+     * @return false 
+     */
+    bool removeUserDesktopShortcutsByMd5(const std::string &id);
+
 
 private:
-    bool removeHostAppDeployFiles(const std::string &strPath);
+    bool removeHostAppDeployFiles(const std::string &strPath, TaskType type = TaskType::TASK_TYPE_UNINSTALL);
 
     /**
      * @description: 清除缓存日志
@@ -861,12 +867,11 @@ private:
 
 private:
     class Private;
-    std::shared_ptr<Private> d;
+    std::unique_ptr<Private> d;
     std::vector<std::string> m_upgragableRefs;
     std::vector<KMfilterInfo> m_upgragableList; // 可更新的列表
     std::unordered_map<std::string, KMInfoJson> m_infoMap;
     std::map<std::string, std::variant<std::string, CallbackFunc>> fixedModifications;
-    int lockFd = -1;
 };
 
 #endif

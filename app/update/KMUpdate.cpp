@@ -157,7 +157,7 @@ int KMUpdate::start(const vector<string> &vecName)
         PackageManagerOptions pmOptions;
         pmOptions.assumeYes = d->m_options->m_assumeYes;
 
-        ret = d->m_packageManager->processTask(TASK_TYPE_UPDATE, vecName, pmOptions);
+        ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_UPDATE, vecName, pmOptions);
     }
 
     return ret;
