@@ -11,6 +11,21 @@
 KAIMING_VERSION=""
 VERSION_NUMBER=""
 
+# 重置/opt/kaiming/repo/config配置
+if [ -f "/opt/kaiming/repo/config" ]; then
+    cat << EOF > /opt/kaiming/repo/config
+[core]
+repo_version=1
+mode=bare-user
+min-free-space-size=500MB
+
+[remote "kaiming-repo"]
+gpg-verify=false
+gpg-verify-summary=false
+url=https://archive2.kylinos.cn/KM/OPENKYLIN/repo
+EOF
+fi
+
 if command -v dpkg-query >/dev/null 2>&1; then
     KAIMING_VERSION=$(dpkg-query -W -f='${Version}' kaiming 2>/dev/null)
 
@@ -64,20 +79,6 @@ fi
 if awk "BEGIN {exit !($VERSION_NUMBER < 1.0)}"; then
     sudo -u $user DBUS_SESSION_BUS_ADDRESS="$dbus_addr" \
     notify-send "Kaiming Version Check" "开明版本已升级，请将开明应用重新下载"
-    # 重置/opt/kaiming/repo/config配置
-    if [ -f "/opt/kaiming/repo/config" ]; then
-        # echo -e "[core]\nrepo_version=1\nmode=bare-user\nmin-free-space-size=500MB\n\n[remote \"kaiming-repo\"]\ngpg-verify=false\ngpg-verify-summary=false\nurl=https://archive2.kylinos.cn/KM/OPENKYLIN/repo" > /opt/kaiming/repo/config
-cat << EOF > /opt/kaiming/repo/config
-[core]
-repo_version=1
-mode=bare-user
-min-free-space-size=500MB
-
-[remote "kaiming-repo"]
-gpg-verify=false
-gpg-verify-summary=false
-url=https://archive2.kylinos.cn/KM/OPENKYLIN/repo
-EOF
-    fi
-
 fi
+
+exit 0

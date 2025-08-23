@@ -1,3 +1,13 @@
+kaiming (1.0.0-ok1k0.28) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.安装新版本kaiming工具时修改开明仓库源
+  * 其他改动影响域: 构建、运行、安装 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Sat, 23 Aug 2025 17:27:32 +0800
+
 kaiming (1.0.0-ok1k0.27) v11-2603-preview; urgency=medium
 
   * BUG: 无
