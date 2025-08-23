@@ -1,3 +1,18 @@
+kaiming (1.0.0-ok1k0.27) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.优化CMake构建配置
+                  2.psInfo添加参数
+                  3.修复v11和openkylin新版本list列出未安装的depend
+                  4.记录 .desktop 文件 MD5 并在卸载时按 MD5 清理用户桌面快捷方式
+                  5.优化获取状态性能消耗
+                  6.黑河测试问题修改
+  * 其他改动影响域: 构建、运行、安装 
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Sat, 23 Aug 2025 11:27:32 +0800
+
 kaiming (1.0.0-ok1k0.26) v11-2603-preview; urgency=medium
 
   * BUG: 无
