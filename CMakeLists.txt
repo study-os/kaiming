@@ -13,19 +13,17 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
 # 安全编译选项
 set(SECURITY_COMPILE_FLAGS "-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIC -fPIE")
 set(SECURITY_LINK_FLAGS "-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack")
 
-# Debug 构建选项
-set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O0 -g -ggdb ${SECURITY_COMPILE_FLAGS} ${SECURITY_LINK_FLAGS}")
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O0 -g -ggdb -std=c++17 -frtti ${SECURITY_COMPILE_FLAGS} ${SECURITY_LINK_FLAGS}")
-
-# Release 构建选项
-set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O2 ${SECURITY_COMPILE_FLAGS} ${SECURITY_LINK_FLAGS}")
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O2 -std=c++17 -frtti ${SECURITY_COMPILE_FLAGS} ${SECURITY_LINK_FLAGS}")
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O0 -g -ggdb ${SECURITY_COMPILE_FLAGS}")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 -g -ggdb -frtti ${SECURITY_COMPILE_FLAGS}")
+else()
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 ${SECURITY_COMPILE_FLAGS}")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -frtti ${SECURITY_COMPILE_FLAGS}")
+endif()
 
 # 设置链接选项
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${SECURITY_LINK_FLAGS}")
@@ -37,8 +35,8 @@ option(ENABLE_COVERAGE "Enable coverage flags" OFF)
 if(ENABLE_COVERAGE)
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         message(STATUS "Coverage enabled in Debug mode")
-        set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
-        set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
+        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS_DEBUG} -fprofile-arcs -ftest-coverage")
         add_definitions(-DCPPUNIT_TEST)
     else()
         message(WARNING "Coverage can only be enabled in Debug build type")
