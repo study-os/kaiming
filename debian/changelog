@@ -1,3 +1,13 @@
+kaiming (1.0.0-ok1k0.29) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.暂时注释文件锁
+  * 其他改动影响域: 安装
+
+ -- caoxiansheng <caoxiansheng@kylinos.cn>  Sun, 24 Aug 2025 10:56:53 +0800
+
 kaiming (1.0.0-ok1k0.28) v11-2603-preview; urgency=medium
 
   * BUG: 无
