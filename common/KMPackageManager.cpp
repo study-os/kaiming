@@ -19,7 +19,7 @@
 #include <dirent.h>
 
 #include "KMPackageManager.h"
-#include "common/KMFileLock.h"
+//#include "common/KMFileLock.h"
 
 #include "common/KMLogger.h"
 #include "common/KMInstalledAppQuery.h"
@@ -122,11 +122,11 @@ int KMPackageManager::processTask(TaskType taskType, const vector<string> &vecto
 
     d->m_folder->ensureRepoForSudo(false);
 
-    KMFileLock pkgLock;
-    if (!pkgLock.lock(KMFileLock::LockType::WRITE)) {
-        std::cerr << "Unable to acquire the kaiming lock, another process is already in progress!" << std::endl;
-        return KM_ERROR_INSTALLING;
-    }
+    // KMFileLock pkgLock;
+    // if (!pkgLock.lock(KMFileLock::LockType::WRITE)) {
+    //     std::cerr << "Unable to acquire the kaiming lock, another process is already in progress!" << std::endl;
+    //     return KM_ERROR_INSTALLING;
+    // }
 
     int ret = 0;
     // 根据任务类型执行不同的任务
