@@ -3211,7 +3211,7 @@ int KMPackageManager::isUpgradabled(string name)
 
         kmlogger.debug("%s", ref.c_str());
 
-        if (!currentRefIsInstalled(pmUpdateRef))
+        if (!currentFuzzyRefIsInstalled(pmUpdateRef))
         {
             kmlogger.info("need update %s", ref.c_str());
             return KM_ERROR_NO;
