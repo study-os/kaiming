@@ -168,7 +168,8 @@ public:
      * @param       branch_name : 分支名， 比如："stable/x86_64/app/com.qq.QQmusic/binary/1.1.5"
      * @return      std::string ： 返回时间戳
      */
-    std::string getBranchTimestamp(std::string& branchName);
+    //std::string getBranchTimestamp(std::string& branchName);
+    std::string getBranchTimestamp(const char *target_branch);
 
 private:
     void initProgress();

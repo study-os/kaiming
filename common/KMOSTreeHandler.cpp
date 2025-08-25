@@ -403,96 +403,94 @@ map<string, KMRef> KMOSTreeHandler::getLocalRefs(const string &remoteName)
     return mapRef;
 }
 
-std::string KMOSTreeHandler::getBranchTimestamp(std::string& targetBranch) {
-    g_autoptr(GError) error = nullptr;
-
-    replaceRef(targetBranch); // '+' -> '--'
-
-    char *refs[2] = { const_cast<char*>(targetBranch.c_str()), nullptr };
-    if (!ostree_repo_pull(d->m_ostreeRepo, REPO_NAME, refs, OSTREE_REPO_PULL_FLAGS_COMMIT_ONLY, nullptr, nullptr, &error))
-    {
-        // g_printerr("Pull failed: %s\n", error->message);
-        kmlogger.error("Pull failed: %s\n", error->message);
-        return "";
-    }
-
-    g_autofree gchar *commit_id = nullptr;
-    if (!ostree_repo_resolve_rev(d->m_ostreeRepo, targetBranch.c_str(), FALSE, &commit_id, &error)) {
-        kmlogger.error("Failed to resolve branch %s: %s\n", targetBranch.c_str(), error->message);
-        return "";
-    }
-
-    g_autoptr(GVariant) commit_variant = nullptr;
-    if (!ostree_repo_load_commit(d->m_ostreeRepo, commit_id, &commit_variant, nullptr, &error)) {
-        kmlogger.error("Failed to load commit %s: %s\n", commit_id, error->message);
-        return "";
-    }
-
-    gint64 timestamp = ostree_commit_get_timestamp(commit_variant);
-
-    char buf[64] = { 0 };
-    time_t t = timestamp;
-    struct tm tm;
-    gmtime_r(&t, &tm);
-    strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
-    return std::string(buf);
-}
-
-// std::string KMOSTreeHandler::getBranchTimestamp(const char *target_branch) {
-//     HZ_PROFILE_FUNCTION();
-
+// std::string KMOSTreeHandler::getBranchTimestamp(std::string& targetBranch) {
 //     g_autoptr(GError) error = nullptr;
-//     g_autoptr(GBytes) summaryBytes = nullptr;
-//     g_autoptr(GBytes) sigBytes = nullptr;
 
-//     if (!ostree_repo_remote_fetch_summary(d->m_ostreeRepo, REPO_NAME, &summaryBytes, &sigBytes, NULL, &error)) {
-//         g_printerr("Failed to fetch summary: %s\n", error->message);
-//         return "";
-//     }
+//     replaceRef(targetBranch); // '+' -> '--'
 
-//     g_autofree char *summaryPath = g_strdup("/opt/kaiming/repo/summary");
-//     FILE *fp = fopen(summaryPath, "wb");
-//     if (!fp) {
-//         g_printerr("Failed to create summary file\n");
-//         return "";
-//     }
-//     fwrite(g_bytes_get_data(summaryBytes, NULL), 1, g_bytes_get_size(summaryBytes), fp);
-//     fclose(fp);
-
-//     std::string cmd = "ostree summary --view --repo=" + std::string("/opt/kaiming/repo") + " | grep -A 5 '* " + target_branch + "' | grep 'Timestamp'";
-
-//     std::array<char, 128> buffer;
-//     std::string rawTimestamp;
-//     std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd.c_str(), "r"), pclose);
-//     if (!pipe)
+//     char *refs[2] = { const_cast<char*>(targetBranch.c_str()), nullptr };
+//     if (!ostree_repo_pull(d->m_ostreeRepo, REPO_NAME, refs, OSTREE_REPO_PULL_FLAGS_COMMIT_ONLY, nullptr, nullptr, &error))
 //     {
+//         // g_printerr("Pull failed: %s\n", error->message);
+//         kmlogger.error("Pull failed: %s\n", error->message);
 //         return "";
 //     }
-//     while (fgets(buffer.data(), buffer.size(), pipe.get()))
-//     {
-//         rawTimestamp += buffer.data();
+
+//     g_autofree gchar *commit_id = nullptr;
+//     if (!ostree_repo_resolve_rev(d->m_ostreeRepo, targetBranch.c_str(), FALSE, &commit_id, &error)) {
+//         kmlogger.error("Failed to resolve branch %s: %s\n", targetBranch.c_str(), error->message);
+//         return "";
 //     }
 
-//     std::string timestamp;
-//     const char* p = rawTimestamp.c_str();
-
-//     while (*p && isspace(*p)) p++;
-
-//     if (strncmp(p, "Timestamp", 9) == 0) {
-//         p += 9;
-//         while (*p && *p != ':') p++;
-//         if (*p == ':') {
-//             p++;
-//             while (*p && isspace(*p)) p++;
-//             if (strlen(p) >= 20) {
-//                 char clean[20];
-//                 memcpy(clean, p, 10);
-//                 clean[10] = ' ';
-//                 memcpy(clean+11, p+11, 8);
-//                 timestamp.assign(clean, 19);
-//             }
-//         }
+//     g_autoptr(GVariant) commit_variant = nullptr;
+//     if (!ostree_repo_load_commit(d->m_ostreeRepo, commit_id, &commit_variant, nullptr, &error)) {
+//         kmlogger.error("Failed to load commit %s: %s\n", commit_id, error->message);
+//         return "";
 //     }
 
-//     return timestamp;
+//     gint64 timestamp = ostree_commit_get_timestamp(commit_variant);
+
+//     char buf[64] = { 0 };
+//     time_t t = timestamp;
+//     struct tm tm;
+//     gmtime_r(&t, &tm);
+//     strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+//     return std::string(buf);
 // }
+
+std::string KMOSTreeHandler::getBranchTimestamp(const char *target_branch) {
+    g_autoptr(GError) error = nullptr;
+    g_autoptr(GBytes) summaryBytes = nullptr;
+    g_autoptr(GBytes) sigBytes = nullptr;
+
+    if (!ostree_repo_remote_fetch_summary(d->m_ostreeRepo, REPO_NAME, &summaryBytes, &sigBytes, NULL, &error)) {
+        g_printerr("Failed to fetch summary: %s\n", error->message);
+        return "";
+    }
+
+    g_autofree char *summaryPath = g_strdup("/opt/kaiming/repo/summary");
+    FILE *fp = fopen(summaryPath, "wb");
+    if (!fp) {
+        g_printerr("Failed to create summary file\n");
+        return "";
+    }
+    fwrite(g_bytes_get_data(summaryBytes, NULL), 1, g_bytes_get_size(summaryBytes), fp);
+    fclose(fp);
+
+    std::string cmd = "ostree summary --view --repo=" + std::string("/opt/kaiming/repo") + " | grep -A 5 '* " + target_branch + "' | grep 'Timestamp'";
+
+    std::array<char, 128> buffer;
+    std::string rawTimestamp;
+    std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd.c_str(), "r"), pclose);
+    if (!pipe)
+    {
+        return "";
+    }
+    while (fgets(buffer.data(), buffer.size(), pipe.get()))
+    {
+        rawTimestamp += buffer.data();
+    }
+
+    std::string timestamp;
+    const char* p = rawTimestamp.c_str();
+
+    while (*p && isspace(*p)) p++;
+
+    if (strncmp(p, "Timestamp", 9) == 0) {
+        p += 9;
+        while (*p && *p != ':') p++;
+        if (*p == ':') {
+            p++;
+            while (*p && isspace(*p)) p++;
+            if (strlen(p) >= 20) {
+                char clean[20];
+                memcpy(clean, p, 10);
+                clean[10] = ' ';
+                memcpy(clean+11, p+11, 8);
+                timestamp.assign(clean, 19);
+            }
+        }
+    }
+
+    return timestamp;
+}

@@ -19,7 +19,7 @@
 #include <dirent.h>
 
 #include "KMPackageManager.h"
-//#include "common/KMFileLock.h"
+// #include "common/KMFileLock.h"
 
 #include "common/KMLogger.h"
 #include "common/KMInstalledAppQuery.h"
@@ -3497,7 +3497,8 @@ int KMPackageManager::getRemoteStatusInfo(const std::string name, const std::str
         std::string ref = completeRef.front();
         if (!ref.empty()) 
         {
-            updateTime = d->m_ostreeHandler->getBranchTimestamp(ref);
+            //updateTime = d->m_ostreeHandler->getBranchTimestamp(ref);
+            updateTime = d->m_ostreeHandler->getBranchTimestamp(ref.c_str());
         }
     }
 
@@ -6467,7 +6468,7 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                 continue;
             }
 
-	    if (srcFilePath.find("entries/share/pixmaps/") != std::string::npos)
+            if (srcFilePath.find("entries/share/pixmaps/") != std::string::npos)
             {
                 string destDir = "/opt/kaiming/share/icons/hicolor/32x32/apps/";
                 string destDir2 = "/opt/kaiming/share/icons/hicolor/scalable/apps/";
@@ -6484,7 +6485,7 @@ void KMPackageManager::modifyExportsDirectory(KMPMRef &pmRef, const std::string 
                 handleSpecialFileInstall(srcFilePath, dataDestPath, false);
                 handleSpecialFileInstall(srcFilePath, dataDestPath2, false);
             }
-	    else if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
+            else if (srcFilePath.find(".desktop") != std::string::npos || srcFilePath.find(".service") != std::string::npos || srcFilePath.find(".svg") != std::string::npos || srcFilePath.find(".png") != std::string::npos || srcFilePath.find(".xpm") != std::string::npos)
             {
 
                 // 如果是 .desktop, .service, .svg 文件，则创建相对路径软链接到目标目录

@@ -1,3 +1,13 @@
+kaiming (1.0.0-ok1k0.30) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.fix:isUpgradable本地版本比远程版本高时也返回true
+  * 其他改动影响域: 安装
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Mon, 25 Aug 2025 14:41:17 +0800
+
 kaiming (1.0.0-ok1k0.29) v11-2603-preview; urgency=medium
 
   * BUG: 无
