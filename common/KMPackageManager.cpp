@@ -4609,7 +4609,7 @@ int KMPackageManager::deploy()
             getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
 
             // 递归遍历源目录export/并处理文件
-            const std::string targetPath = isV11 ? d->m_folder->getPath().string() : d->m_folder->getExportsPath().string();
+            const std::string targetPath = d->m_folder->getPath().string();
             modifyExportsDirectory(downloadRef, (versionDataPath / "entries").string(), targetPath);
             kmlogger.debug("Exports files symlinked to /opt/kaiming/exports directory successfully.");
 
@@ -5197,7 +5197,7 @@ int KMPackageManager::deployOfflinePackage(std::map<std::string, string> &mountM
             getAllAppFilesInDirectory(versionDataPath.string(), d->m_installedFiles, downloadRef.ref.id);
 
             // 递归遍历源目录export/并处理文件
-            const std::string targetPath = isV11 ? d->m_folder->getPath().string() : d->m_folder->getExportsPath().string();
+            const std::string targetPath = d->m_folder->getPath().string();
             modifyExportsDirectory(downloadRef, (versionDataPath / "entries").string(), targetPath);
             kmlogger.debug("Exports files symlinked to /opt/kaiming/exports directory successfully.");
 
