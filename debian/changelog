@@ -1,3 +1,14 @@
+kaiming (1.0.0-ok1k0.31) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修改获取ostree分支更新时间接口
+                  2.统一desktop文件路径
+  * 其他改动影响域: 安装
+
+ -- zhaominyong <zhaominyong@kylinos.cn>  Wed, 27 Aug 2025 17:35:05 +0800
+
 kaiming (1.0.0-ok1k0.30) v11-2603-preview; urgency=medium
 
   * BUG: 无
