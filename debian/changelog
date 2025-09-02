@@ -1,3 +1,13 @@
+kaiming (1.0.0-ok1k0.32) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1.修改磐石架构判断接口
+  * 其他改动影响域: 无
+
+ -- lifengqi <lifengqi@kylinos.cn>  Tue, 02 Sep 2025 13:23:39 +0800
+
 kaiming (1.0.0-ok1k0.31) v11-2603-preview; urgency=medium
 
   * BUG: 无

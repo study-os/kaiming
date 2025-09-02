@@ -1,4 +1,4 @@
-input_file="/etc/.kylin-osinfo"
+input_file="/ostree/pkgs/system-ovl.conf"
 
 etc_path_ln="/etc"
 lib_path_ln="/lib"
@@ -21,15 +21,7 @@ if [ ! -d "${kaiminglogdir}" ]; then
 fi
 
 if [ -e "$input_file" ]; then
-    # 逐行读取输入文件
-    while read -r line; do
-        # 检查当前行是否包含特定字段
-        if echo "$line" | grep -q "$specific_field"; then
-            if echo "$line" | grep -q "V11"; then
-                is_V11=1
-            fi
-        fi
-    done < "$input_file"
+    is_V11=1
 fi
 
 if [ $is_V11 -eq 0 ]; then
