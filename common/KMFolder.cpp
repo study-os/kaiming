@@ -107,16 +107,15 @@ bool KMFolder::ensureRepoForSudo(bool allowEmpty)
         return true;
     }
 
-    if (!ensurePath(m_basePath))
-    {
-        kmlogger.error("%s not exist.", m_basePath.c_str());
-        return false;
-    }
+    std::vector<fs::path> requiredPaths = {
+        m_basePath, m_varExportPath, getInfoPath()
+    };
 
-    if (!ensurePath(m_varExportPath))
-    {
-        kmlogger.error("%s not exist.", m_varExportPath.c_str());
-        return false;
+    for (const auto& path : requiredPaths) {
+        if (!ensurePath(path)) {
+            kmlogger.error("Required path does not exist: %s", path.c_str());
+            return false;
+        }
     }
 
     m_repo = ostree_repo_new(g_file_new_for_path(m_repoPath.c_str()));

@@ -639,3 +639,9 @@ msgstr "网络连接失败，请检查网络设置或手动重试"
 
 msgid "Network connection restored, resuming installation..."
 msgstr "网络已恢复，继续安装..."
+
+msgid "Build incremental packages"
+msgstr "构建开明增量包"
+
+msgid "Please add the --ok parameter to the command"
+msgstr "命令请添加--ok参数"

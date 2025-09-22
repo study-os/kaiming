@@ -134,13 +134,6 @@ public:
     static bool getCwdDir(std::string &cwd);
 
     /**
-     * @brief 获取家目录
-     * @param home 家目录 
-     * @return true 成功 false 失败 
-    */
-    static bool getHomeDir(std::string &homeDir);
-
-    /**
      * @brief 判断一个 double 类型值是否是0
      * 
      * @param value 判断值

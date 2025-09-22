@@ -157,6 +157,7 @@ void KMApplication::init()
                                                      { "print-meta", _("Print the ok package's metadata info.") },
                                                      { "changelog", _("Print the ok package's changelog info.") },
                                                      { "compare-versions", _("Compare two versions. Exit status code: 0 indicates established; otherwise indicates not established") },
+                                                     { "deltas", _("Build incremental packages") },
 
                                                      { "", _("\n Manage running applications") },
                                                      { "run", _("Run an application") },
@@ -170,10 +171,11 @@ void KMApplication::init()
                                                      { "build-finish", _("Finish a build dir for export") },
                                                      { "build-export", _("Export ok package") } });
 
-    std::string filename = fs::path(d->m_argv[0]).filename().string();
-    if (filename != "kaiming")
+    auto *env = getenv("KAIMING_BINARY");
+    std::string binary = env ? env : "";
+    if (!binary.empty())
     {
-        specialHandle(filename);
+        specialHandle(fs::path(binary).filename());
     }
 
     d->m_kmOptions->parseCommandLine(d->m_argc, d->m_argv);

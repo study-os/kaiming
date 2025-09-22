@@ -94,7 +94,7 @@ public:
     std::shared_ptr<Options> m_options;
     std::shared_ptr<KMFolder> m_folder;
     std::shared_ptr<KMFormatter> m_formatter; // 格式化输出
-    std::map<std::string, std::string> m_localAppsInfo;
+    std::vector<KMlocalAppsInfo> m_localAppsInfo;
     std::vector<KMEntry> m_localInfo;
     size_t m_maxIdWidth;
     size_t m_maxNameWidth;
@@ -287,20 +287,36 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             localInfo.runtime = infoJson.runtime;
             
             // 检查是否已存在相同的 id
-            auto it = d->m_localAppsInfo.find(infoJson.id);
+            auto it = std::find_if(d->m_localAppsInfo.begin(), d->m_localAppsInfo.end(),
+                [&infoJson](const KMlocalAppsInfo& appInfo) 
+                {
+                    return appInfo.id == infoJson.id;
+                });
+
             if (it == d->m_localAppsInfo.end()) 
             {
                 // 如果不存在，直接插入
-                d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
+                d->m_localAppsInfo.push_back({infoJson.id, infoJson.version, infoJson.module});
             } 
             else 
             {
-                // 如果已存在，比较版本号，保留更高的版本
-                KMVersion version1 = KMVersion::parse(infoJson.version, false);
-                KMVersion version2 = KMVersion::parse(it->second, false);
-                if (version1 > version2) // version1 > version2
+                if (infoJson.module != it->module)
                 {
-                    d->m_localAppsInfo.emplace(infoJson.id, infoJson.version);
+                    // module不一致，直接插入
+                    d->m_localAppsInfo.push_back({infoJson.id, infoJson.version, infoJson.module});
+                }
+                else
+                {
+                    // 如果已存在，比较版本号，保留更高的版本
+                    KMVersion version1 = KMVersion::parse(infoJson.version, false);
+                    KMVersion version2 = KMVersion::parse(it->version, false);
+                    if (version1 > version2) // version1 > version2
+                    {
+
+                        // d->m_localAppsInfo.push_back({infoJson.id, infoJson.version, infoJson.module});
+                        // 更新现有项的版本
+                        it->version = infoJson.version;
+                    }
                 }
             }
             localInfo.channel = infoJson.channel;
@@ -331,11 +347,18 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
             {
                 d->m_options->m_arch = KMUtil::kmGetArch();
             }
+
             bool matchArch = std::find(localList.archs.begin(), localList.archs.end(), d->m_options->m_arch) != localList.archs.end();
             if (matchArch)
             {
                 localInfo.arch = d->m_options->m_arch;
             }
+
+            if (localList.kind == "base" || localList.kind == "runtime")
+            {
+                localInfo.arch = localList.archs[0];
+            }
+
             d->m_localInfo.push_back(localInfo);
             bool matchKind = d->m_options->m_kind.empty() || localList.kind == d->m_options->m_kind;
             bool matchModule = d->m_options->m_module.empty() || localList.module == d->m_options->m_module;
@@ -391,7 +414,7 @@ void KMList::findInfoJsonFiles(const fs::path &dirPath, const std::string &targe
         }
     }
 }
-const std::map<std::string, std::string> &KMList::getLocalAppIds(const bool &isPrint)
+const std::vector<KMlocalAppsInfo> &KMList::getLocalAppIds(const bool &isPrint)
 {
     auto layersPath = d->m_folder->getLayersPath();
     auto develPath = fs::path(KMStorageDir::getUserDevelDataDirLocation()) / "kaiming";

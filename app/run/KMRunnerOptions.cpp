@@ -8,8 +8,12 @@
 
 #include "KMRunnerOptions.h"
 
+#include <sstream>
+#include <iomanip>
+#include <unistd.h>
+
 #include "common/KMLogger.h"
-#include "common/KMUtil.h"
+#include "common/kmtranslation.h"
 
 class KMRunnerOptions::Private
 {
@@ -54,7 +58,7 @@ void KMRunnerOptions::postParseHook()
     {
         for (int i = posRef + steps; i < m_originalArgs.size(); i++)
         {
-            d_ptr->args.push_back(m_originalArgs.at(i));
+            d_ptr->args.emplace_back(m_originalArgs.at(i));
         }
     }
 }

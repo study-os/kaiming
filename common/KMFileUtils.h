@@ -366,9 +366,9 @@ public:
     static std::vector<std::string> parseTxt(const std::string &path);
 
     /**
-     * @brief: 判断是否为V11系统
+     * @brief: 判断是否为不可变系统
      */
-    static bool isV11();
+    static bool isImmutableSystem();
 
     /**
      * @description: 判断是不是可执行文件

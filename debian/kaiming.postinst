@@ -100,6 +100,10 @@ if pgrep -f "kaiming-sessionproxy-dbus" >/dev/null; then
 	killall kaiming-sessionproxy-dbus >/dev/null 2>&1
 fi
 
+if [ -e /opt/kaiming-tools/bin/kaiming ]; then
+	chmod +x /opt/kaiming-tools/bin/kaiming
+fi
+
 # 适配V11不可变
 chmod +x /opt/kaiming-tools/bin/install_files.sh
 /opt/kaiming-tools/bin/install_files.sh

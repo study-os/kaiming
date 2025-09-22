@@ -76,6 +76,12 @@ struct Annotations
     */
     std::vector<std::string> desktops;
 
+    //是否为增量包
+    bool deltas = false;
+
+    //可使用该增量包升级的版本
+    std::vector<std::string> preVersion;
+
     // ------------------原生部署专用的属性begin----------------------------
     // 是否需要部署到宿主环境（即原生部署，不在容器中运行）
     bool hostapp = false;
@@ -84,7 +90,7 @@ struct Annotations
     bool hostscript = false;
 
     // 是否为增量包
-    bool deltas = false;
+    // bool deltas = false;
     
     /*
         安装时，需要启动的服务列表。如run-wine.mount是kylinwine.wecom要启动的服务
@@ -298,6 +304,9 @@ public:
 
     // 自定义
     Annotations annotations;
+
+    // plugins extend
+    std::vector<std::string> export_plugins;
 
 private:
     // 数据成员域

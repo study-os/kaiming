@@ -10,9 +10,15 @@
 #include "KMInfoJson.h"
 #include "KMVersion.h"
 #include "KMStringUtils.h"
-#include "KMUtil.h"
+#include "KMDirUtils.h"
+#include "KMStorageDir.h"
+#include "KMConfig.h"
 
-KMInstalledAppQuery::KMInstalledAppQuery() : m_folder(std::make_unique<KMFolder>(KAIMING_SYSTEM_PATH))
+#include <fstream>
+
+namespace fs = std::filesystem;
+
+KMInstalledAppQuery::KMInstalledAppQuery()
 {
     m_condition = {
         .id = "",
@@ -227,7 +233,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& channel : channels)
             {
                 ref.channel = channel;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -248,7 +254,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& arch : archs)
             {
                 ref.arch = arch;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -268,7 +274,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& kind : kinds)
             {
                 ref.kind = kind;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -289,7 +295,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& id : ids)
             {
                 ref.id = id;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -310,7 +316,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& module : modules)
             {
                 ref.module = module;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -349,7 +355,7 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
             for (auto& version : matchs)
             {
                 ref.version = version;
-                KMUtil::append(result, query.collect(baseInstallDir, ref));
+                KMDirUtils::append(result, query.collect(baseInstallDir, ref));
             }
 
             return result;
@@ -376,7 +382,9 @@ std::vector<KMRef> KMInstalledAppQuery::collect(const std::string& baseInstallDi
 std::unordered_map<std::string, std::string> KMInstalledAppQuery::getPackageMappingsFromExec(const std::string &execName)
 {
     std::unordered_map<std::string, std::string> execMap;
-    std::string infoDir = m_folder->getInfoPath();
+    const fs::path kaimingPath = KAIMING_SYSTEM_PATH;
+    const fs::path infoDir = kaimingPath / "info";
+
     if (!fs::exists(infoDir))
     {
         return execMap;

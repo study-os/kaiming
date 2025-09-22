@@ -6,22 +6,24 @@
  * See the LICENSE file for more details.
  */
 
-#include "KMFolder.h"
-
-#include "KMLogger.h"
 #include "KMPermissionConfig.h"
-#include "KMUtil.h"
 
-using namespace std;
+#include <filesystem>
+
+#include "KMDirUtils.h"
+#include "KMLogger.h"
+#include "KMJsonHelper.h"
+
+namespace fs = std::filesystem;
 
 class KMPermissionConfig::Private
 {
 public:
-    string m_appId;
+    std::string m_appId;
 };
 
-KMPermissionConfig::KMPermissionConfig(const string &id)
-    : d_ptr(make_shared<Private>())
+KMPermissionConfig::KMPermissionConfig(const std::string &id)
+    : d_ptr(std::make_shared<Private>())
 {
     d_ptr->m_appId = id;
 }
@@ -46,7 +48,13 @@ bool KMPermissionConfig::loadFile(const std::string &metafile)
  */
 bool KMPermissionConfig::loadConfiguration()
 {
-    string jsonFile = KMFolder::getHomePath() / ".config/kaiming-permission.json";
+    std::string homeDir;
+    if (!KMDirUtils::getHomeDir(homeDir))
+    {
+        return false;
+    }
+
+    std::string jsonFile = homeDir.append("/.config/kaiming-permission.json");
     if (!fs::exists(jsonFile))
     {
         return false;

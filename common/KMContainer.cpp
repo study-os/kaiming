@@ -205,86 +205,84 @@ void KMContainer::initBaseEnv()
 {
     d_ptr->cfg.process = Process{};
     d_ptr->cfg.process->env = std::vector<std::string>{};
-    const std::vector<std::string> envDefault = { "DISPLAY",
-                                                  "LANG",
-                                                  "LANGUAGE",
-                                                  "SHELL",
-                                                  "TEMP",
-                                                  "TEMPDIR",
-                                                  "PWD",
-                                                  "EMAIL_ADDRESS",
-                                                  "HOME",
-                                                  "HOSTNAME",
-                                                  "LOGNAME",
-                                                  "REAL_NAME",
-                                                  "TERM",
-                                                  "USER",
-                                                  "USERNAME",
-                                                  "XAUTHORITY",
-                                                  "XDG_SESSION_CLASS",
-                                                  "XDG_SESSION_ID",
-                                                  "XDG_SESSION_DESKTOP",
-                                                  "D_DISABLE_RT_SCREEN_SCALE",
-                                                  "XMODIFIERS",
-                                                  "DESKTOP_SESSION",
-                                                  "DEEPIN_WINE_SCALE",
-                                                  "XDG_CURRENT_DESKTOP",
-                                                  "XDG_DATA_HOME",
-                                                  "XIM",
-                                                  "XDG_SESSION_TYPE",
-                                                  "XDG_RUNTIME_DIR",
-                                                  "CLUTTER_IM_MODULE",
-                                                  "QT4_IM_MODULE",
-                                                  "GTK_IM_MODULE",
-                                                  "auto_proxy",
-                                                  "http_proxy",
-                                                  "https_proxy",
-                                                  "ftp_proxy",
-                                                  "SOCKS_SERVER",
-                                                  "no_proxy",
-                                                  "QT_IM_MODULE",
-                                                  "QT_QPA_PLATFORM",
-                                                  "WAYLAND_DISPLAY",
-                                                  "QT_QPA_PLATFORM",
-                                                  "QT_WAYLAND_SHELL_INTEGRATION",
-                                                  "GDMSESSION",
-                                                  "QT_WAYLAND_FORCE_DPI",
-                                                  "GNOME_DESKTOP_SESSION_ID",
-                                                  "PYTHONPATH",
-                                                  "PERLLIB",
-                                                  "PERL5LIB",
-                                                  "XCURSOR_PATH",
-                                                  "GST_PLUGIN_PATH_1_0",
-                                                  "GST_REGISTRY",
-                                                  "GST_REGISTRY_1_0",
-                                                  "GST_PLUGIN_PATH",
-                                                  "GST_PLUGIN_SYSTEM_PATH",
-                                                  "GST_PLUGIN_SCANNER",
-                                                  "GST_PLUGIN_SCANNER_1_0",
-                                                  "GST_PLUGIN_SYSTEM_PATH_1_0",
-                                                  "GST_PRESET_PATH",
-                                                  "GST_PTP_HELPER",
-                                                  "GST_PTP_HELPER_1_0",
-                                                  "GST_INSTALL_PLUGINS_HELPER",
-                                                  "KRB5CCNAME",
-                                                  "XKB_CONFIG_ROOT",
-                                                  "GIO_EXTRA_MODULES",
-                                                  "GDK_BACKEND" };
+    const std::unordered_set<std::string> envs = { "DISPLAY",
+                                                   "LANG",
+                                                   "LANGUAGE",
+                                                   "SHELL",
+                                                   "TEMP",
+                                                   "TEMPDIR",
+                                                   "PWD",
+                                                   "EMAIL_ADDRESS",
+                                                   "HOME",
+                                                   "HOSTNAME",
+                                                   "LOGNAME",
+                                                   "REAL_NAME",
+                                                   "TERM",
+                                                   "USER",
+                                                   "USERNAME",
+                                                   "XAUTHORITY",
+                                                   "XDG_SESSION_CLASS",
+                                                   "XDG_SESSION_ID",
+                                                   "XDG_SESSION_DESKTOP",
+                                                   "D_DISABLE_RT_SCREEN_SCALE",
+                                                   "XMODIFIERS",
+                                                   "DESKTOP_SESSION",
+                                                   "DEEPIN_WINE_SCALE",
+                                                   "XDG_CURRENT_DESKTOP",
+                                                   "XDG_DATA_HOME",
+                                                   "XIM",
+                                                   "XDG_SESSION_TYPE",
+                                                   "XDG_RUNTIME_DIR",
+                                                   "CLUTTER_IM_MODULE",
+                                                   "QT4_IM_MODULE",
+                                                   "GTK_IM_MODULE",
+                                                   "auto_proxy",
+                                                   "http_proxy",
+                                                   "https_proxy",
+                                                   "ftp_proxy",
+                                                   "SOCKS_SERVER",
+                                                   "no_proxy",
+                                                   "QT_IM_MODULE",
+                                                   "QT_QPA_PLATFORM",
+                                                   "WAYLAND_DISPLAY",
+                                                   "QT_QPA_PLATFORM",
+                                                   "QT_WAYLAND_SHELL_INTEGRATION",
+                                                   "GDMSESSION",
+                                                   "QT_WAYLAND_FORCE_DPI",
+                                                   "GNOME_DESKTOP_SESSION_ID",
+                                                   "PYTHONPATH",
+                                                   "PERLLIB",
+                                                   "PERL5LIB",
+                                                   "XCURSOR_PATH",
+                                                   "GST_PLUGIN_PATH_1_0",
+                                                   "GST_REGISTRY",
+                                                   "GST_REGISTRY_1_0",
+                                                   "GST_PLUGIN_PATH",
+                                                   "GST_PLUGIN_SYSTEM_PATH",
+                                                   "GST_PLUGIN_SCANNER",
+                                                   "GST_PLUGIN_SCANNER_1_0",
+                                                   "GST_PLUGIN_SYSTEM_PATH_1_0",
+                                                   "GST_PRESET_PATH",
+                                                   "GST_PTP_HELPER",
+                                                   "GST_PTP_HELPER_1_0",
+                                                   "GST_INSTALL_PLUGINS_HELPER",
+                                                   "KRB5CCNAME",
+                                                   "XKB_CONFIG_ROOT",
+                                                   "GIO_EXTRA_MODULES",
+                                                   "GDK_BACKEND" };
 
-    for (const auto &filter : envDefault)
+    for (char **env = environ; *env != nullptr; ++env)
     {
-        for (int i = 0; environ[i] != nullptr; ++i)
+        std::string kv(*env);
+        auto pos = kv.find('=');
+        if (pos == std::string::npos)
         {
-            if (environ[i][filter.length() + 1] == '\0')
-                continue;
-
-            // 解决环境变量长短名相同时问题
-            string key = filter + string("=");
-            if (std::strncmp(environ[i], key.c_str(), key.length()) == 0)
-            {
-                d_ptr->cfg.process->env.emplace_back(environ[i]);
-                break;
-            }
+            continue;
+        }
+        std::string key = kv.substr(0, pos);
+        if (envs.find(key) != envs.end())
+        {
+            d_ptr->cfg.process->env.emplace_back(kv);
         }
     }
 }

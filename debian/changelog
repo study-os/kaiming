@@ -1,3 +1,20 @@
+kaiming (1.0.0-ok1k0.33) v11-2603-preview; urgency=medium
+
+  * BUG: 无
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1. 增加内部参数解析接口
+                2. 增加开明升级清单配置文件
+                3. 解决试用模式自研应用参数无效问题
+                4. print-meta/changelog子命令补全功能
+                5. musa驱动列表更新
+                6. 修复depend无法下载问题
+                7. 开明运行分离
+                8. 开明插件功能开发
+  * 其他改动影响域: 运行
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Fri, 19 Sep 2025 9:50:46 +0800
+
 kaiming (1.0.0-ok1k0.32) v11-2603-preview; urgency=medium
 
   * BUG: 无

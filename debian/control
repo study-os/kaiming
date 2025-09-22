@@ -42,6 +42,7 @@ Architecture: linux-any
 Depends:
         adduser,
         rsync,
+        squashfs-tools,
         ${misc:Depends},
 Description: Application deployment framework for desktop apps
 

@@ -2,7 +2,7 @@
  * Copyright (c) KylinSoft  Co., Ltd. 2024. All rights reserved.
  *
  * kaiming is licensed under the GPL v2.0+.
- * 
+ *
  * See the LICENSE file for more details.
  */
 
@@ -100,9 +100,9 @@ bool KMUnixSocketServer::create()
 }
 
 /**
-* @brief 判断 socket 是否已成功创建
-* @return 成功 true，失败 false
-*/
+ * @brief 判断 socket 是否已成功创建
+ * @return 成功 true，失败 false
+ */
 bool KMUnixSocketServer::isCreate() const
 {
     return m_isCreated;
@@ -160,19 +160,20 @@ int KMUnixSocketServer::receivefd(int socket)
     {
         if (ret == 0)
         {
-            KMError("[SERVER] Client closed the connection during recvmsg.");
+            KMDebug("[SERVER] Client closed the connection during recvmsg.");
         }
         else
         {
-            KMError("recvmsg error");
+            KMDebug("recvmsg error");
         }
+        stop();
         return -1;
     }
 
     struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
     if (!cmsg || cmsg->cmsg_level != SOL_SOCKET || cmsg->cmsg_type != SCM_RIGHTS || cmsg->cmsg_len < CMSG_LEN(sizeof(int)))
     {
-        KMError("[SERVER] Invalid or missing file descriptor in control message.");
+        KMDebug("[SERVER] Invalid or missing file descriptor in control message.");
         return -1;
     }
 
@@ -293,7 +294,11 @@ bool KMUnixSocketServer::handleConnection(int connfd)
             ssize_t n = read(STDIN_FILENO, buffer, sizeof(buffer));
             if (n > 0)
             {
-                write(ptyfd, buffer, n);
+                ssize_t result = write(ptyfd, buffer, n);
+                if (result == -1)
+                {
+                    KMError("Failed to write to pty: " + std::string(strerror(errno)));
+                }
             }
         }
     }
@@ -303,7 +308,11 @@ bool KMUnixSocketServer::handleConnection(int connfd)
         outputBuffer.erase(std::remove(outputBuffer.begin(), outputBuffer.end(), '\r'), outputBuffer.end());
         outputBuffer = removeAnsi(outputBuffer);
         outputBuffer += '\n';
-        write(STDOUT_FILENO, outputBuffer.c_str(), outputBuffer.size());
+        ssize_t result = write(STDOUT_FILENO, outputBuffer.c_str(), outputBuffer.size());
+        if (result == -1)
+        {
+            KMError("Failed to write to stdout: " + std::string(strerror(errno)));
+        }
     }
 
     close(ptyfd);
@@ -379,7 +388,7 @@ bool KMUnixSocketServer::start()
 }
 
 /**
- * @brief 停止 
+ * @brief 停止
  * @return 成功 true，失败 false
  */
 bool KMUnixSocketServer::stop()
@@ -395,7 +404,7 @@ bool KMUnixSocketServer::stop()
 /**
  * @brief 等待 socket 服务器完成处理
  * @return 成功 true，失败 false
-*/
+ */
 bool KMUnixSocketServer::wait()
 {
     if (!m_fut.valid())
@@ -437,7 +446,11 @@ void KMUnixSocketServer::processPtyOutput(
 
     if (isInteractiveShell)
     {
-        write(STDOUT_FILENO, buffer, n);
+        ssize_t result = write(STDOUT_FILENO, buffer, n);
+        if (result == -1)
+        {
+            KMError("Failed to write to stdout: " + std::string(strerror(errno)));
+        }
     }
     else
     {
@@ -448,7 +461,12 @@ void KMUnixSocketServer::processPtyOutput(
             std::string line = outputBuffer.substr(0, pos + 1);
             line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
             line = removeAnsi(line);
-            write(STDOUT_FILENO, line.c_str(), line.size());
+
+            size_t result = (STDOUT_FILENO, line.c_str(), line.size());
+            if (result == -1)
+            {
+                KMError("Failed to write to stdout: " + std::string(strerror(errno)));
+            }
             outputBuffer.erase(0, pos + 1);
         }
     }
@@ -487,7 +505,7 @@ bool KMUnixSocketServer::validateFD(int fd)
 {
     if (fd < 0 || fcntl(fd, F_GETFD) == -1)
     {
-        KMError("[SERVER] Invalid file descriptor received.");
+        KMDebug("[SERVER] Invalid file descriptor received.");
         return false;
     }
     return true;

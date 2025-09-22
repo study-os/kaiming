@@ -36,7 +36,7 @@ static gboolean on_handle_xdg_open(ProxySession *object, GDBusMethodInvocation *
     {
         if (chdir(pwd) != 0)
         {
-            KMInfo(std::string("chdir failed: ")+ strerror(errno));
+            KMInfo(std::string("chdir failed: ") + strerror(errno));
         }
     }
 
@@ -158,6 +158,7 @@ static gboolean onHandleStartBinaryAsUser(ProxySession *object, GDBusMethodInvoc
         delete static_cast<StartBinaryTask *>(d);
     });
     g_task_run_in_thread(task, onStartBinaryAsync);
+    g_object_unref(task);
     return true;
 }
 

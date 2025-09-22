@@ -2,14 +2,15 @@
 #define KMCOMMON_UTILS_H
 
 #include <errno.h>
-#include <filesystem>
-#include <functional>
+#include <glib.h>
 #include <gio/gio.h>
 #include <sys/wait.h>
 #include <string>
 #include <chrono>
 #include <thread>
 #include <mutex>
+#include <filesystem>
+#include <functional>
 
 #include "KMConfigData.h"
 #include "KMCrun.h"
@@ -127,10 +128,38 @@ static void runGtaskCommand(GTask *task, const std::string &command, const std::
 }
 
 /**
+ * @brief 参数解析
+ * @param str 输入字符串
+ * @param args 输出参数列表
+ * @return true 存在 false 不存在
+ */
+static bool parseArgs(const std::string &str, std::vector<std::string> &args)
+{
+    int argc = 0;
+    char **argv = nullptr;
+    GError *error = nullptr;
+    if (!g_shell_parse_argv(str.c_str(), &argc, &argv, &error))
+    {
+        if (error)
+        {
+            g_error_free(error);
+        }
+        return false;
+    }
+
+    for (int i = 0; i < argc; ++i)
+    {
+        args.emplace_back(argv[i]);
+    }
+
+    return true;
+}
+
+/**
  * @brief 获取ps信息
  * @param psInfos 获取的ps信息结构
  */
-static void getPsInfo(KMPSInfoList &psInfos , std::string targetAppid = "" , bool isFind = false)
+static void getPsInfo(KMPSInfoList &psInfos, std::string targetAppid = "", bool isFind = false)
 {
     std::string dir = "/run/crun";
     if (!fs::exists(dir))
@@ -144,16 +173,13 @@ static void getPsInfo(KMPSInfoList &psInfos , std::string targetAppid = "" , boo
             if (cid.empty())
                 continue;
 
-            if (cid == ".cache")
-                continue; // 跳过缓存目录
-
-            if (cid.find("crun") != std::string::npos)
-                continue; // 只处理开明相关的容器
-
-            std::string crunDir = entry.path().string();
+            if (cid.size() != 36)
+                continue; // 跳过非开明格式的目录
 
             // 解析status文件，获取pid,bundle
-            std::string statusDir = dir + "/" + cid + "/status";
+            std::error_code ec;
+            std::string crunDir = entry.path().string();
+            std::string statusDir = entry.path() / "status";
             if (!fs::exists(statusDir))
             {
                 std::error_code ec;
@@ -163,8 +189,14 @@ static void getPsInfo(KMPSInfoList &psInfos , std::string targetAppid = "" , boo
 
             nlohmann::json j = KMJsonHelper::loadFile(statusDir);
             int64_t pid = j["pid"];
-            std::string path = j["bundle"];
-            std::error_code ec;
+            std::string bundle = j["bundle"];
+
+            // 只处理开明的容器
+            if (bundle.find("kaiming") == std::string::npos)
+            {
+                continue;
+            }
+
             // 用kill系统命令判断这个容器是否在运行中
             if (kill(pid, 0) == -1)
             {
@@ -173,45 +205,26 @@ static void getPsInfo(KMPSInfoList &psInfos , std::string targetAppid = "" , boo
             }
 
             // 获取appid
-            std::string appid;
-            std::string appidFile = dir + "/" + cid + "appid";
-            if (fs::exists(appidFile) && fs::is_symlink(appidFile))
-            {
-                appid = fs::read_symlink(appidFile, ec);
-                // char buffer[PATH_MAX];
-                // appid = readlink(appidFile.c_str(), buffer, sizeof(buffer));
-            }
-            else
-            {
-                //解析config.json文件，获取appid,兼容老版本,新版本不会走此分支
-                std::string configDir = dir + "/" + cid + "/config.json";
-                if (fs::exists(configDir))
-                {
-                    nlohmann::json config = KMJsonHelper::loadFile(configDir);
-                    if (config.is_null())
-                    {
-                        continue;
-                    }
-                    if (config.contains("annotations") && config["annotations"].contains("kaiming.app.id"))
-                    {
-                        appid = config["annotations"]["kaiming.app.id"];
-                    }
-                }
-            }
-
+            std::string appid = fs::path(bundle).parent_path().filename().string();
             if (appid.empty())
             {
                 continue;
             }
+            if (isFind && appid != targetAppid)
+            {
+                continue;
+            }
+
             KMPSInfoItem item;
             item.cid = cid;
             item.pid = pid;
-            item.path = path;
+            item.path = bundle;
             item.appid = appid;
             psInfos.infolist.emplace_back(item);
-            if (isFind && appid == targetAppid)
-            {    
-                break;
+
+            if (isFind && psInfos.infolist.size() >= 2)
+            {
+                break; // 同一个appid最多只应存在两个
             }
         }
     }
@@ -370,21 +383,53 @@ std::string getSingleSubdirectory(const std::string &path)
     return {};
 }
 
-static void runPost(const std::string &appid, const std::string &cid)
+/**
+ * @brief 获取子目录
+ * @param path 路径
+ * @return 返回子目录路径
+ */
+static gchar **makeArgv(bool isrun, const gchar *const *options, const gchar *const *soptions, const gchar *cid, const gchar *command)
 {
-    if (appid.empty() || cid.empty())
+    std::vector<std::string> args;
+    args.emplace_back(KAIMING_BOX);
+
+    // crun options
+    if (options)
     {
-        return;
+        for (int i = 0; options[i]; ++i)
+        {
+            args.emplace_back(options[i]);
+        }
     }
 
-    // 设置appid信息
-    std::error_code ec;
-    std::string crunDir = "/run/crun/" + cid;
-    std::string appidFile = crunDir + "/appid";
-    if (fs::exists(crunDir, ec) && !fs::exists(appidFile))
+    args.emplace_back(isrun ? "run" : "exec");
+
+    // sub command soptions
+    if (soptions)
     {
-        fs::create_symlink(appid, appidFile, ec);
+        for (int i = 0; soptions[i]; ++i)
+        {
+            args.emplace_back(soptions[i]);
+        }
     }
+
+    args.emplace_back(cid);
+
+    // command (仅在 exec 模式下)
+    if (!isrun && command)
+    {
+        parseArgs(command, args);
+    }
+
+    // 转换成 gchar**（用 g_strdup 确保生命周期）
+    gchar **argv = g_new0(gchar *, args.size() + 1);
+    for (size_t i = 0; i < args.size(); ++i)
+    {
+        argv[i] = g_strdup(args[i].c_str());
+    }
+    argv[args.size()] = nullptr;
+
+    return argv;
 }
 
 #endif // KMCOMMON_UTILS_H

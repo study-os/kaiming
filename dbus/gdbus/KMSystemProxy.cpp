@@ -79,12 +79,20 @@ static gboolean onHandleStartBinaryAsUser(ProxySystem *object, GDBusMethodInvoca
         delete static_cast<StartBinaryTask *>(d);
     });
     g_task_run_in_thread(task, onStartBinaryAsync);
+    g_object_unref(task);
     return true;
 }
 
 static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
 {
     auto data = static_cast<TaskRunParams *>(taskData);
+
+    int pipefd[2];
+    if (pipe(pipefd) == -1)
+    {
+        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "pipe failed");
+        return;
+    }
     pid_t pid = fork();
     if (pid == -1)
     {
@@ -94,24 +102,41 @@ static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellabl
 
     if (pid == 0)
     {
+        // 关闭父进程读端，重定向写端到 stdout/stderr
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+
         std::string cmd;
         cmd.append(KAIMING_BOX).append(" ").append(data->command);
-        const char *args[] = { "/bin/bash", "-c", cmd.c_str(), nullptr };
+        const char *args[] = {"/bin/bash", "-c", cmd.c_str(), nullptr};
         execv("/bin/bash", const_cast<char *const *>(args));
         KMError("exec command failed !");
         exit(EXIT_FAILURE);
     }
     else
     {
-        // 等待子进程结束
+        // 父进程
+        close(pipefd[1]); // 关闭写端
+
+        // 先读子进程输出
+        std::string output;
+        char buf[1024];
+        ssize_t n;
+        while ((n = read(pipefd[0], buf, sizeof(buf) - 1)) > 0)
+        {
+            buf[n] = '\0';
+            output += buf;
+        }
+        close(pipefd[0]);
+
         int status = 0;
         waitpid(pid, &status, 0);
         int ret = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-        runPost(data->appid, data->cid);
-        TaskResult *result = new TaskResult{ ret, strerror(ret) };
-        g_task_return_pointer(task, result, [](void *data) {
-            TaskResult *res = static_cast<TaskResult *>(data);
-            delete res;
+        TaskResult *result = new TaskResult{ ret, output };
+        g_task_return_pointer(task, result, [](gpointer d) {
+            delete static_cast<TaskResult *>(d);
         });
     }
 }
@@ -130,7 +155,7 @@ static void onCommandDone(GObject *, GAsyncResult *res, gpointer userData)
     else
     {
         proxy_system_complete_run(PROXY_SYSTEM(userData), invocation, result->ret, result->msg.c_str());
-        g_free(result);
+        delete result;
     }
 }
 
@@ -142,12 +167,13 @@ static gboolean asyncTask(GDBusMethodInvocation *invocation, const gchar *comman
         return false;
     }
 
-    auto *data = new TaskRunParams{ strdup(command), strdup(appid), strdup(cid) };
+    auto *data = new TaskRunParams{ command, appid, cid };
     auto *task = g_task_new(invocation, nullptr, onCommandDone, userData);
     g_task_set_task_data(task, data, [](gpointer d) {
         delete static_cast<TaskRunParams *>(d);
     });
     g_task_run_in_thread(task, onCommandAsync);
+    g_object_unref(task);
     return true;
 }
 

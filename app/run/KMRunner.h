@@ -58,11 +58,15 @@ private:
     bool getLayersDirs();
 
     /**
-     * @brief 创建appdate子目录
+     * @brief 是否试用模式
      * @return true 成功 false 失败
      */
     bool isTrialMode();
 
+    /**
+     * @brief 创建appdate子目录
+     * @return true 成功 false 失败
+     */
     bool ensureAppDataDir();
 
     /**
@@ -174,6 +178,11 @@ private:
     bool overlayShare();
 
     /**
+     * @brief 叠加/var目录 
+    */
+    void overlayVar();
+
+    /**
      * @brief 挂载share,包含字体,icon等
      * @return true 成功 false 失败
      */
@@ -184,6 +193,18 @@ private:
      * @return true 成功 false 失败
      */
     bool mountShareData();
+
+    /**
+     * @brief 系统目录叠加挂载
+     * @return true 成功 false 失败
+     */
+    void sysOverlay();
+
+    /**
+     * @brief 应用目录挂载
+     * @return true 成功 false 失败
+     */
+    void appBindMount();
 
     /**
      * @brief 挂载etc目录
@@ -231,21 +252,6 @@ private:
      * @return true 成功 false 失败
      */
     bool mountWayland();
-
-    /**
-     * @brief 挂载journal配置
-     */
-    void mountJournal();
-
-    /**
-     * @brief 挂载GSSProxy配置
-     */
-    void mountGssproxy();
-
-    /**
-     * @brief 挂载resolved配置
-     */
-    void mountResolved();
 
     /**
      * @brief 组装运行命令
@@ -311,7 +317,7 @@ private:
     /**
      * @brief 挂载指定目
      */
-    void mountDir(const std::string &hostDir, const std::string &containDir, const std::string &type, std::vector<std::string> options);
+    void mountDir(const std::string &hostDir, const std::string &containDir, const std::string &type, std::vector<std::string> &options);
 
     /**
      * @brief 判断是否有蓝牙权限
@@ -326,6 +332,12 @@ private:
     bool isExistHomeDir();
 
     /**
+     * @brief XDG_RUNTIME_DIR是否存在
+     * @return true 存在 false 不存在
+     */
+    bool isExistsXdgRuntimeDir();
+
+    /**
      * @brief 创建socket服务套接字
      * @return true 创建成功 false 创建失败
     */
@@ -338,19 +350,19 @@ private:
     bool setupInterTty();
 
     /**
-     * @brief 获取登录用的uid
-     * @param uid 用户ID
-     * @return true 存在 false 不存在
-    */
-    bool getLoginUid(uid_t &uid);
-
-    /**
      * @brief 构建run参数
      * @param containerId 容器ID
      * @param runDir 运行目录
      * @return 返回 std::string类型的cmd字符串
      */
     std::string assembleRunCommand(const std::string &containerId, const std::string &runDir);
+
+    /**
+     * @brief 转义反引号字符
+     * @param inputString 输入字符串
+     * @return std::string 转义后的字符串，其中的反引号被转义为\`
+     */
+    std::string escapeBackticks(const std::string &inputString);
 
     /**
      * @brief 创建usr子目录软连接

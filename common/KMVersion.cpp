@@ -8,8 +8,6 @@
 
 #include "KMVersion.h"
 
-bool KMVersion::isThreeVersion = false;
-
 static uint64_t parseNumericPart(const std::string &versionPart)
 {
     return static_cast<uint64_t>(std::stoull(versionPart));
@@ -259,9 +257,19 @@ bool KMVersion::isStable()
 
 std::string KMVersion::str()
 {
-    if (isThreeVersion)
+    if (m_secureStr.empty())
     {
-        std::string result = m_majorStr + "." + m_minorStr + "." + m_patchStr;
+        std::string result = m_majorStr;
+
+        if (!m_minorStr.empty())
+        {
+            result += "." + m_minorStr;
+        }
+
+        if (!m_patchStr.empty())
+        {
+            result += "." + m_patchStr;
+        }
 
         if (!m_prerelease.isEmpty())
         {
@@ -300,7 +308,7 @@ std::string KMVersion::str()
 
 KMVersion KMVersion::stableVersion()
 {
-    if (isThreeVersion)
+    if (m_secureStr.empty())
     {
         return KMVersion(m_major, m_minor, m_patch);
     }
@@ -464,9 +472,9 @@ int KMVersion::compare(const std::string &v1, const std::string &v2)
 KMVersion KMVersion::parse(const std::string &versionString, bool strict)
 {
     std::string corePart, preRelease, buildMeta;
-    isThreeVersion = false;
+    bool isThreeVersion = false;
     uint64_t major = 0, minor = 0, patch = 0, secure = 0;
-    std::string majorStr = "0", minorStr = "0", patchStr = "0", secureStr = "0";
+    std::string majorStr, minorStr, patchStr, secureStr;
 
     // 数字解析
     auto parsePart = [](const std::string &s) -> uint64_t {
@@ -543,7 +551,7 @@ KMVersion KMVersion::parse(const std::string &versionString, bool strict)
     nums.push_back(token);
 
     auto getOrDefault = [](const std::vector<std::string> &v, size_t i) -> std::string {
-        return i < v.size() ? v[i] : "0";
+        return i < v.size() ? v[i] : "";
     };
 
     majorStr = getOrDefault(nums, 0);

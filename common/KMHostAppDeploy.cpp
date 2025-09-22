@@ -20,6 +20,12 @@
 #include <sys/wait.h>
 #include <sys/stat.h>
 
+#define IGNORE_RETURN(func_call) \
+    do { \
+        /* 使用编译器特定属性标记变量为未使用 */ \
+        __attribute__((unused)) auto unused_result = (func_call); \
+    } while(0)
+
 class KMHostAppDeploy::Private
 {
 public:
@@ -37,6 +43,7 @@ public:
     std::vector<std::string> m_vecStopservices;
     std::vector<std::string> m_vecRmdir;
     bool m_hostScript;
+    std::vector<std::string> m_desktopFilesToRecord;
 };
 
 KMHostAppDeploy::KMHostAppDeploy(const std::string &infoPath)
@@ -150,7 +157,7 @@ bool KMHostAppDeploy::shouldSkipFile(const std::string &file, const std::set<std
     return false;
 }
 
-void KMHostAppDeploy::synchronizeFiles()
+void KMHostAppDeploy::synchronizeFiles(bool append)
 {
     fs::path m_sourcePath = d->m_versionDataPath / "files";
     std::set<std::string> excludeDirs = {"lib", "usr", "bin"};
@@ -190,7 +197,7 @@ void KMHostAppDeploy::synchronizeFiles()
     handleDesktopFiles();
     handleChmods();
 
-    writeSynchronizedFileList();
+    writeSynchronizedFileList(append);
     fs::remove_all(m_sourcePath); // delete files
 
     handleSchemaCompilation();
@@ -220,7 +227,7 @@ void KMHostAppDeploy::handleSchemaCompilation()
 
     std::ostringstream schemaCommand;
     schemaCommand << "glib-compile-schemas /opt/system/resource/glib-2.0/schemas/ >/dev/null 2>&1";
-    system(schemaCommand.str().c_str());
+    IGNORE_RETURN(system(schemaCommand.str().c_str()));
 }
 
 void KMHostAppDeploy::handleAutoStart()
@@ -257,61 +264,6 @@ void KMHostAppDeploy::handleAutoStart()
         catch (const std::exception &e)
         {
             kmlogger.error("Failed to copy autostart file: %s : %s", autostartFile.c_str(), e.what());
-        }
-    }
-}
-
-void KMHostAppDeploy::handleDesktopFiles()
-{
-    // 获取所有用户的桌面路径
-    std::vector<fs::path> userDesktopDirs;
-    DIR *dir = opendir("/home");
-    if (dir)
-    {
-        struct dirent *entry;
-        while ((entry = readdir(dir)) != nullptr)
-        {
-            if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
-            {
-                fs::path desktopPath = fs::path("/home") / entry->d_name / "桌面";
-                if (fs::exists(desktopPath))
-                {
-                    userDesktopDirs.push_back(desktopPath);
-                }
-            }
-        }
-        closedir(dir);
-    }
-
-    for (const auto &desktopFile : d->m_vecDesktops)
-    {
-        if (desktopFile.empty())
-        {
-            kmlogger.debug("Empty desktop file path found, skipping...");
-            continue;
-        }
-
-        fs::path sourceFile = desktopFile;
-        fs::path fileName = fs::path(desktopFile).filename();
-
-        // 拷贝到所有用户桌面
-        for (const auto &userDesktop : userDesktopDirs)
-        {
-            fs::path userTargetFile = userDesktop / fileName;
-            try
-            {
-                if (fs::exists(sourceFile))
-                {
-                    fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
-                    chmod(userTargetFile.c_str(), 0755);
-                    d->m_SynchronizedFiles.insert(userTargetFile.string());
-                    kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
-                }
-            }
-            catch (const std::exception &e)
-            {
-                kmlogger.error("Failed to copy desktop file to user desktop: %s : %s", userTargetFile.string().c_str(), e.what());
-            }
         }
     }
 }
@@ -587,7 +539,7 @@ void KMHostAppDeploy::startServices()
     }
 }
 
-void KMHostAppDeploy::writeSynchronizedFileList()
+void KMHostAppDeploy::writeSynchronizedFileList(bool append)
 {
     fs::path synchronizedPath = d->m_infoPath / (d->m_downloadRefId + ".hostlist");
     if (!fs::exists(d->m_infoPath))
@@ -599,8 +551,19 @@ void KMHostAppDeploy::writeSynchronizedFileList()
         }
     }
 
-    std::ofstream listFile(synchronizedPath, std::ios::out | std::ios::trunc);
-    if (!listFile)
+    std::ios_base::openmode mode = std::ios::out;
+    if (append)
+    {
+        mode |= std::ios::app;  // 追加模式
+    }
+    else
+    {
+        mode |= std::ios::trunc; // 截断模式（覆盖）
+    }
+
+    std::ofstream listFile(synchronizedPath, mode);
+
+    if (!listFile.is_open())
     {
         kmlogger.error("Failed to open file: %s", synchronizedPath.string().c_str());
         return;
@@ -610,6 +573,16 @@ void KMHostAppDeploy::writeSynchronizedFileList()
     {
         listFile << file << "\n";
     }
+}
+
+void KMHostAppDeploy::processRecordedDesktopFiles(KMPackageManager& packageManager)
+{
+    for (const auto& desktopFilePath : d->m_desktopFilesToRecord)
+    {
+        packageManager.recordDesktopMd5(d->m_downloadRefId, desktopFilePath, d->m_SynchronizedFiles);
+    }
+
+    d->m_desktopFilesToRecord.clear();
 }
 
 void KMHostAppDeploy::uninstall(TaskType type)
@@ -637,6 +610,8 @@ void KMHostAppDeploy::uninstall(TaskType type)
         KMInfo("No installed files found or file list is empty.");
         return;
     }
+
+    handleKareUninstall(installedFiles);;
 
     static const std::set<std::string> excludedDirs = {"/usr/", "/var/", "/lib"};
 
@@ -760,51 +735,123 @@ void KMHostAppDeploy::handleKareDriver()
 void KMHostAppDeploy::exportDesktopFile()
 {
     fs::path sourceDir = d->m_versionDataPath / "files";
-    const fs::path applicationsDir = sourceDir / "opt/system/resource/applications";
-    const fs::path targetDir = KMFileUtils::isV11() ? "/opt/kaiming/share/applications/" : "/opt/kaiming/exports/share/applications/";
+    const fs::path appOptDir = sourceDir / "opt/system/resource/applications";
+    const fs::path appShareDir = sourceDir / "usr/share/applications";
+    const fs::path targetDir = KMFileUtils::isImmutableSystem() ? "/opt/kaiming/share/applications/" : "/opt/kaiming/exports/share/applications/";
 
-    if (!fs::exists(applicationsDir) || !fs::is_directory(applicationsDir))
+    bool hasAny = false;
+    if (fs::exists(appOptDir) && fs::is_directory(appOptDir)) {
+        hasAny = true;
+    }
+    if (fs::exists(appShareDir) && fs::is_directory(appShareDir)) {
+        hasAny = true;
+    }
+    if (!hasAny)
     {
         return;
     }
 
     fs::create_directories(targetDir);
 
-    for (const auto &entry : fs::directory_iterator(applicationsDir))
+    const std::vector<fs::path> appDirs = {appOptDir, appShareDir};
+    for (const auto &appDir : appDirs)
     {
-        const auto &filePath = entry.path();
-
-        if (!fs::is_regular_file(filePath) || filePath.extension() != ".desktop")
-        {
+        if (!fs::exists(appDir) || !fs::is_directory(appDir)) {
             continue;
         }
 
-        std::string content;
-        std::ifstream inFile(filePath);
-        if (!inFile)
-            continue;
-
-        content.assign(std::istreambuf_iterator<char>(inFile), std::istreambuf_iterator<char>());
-
-        const size_t pos = content.find("[Desktop Entry]");
-        if (pos != std::string::npos)
+        for (const auto &entry : fs::directory_iterator(appDir))
         {
-            content.insert(pos + 15, "\nX-Kaiming=" + d->m_downloadRefId);
+            const auto &filePath = entry.path();
+
+            if (!fs::is_regular_file(filePath) || filePath.extension() != ".desktop")
+            {
+                continue;
+            }
+
+            std::string content;
+            std::ifstream inFile(filePath);
+            if (!inFile)
+                continue;
+
+            content.assign(std::istreambuf_iterator<char>(inFile), std::istreambuf_iterator<char>());
+
+            const size_t pos = content.find("[Desktop Entry]");
+            if (pos != std::string::npos)
+            {
+                content.insert(pos + 15, "\nX-Kaiming=" + d->m_downloadRefId);
+            }
+
+            std::ofstream outFile(filePath, std::ios::trunc);
+            if (!outFile)
+                continue;
+
+            outFile << content;
+            outFile.close();
+
+            const fs::path targetPath = targetDir / filePath.filename();
+            fs::rename(filePath, targetPath);
+            d->m_SynchronizedFiles.insert(targetPath.string());
+
+            // 记录desktop文件信息，供KMPackageManager后续处理
+            d->m_desktopFilesToRecord.push_back(targetPath.string());
+        }
+    }
+}
+
+void KMHostAppDeploy::handleDesktopFiles()
+{
+    std::vector<fs::path> userDesktopDirs;
+    DIR *dir = opendir("/home");
+    if (dir)
+    {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr)
+        {
+            if (entry->d_type == DT_DIR && strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+            {
+                fs::path desktopPath = fs::path("/home") / entry->d_name / "桌面";
+                if (fs::exists(desktopPath))
+                {
+                    userDesktopDirs.push_back(desktopPath);
+                }
+            }
+        }
+        closedir(dir);
+    }
+
+    const fs::path exportedDir = KMFileUtils::isImmutableSystem() ? "/opt/kaiming/share/applications/" : "/opt/kaiming/exports/share/applications/";
+
+    for (const auto &desktopName : d->m_vecDesktops)
+    {
+        if (desktopName.empty())
+        {
+            kmlogger.debug("Empty desktop file path found, skipping...");
+            continue;
         }
 
-        std::ofstream outFile(filePath, std::ios::trunc);
-        if (!outFile)
-            continue;
+        fs::path sourceFile = exportedDir / desktopName;
 
-        outFile << content;
-        outFile.close();
-
-        const fs::path targetPath = targetDir / (d->m_downloadRefId + ".desktop");
-        fs::rename(filePath, targetPath);
-        d->m_SynchronizedFiles.insert(targetPath.string());
-
-        KMPackageManager pkgManger;
-        pkgManger.recordDesktopMd5(d->m_downloadRefId, targetPath.string(), d->m_SynchronizedFiles);
+        // 拷贝到所有用户桌面
+        for (const auto &userDesktop : userDesktopDirs)
+        {
+            fs::path userTargetFile = userDesktop / desktopName;
+            try
+            {
+                if (fs::exists(sourceFile))
+                {
+                    fs::copy_file(sourceFile, userTargetFile, fs::copy_options::overwrite_existing);
+                    KMStorageDir::modifyDirOwnership(userTargetFile);
+                    chmod(userTargetFile.c_str(), 0755);
+                    d->m_SynchronizedFiles.insert(userTargetFile.string());
+                    kmlogger.info("Copied desktop file to user desktop: %s", userTargetFile.string().c_str());
+                }
+            }
+            catch (const std::exception &e)
+            {
+                kmlogger.error("Failed to copy desktop file to user desktop: %s : %s", userTargetFile.string().c_str(), e.what());
+            }
+        }
     }
 }
 
@@ -853,5 +900,46 @@ void KMHostAppDeploy::executeScript(const std::string &scriptPath, const std::st
         {
             throw std::runtime_error(scriptPath + " terminated abnormally");
         }
+    }
+}
+
+void KMHostAppDeploy::handleKareUninstall(const std::set<std::string> &installedFiles)
+{
+
+    std::string packageName;
+    size_t firstDot = d->m_downloadRefId.find('.');
+    if (firstDot != std::string::npos)
+    {
+        size_t secondDot = d->m_downloadRefId.find('.', firstDot + 1);
+        if (secondDot != std::string::npos)
+        {
+            packageName = d->m_downloadRefId.substr(secondDot + 1);
+        }
+        else
+        {
+            packageName = d->m_downloadRefId;
+        }
+    }
+    else
+    {
+        packageName = d->m_downloadRefId;
+    }
+
+    std::string checkCommand = "kare -l | grep -q \"" + packageName + "\"";
+    int checkResult = system(checkCommand.c_str());
+
+    if (checkResult != 0) {
+        kmlogger.info("Kare package not installed or not found: %s", packageName.c_str());
+        return;
+    }
+
+    std::string command = "kare -P " + packageName;
+    kmlogger.info("Executing kare uninstall command: %s", command.c_str());
+
+    int result = system(command.c_str());
+    if (result != 0) {
+        kmlogger.error("Failed to execute kare uninstall command for package: %s", packageName.c_str());
+    } else {
+        kmlogger.info("Successfully uninstalled kare package: %s", packageName.c_str());
     }
 }

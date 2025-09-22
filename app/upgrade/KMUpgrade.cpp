@@ -143,7 +143,7 @@ int KMUpgrade::start(const vector<string> &vecName)
     pmOptions.isPrint = false;
     pmOptions.isGetDevel = true;
     std::cout << _("Search matching packages... ") << std::endl;
-    std::vector<std::string> filterIds = filterIdsNotInRemote(pmOptions);
+    std::vector<std::string> filterIds = d->m_packageManager->getUpgradeInfo(pmOptions);
 
     int ret = 0;
     if (!filterIds.empty())
@@ -159,60 +159,6 @@ void KMUpgrade::init()
     d->m_options = std::make_shared<Options>();
     d->m_packageManager = std::make_shared<KMPackageManager>();
     d->m_list = std::make_shared<KMList>();
-}
-
-std::vector<std::string> KMUpgrade::filterIdsNotInRemote(PackageManagerOptions pmOptions)
-{
-    std::map<std::string, std::string> localAppsInfo = d->m_list->getLocalAppIds(false);
-    vector<string> vectorIds;
-
-    for (const auto &ids : localAppsInfo)
-    {
-        // 下载和解析清单依赖文件 summary.json
-        std::vector<std::string> completePath;
-        int errCode = d->m_packageManager->searchInfo(ids.first, pmOptions, completePath);
-        if (errCode != KM_ERROR_NO)
-        {
-            kmlogger.error("KMUpgrade searchInfo failed");
-        }
-        else if (!completePath.empty()) 
-        {
-            kmlogger.info("Currently installed app %s, completePath is: %s", ids.first.c_str(), completePath[0].c_str());
-            std::vector<std::string> splitPath;
-            std::istringstream iss(completePath[0]);
-            std::string token;
-            while (std::getline(iss, token, '/'))
-            {
-                if (!token.empty())
-                {
-                    splitPath.push_back(token);
-                }
-            }
-
-            std::string remoteId, remoteVersion;
-            if (splitPath.size() >= 8)
-            {
-                remoteId = splitPath[3];
-                remoteVersion = splitPath[5];
-            }
-
-            if (!remoteVersion.empty() && !ids.second.empty())
-            {
-                KMVersion parseVersion = KMVersion::parse(remoteVersion, false);
-                KMVersion appVersion = KMVersion::parse(ids.second, false);
-                if (!remoteId.empty() && appVersion < parseVersion)
-                {
-                    vectorIds.push_back(remoteId);
-                }
-            }
-        } 
-        else
-        {    
-            kmlogger.info("App %s has no complete path despite success", ids.first.c_str());
-        }
-
-    }
-    return vectorIds;
 }
 
 void KMUpgrade::Options::checkUnknownOptions(int argc, char** argv)

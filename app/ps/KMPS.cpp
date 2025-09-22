@@ -8,16 +8,15 @@
 
 #include "KMPS.h"
 
-#include <map>
 #include <unordered_set>
 
 #include "common/KMLogger.h"
-#include "common/KMUtil.h"
 #include "common/KMDbusProxyCall.h"
 #include "common/KMConfigData.h"
 #include "common/KMCrun.h"
+#include "common/kmtranslation.h"
 
-using namespace std;
+namespace fs = std::filesystem;
 
 /**
  * @brief 安装子命令的参数解析
@@ -49,7 +48,7 @@ private:
 
 public:
     bool m_bHelp;
-    vector<string> m_vecRefs;
+    std::vector<std::string> m_vecRefs;
 };
 
 void KMPS::Options::preParseHook()
@@ -86,9 +85,9 @@ public:
 REGISTER_SUBCOMMAND_DYNCREATE(ps, KMPS)
 
 KMPS::KMPS()
-    : d_ptr(make_shared<Private>())
+    : d_ptr(std::make_shared<Private>())
 {
-    d_ptr->m_options = make_shared<Options>();
+    d_ptr->m_options = std::make_shared<Options>();
 }
 
 KMPS::~KMPS() = default;
@@ -159,7 +158,7 @@ void KMPS::printAppInfo(const KMPSInfoList &psInfos) const
         printf(_("%-30s %-50s %-10s %-80s\n"),
                psInfo.appid.c_str(),
                psInfo.cid.c_str(),
-               to_string(psInfo.pid).c_str(),
+               std::to_string(psInfo.pid).c_str(),
                psInfo.path.c_str());
     }
 }

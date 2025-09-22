@@ -9,16 +9,14 @@
 #include "KMKill.h"
 
 #include <unordered_set>
+#include <sstream>
+#include <iomanip>
 
-#include "common/KMFolder.h"
 #include "common/KMLogger.h"
-
+#include "common/kmtranslation.h"
 #include "common/KMContainer.h"
-#include "common/KMCrun.h"
 #include "common/KMDbusProxyCall.h"
 #include "common/KMConfigData.h"
-
-using namespace std;
 
 class KMKill::Options : public KMOption::Options
 {
@@ -95,7 +93,7 @@ public:
 };
 
 KMKill::KMKill()
-    : m_dPtr(make_shared<Private>())
+    : m_dPtr(std::make_shared<Private>())
 {
     m_dPtr->options = std::make_unique<Options>();
 }

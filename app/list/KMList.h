@@ -48,6 +48,13 @@ typedef struct _KMLocalInfoList
     list<string> files;             // 安装的文件列表,类似于 dpkg -L
 } KMLocalInfoList;
 
+typedef struct KMlocalAppsInfo
+{
+    std::string id;
+    std::string version;
+    std::string module;
+} KMlocalAppsInfo;
+
 /**
  * @brief ``kaiming list`` 命令可以列出所有已安装的应用。
  */
@@ -62,7 +69,7 @@ public:
     int dispose(int argc, char **argv) override;
     void init();
     int start(const std::vector<string> &vec_name);
-    const map<std::string, std::string>& getLocalAppIds(const bool &isPrint);
+    const std::vector<KMlocalAppsInfo>& getLocalAppIds(const bool &isPrint);
     std::vector<std::string> getAllLocalInfo();
 
 private:

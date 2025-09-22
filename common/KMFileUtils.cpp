@@ -1401,28 +1401,14 @@ std::vector<std::string> KMFileUtils::parseTxt(const std::string &path)
     return lines;
 }
 
-bool KMFileUtils::isV11()
+bool KMFileUtils::isImmutableSystem()
 {
-    std::string V11_conf = "/etc/.kylin-osinfo";
-    if (fs::exists(V11_conf))
+    std::string system_ovl_conf = "/ostree/pkgs/system-ovl.conf";
+    if (fs::exists(system_ovl_conf))
     {
-        std::vector<std::string> lines = parseTxt(V11_conf);
-        if (lines.empty())
-        {
-            kmlogger.error(("open " + V11_conf + "error").c_str());
-            return false;
-        }
-        for (auto &line : lines)
-        {
-            if (KMStringUtils::startsWith(line, "MajorVersion"))
-            {
-                if (KMStringUtils::contains(line, "V11"))
-                {
-                    return true;
-                }
-            }
-        }
+        return true;
     }
+    
     return false;
 }
 

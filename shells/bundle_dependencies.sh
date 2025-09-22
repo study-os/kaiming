@@ -7,7 +7,8 @@ BIN_DIR="/opt/kaiming-tools/bin"
 LIB_DIR="/opt/kaiming-tools/lib"
 BIN_DIR_DEBIAN="debian/kaiming/opt/kaiming-tools/bin"
 LIB_DIR_DEBIAN="debian/kaiming/opt/kaiming-tools/lib"
-KAIMING_EXEC="debian/kaiming/opt/kaiming-tools/bin/kaiming"
+KAIMING_CLI="debian/kaiming/opt/kaiming-tools/bin/km-cli"
+KAIMING_RUN="debian/kaiming/opt/kaiming-tools/bin/km-run"
 
 mkdir -p "$BIN_DIR_DEBIAN" "$LIB_DIR_DEBIAN"
 
@@ -86,7 +87,8 @@ set_interpreter_and_rpath() {
 }
 
 # 复制可执行文件依赖
-copy_deps "$KAIMING_EXEC"
+copy_deps "$KAIMING_CLI"
+copy_deps "$KAIMING_RUN"
 copy_deps "$CRUN_SRC"
 cp -p "$CRUN_SRC" "$BIN_DIR_DEBIAN/crun"
 

@@ -16,7 +16,7 @@ _kaiming() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 	case $COMP_CWORD in 
 	1)
-    opts="install repair uninstall update upgrade list info print-meta changelog compare-versions enter run ps kill search which build build-init build-finish build-export remote-modify --help --version -h -v "
+    opts="install repair uninstall update upgrade list info print-meta changelog compare-versions enter run ps kill search which deltas build build-init build-finish build-export remote-modify --help --version -h -v "
     ;;	
 	2)
 		if [[ ${COMP_WORDS[1]} == "run" ]];then
@@ -104,7 +104,7 @@ _kaiming() {
         opts="--help -h"
   fi
   if [[ ${COMP_WORDS[1]} == "print-meta" || ${COMP_WORDS[1]} == "changelog" ]];then
-        opts="$(ls *.ok) --help -h"
+        opts="$(ls *.ok 2>>/dev/null)"
   fi
   if [[ ${COMP_WORDS[1]} == "kill" ]];then
         opts="$(kaiming ps | awk 'NR>1 {print $1}') --help -h"
@@ -156,12 +156,18 @@ _kaiming() {
         opts="--help --verbose --module --kind -h -v"
       fi
   fi
+
+  if [[ ${COMP_WORDS[1]} == "deltas" ]];then
+        opts="--help -h --ok"
+  fi
+
   if [[ ${COMP_WORDS[1]} == "which" ]];then
         opts="--help -h -v"
   fi
   if [[ ${COMP_WORDS[1]} == "remote-modify" ]];then
         opts="--help -h --repo"
   fi
+  
   if [[ ${COMP_WORDS[1]} == "install" || ${COMP_WORDS[1]} == "which" ]]; then
     COMPREPLY=( $(compgen -f -W "${opts}" -- ${cur}) )
     compopt -o nospace

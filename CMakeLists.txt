@@ -77,6 +77,7 @@ set(LOCALEDIR "/opt/system/resource/locale")
 configure_file(config.h.in config.h)
 
 aux_source_directory(app SRC_APP)
+aux_source_directory(app/deltas SRC_APP_DELTAS)
 aux_source_directory(app/builder SRC_APP_BUILDER)
 aux_source_directory(app/install SRC_APP_INSTALL)
 aux_source_directory(app/update SRC_APP_UPDATE)
@@ -100,6 +101,7 @@ aux_source_directory(app/compare-versions SRC_APP_COMPAREVERSIONS)
 
 add_library(kaiming-common
     OBJECT
+        ${SRC_APP_DELTAS}
         ${SRC_APP_INSTALL}
         ${SRC_APP_ENTER}
         ${SRC_APP_UPDATE}
@@ -121,13 +123,45 @@ set_target_properties(kaiming-common
         POSITION_INDEPENDENT_CODE 1
 )
 
-add_executable(kaiming
+add_executable(km-cli
     ${SRC_APP}
     ${SRC_APP_BUILDER}
     ${SRC_APP_PRINTMETA}
     ${SRC_APP_CHANGELOG}
     ${SRC_APP_COMPAREVERSIONS}
     $<TARGET_OBJECTS:kaiming-common>
+)
+
+add_executable(km-run
+    common/KMLogger.cpp
+    common/KMSubCommand.cpp
+    common/KMDynamicCreator.cpp
+    common/KMObject.cpp
+    common/KMVersion.cpp
+    common/KMPermissionConfig
+    common/KMOverlay.cpp
+    common/KMInfoJson.cpp
+    common/KMBuildinOptions.cpp
+    common/KMContainer.cpp
+    common/KMBrowserUnits.cpp
+    common/KMCrun.cpp
+    common/KMInstalledAppQuery.cpp
+    common/KMJsonHelper.cpp
+    common/KMProcessUtils.cpp
+    common/KMException.cpp
+    common/KMFileUtils.cpp
+    common/KMDirUtils.cpp
+    common/KMStringUtils.cpp
+    common/KMFileGuard.cpp
+    common/KMProcessUtils.cpp
+    common/KMUnixSocketServer.cpp
+    common/KMStorageDir.cpp
+    app/main.cpp
+    app/KMApplication.cpp
+    ${SRC_APP_ENTER}
+    ${SRC_APP_RUN}
+    ${SRC_APP_PS}
+    ${SRC_APP_KILL}
 )
 
 # 增加系统dbus
@@ -175,7 +209,7 @@ target_include_directories(kaiming-common PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${nlohmann_json_INCLUDE_DIRS})
 
-target_include_directories(kaiming PUBLIC
+target_include_directories(km-cli PUBLIC
     ${GLIB2_INCLUDE_DIRS}
     ${GIO2_INCLUDE_DIRS}
     ${GIO_UNIX2_INCLUDE_DIRS}
@@ -185,6 +219,13 @@ target_include_directories(kaiming PUBLIC
     ${XAU_INCLUDE_DIRS}
     ${CURL_INCLUDE_DIRS}
     ${LIBELF_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_include_directories(km-run PUBLIC
+    ${GLIB2_INCLUDE_DIRS}
+    ${GIO2_INCLUDE_DIRS}
+    ${GIO_UNIX2_INCLUDE_DIRS}
+    ${DBUS_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_include_directories(kaiming-system-dbus PUBLIC
@@ -231,7 +272,7 @@ target_link_libraries(kaiming-common PUBLIC
     -latomic
 )
 
-target_link_libraries(kaiming PRIVATE
+target_link_libraries(km-cli PRIVATE
     ${GLIB2_LIBRARIES}
     ${GIO2_LIBRARIES}
     ${GIO_UNIX2_LIBRARIES}
@@ -245,6 +286,15 @@ target_link_libraries(kaiming PRIVATE
     -lstdc++fs 
     ${LIBELF_LIBRARIES}
     -lelf
+    -ldl
+    -latomic
+)
+
+target_link_libraries(km-run PRIVATE
+    ${GIO2_LIBRARIES}
+    ${UUID_LIBRARIES}
+    Threads::Threads
+    -lstdc++fs 
     -ldl
     -latomic
 )
@@ -289,10 +339,13 @@ set(LIB_PATH "/opt/system/lib")
 set(USR_SHARE_PATH "/opt/system/resource")
 
 # 安装二进制到 /opt/kaiming-tools/bin
-install( TARGETS kaiming
+install( TARGETS km-cli
     RUNTIME DESTINATION  /opt/kaiming-tools/bin
 )
 
+install( TARGETS km-run
+    RUNTIME DESTINATION  /opt/kaiming-tools/bin
+)
 
 # 安装二进制到 /opt/kaiming-tools/bin
 install( TARGETS kaiming-system-dbus
@@ -351,6 +404,11 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kaiming.proxy.system.service
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kylin.kaiming.policy
     DESTINATION ${USR_SHARE_PATH}/polkit-1/actions
+)
+
+#安装kaiming-manifests.json
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/kaiming-manifests.json
+    DESTINATION /var/opt/update-manifests
 )
 
 # 安装 XDG_DATA_DIRS 环境变量设置脚本
@@ -414,6 +472,14 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/start.sh
 
 #  安装试用模式脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/trialmode.sh
+        PERMISSIONS
+        OWNER_READ OWNER_WRITE OWNER_EXECUTE
+        GROUP_READ GROUP_EXECUTE
+        WORLD_READ WORLD_EXECUTE
+        DESTINATION /opt/kaiming-tools/bin
+)
+
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/kaiming
         PERMISSIONS
         OWNER_READ OWNER_WRITE OWNER_EXECUTE
         GROUP_READ GROUP_EXECUTE

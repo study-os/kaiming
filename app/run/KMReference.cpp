@@ -8,13 +8,15 @@
 
 #include "KMReference.h"
 
-#include "common/KMStorageDir.h"
-#include "common/KMUtil.h"
+#include <filesystem>
+
 #include "common/KMLogger.h"
+#include "common/KMStringUtils.h"
+#include "common/KMDirUtils.h"
 #include "common/KMInstalledAppQuery.h"
 #include "common/KMPermissionConfig.h"
 
-using namespace std;
+namespace fs = std::filesystem;
 
 const std::string TOPDIR = "layers";
 const std::string DEVEL = "devel";
@@ -39,7 +41,7 @@ public:
     std::string dir;
     std::string baseDir;
     std::string runtimeDir;
-    std::vector<string> commands;
+    std::vector<std::string> commands;
     std::map<std::string, std::string> envs;
     Permissions perms;
     Annotations annotations;
@@ -47,7 +49,7 @@ public:
 
 KMReference::KMReference()
 {
-    d_ptr = make_shared<Private>();
+    d_ptr = std::make_shared<Private>();
 }
 
 /**
@@ -59,10 +61,10 @@ bool KMReference::parse(const std::string &id)
 {
     std::vector<std::string> splits = KMStringUtils::splitString(id, "/");
     const size_t size = splits.size();
-    d_ptr->id = (size > REF_ID) ? std::string(splits[REF_ID]) : "";
-    d_ptr->version = (size > REF_VERSION) ? std::string(splits[REF_VERSION]) : "";
-    d_ptr->module = (size > REF_MODULE) ? std::string(splits[REF_MODULE]) : "";
-    d_ptr->channel = (size > REF_CHANNEL) ? std::string(splits[REF_CHANNEL]) : "";
+    d_ptr->id = (size > REF_ID) ? splits[REF_ID] : "";
+    d_ptr->version = (size > REF_VERSION) ? splits[REF_VERSION] : "";
+    d_ptr->module = (size > REF_MODULE) ? splits[REF_MODULE] : "";
+    d_ptr->channel = (size > REF_CHANNEL) ? splits[REF_CHANNEL] : "";
     KMDebug("id: " + d_ptr->id + " version: " + d_ptr->version + " module:" + d_ptr->module + " channel:" + d_ptr->channel);
     return true;
 }
@@ -130,16 +132,13 @@ bool KMReference::getPackageDir(bool isDevel)
     }
 
     KMRef ref = refs.front();
-    KMFolder sysFolder(KMFolder::getDefaultSysBaseLocationPath(), false);
-    d_ptr->dir = sysFolder.getPath() / string("layers") / ref.channel / ref.arch / ref.kind / ref.id / ref.module / ref.version;
-
-    if (!fs::exists(d_ptr->dir))
+    if (!KMDirUtils::getDeployedDir(ref, d_ptr->dir))
     {
-        KMError("can't find app dir " + d_ptr->dir);
+        KMError("can't get app dir : " + d_ptr->id);
         return false;
     }
 
-    string infofile = d_ptr->dir + string("/info.json");
+    std::string infofile = d_ptr->dir + "/info.json";
     if (!fs::exists(infofile))
     {
         KMError("can't find app info file " + infofile);
@@ -166,7 +165,7 @@ bool KMReference::getPackageDir(bool isDevel)
     // 获取命令列表
     d_ptr->commands = info.commands;
     // 获取环境变量app列表
-    std::map<string, string> appEnvs = info.envs;
+    std::map<std::string, std::string> appEnvs = info.envs;
 
     // 获取base目录
     std::string baseId = baseRef.id;
@@ -192,9 +191,13 @@ bool KMReference::getPackageDir(bool isDevel)
         return false;
     }
     baseRef = refs.front();
-    d_ptr->baseDir = KMStorageDir::getDeployedDir(baseRef);
+    if (!KMDirUtils::getDeployedDir(baseRef, d_ptr->baseDir))
+    {
+        KMError("can't get base dir : " + baseRef.id);
+        return false;
+    }
 
-    string baseInfoFile = d_ptr->baseDir + string("/info.json");
+    std::string baseInfoFile = d_ptr->baseDir + "/info.json";
     if (!fs::exists(baseInfoFile))
     {
         KMError("can't find base info file " + baseInfoFile);
@@ -202,14 +205,14 @@ bool KMReference::getPackageDir(bool isDevel)
     }
     KMInfoJson baseInfo;
     baseInfo.loadFile(baseInfoFile);
-    std::map<string, string> baseEnvs = baseInfo.envs;
+    std::map<std::string, std::string> baseEnvs = baseInfo.envs;
 
     // 获取runtime目录
     KMRef runtimeRef = info.runtimeRef();
-    std::map<string, string> runtimeEnvs;
+    std::map<std::string, std::string> runtimeEnvs;
     if (!runtimeRef.id.empty())
     {
-        string runtimeId = runtimeRef.id;
+        std::string runtimeId = runtimeRef.id;
         if (isDevel)
         {
             runtimeRef.module = DEVEL;
@@ -231,9 +234,13 @@ bool KMReference::getPackageDir(bool isDevel)
             return false;
         }
         runtimeRef = refs.front();
-        d_ptr->runtimeDir = KMStorageDir::getDeployedDir(runtimeRef);
+        if (!KMDirUtils::getDeployedDir(runtimeRef, d_ptr->runtimeDir))
+        {
+            KMError("can't get runtime dir : " + runtimeRef.id);
+            return false;
+        }
 
-        string runtimeInfoFile = d_ptr->runtimeDir + string("/info.json");
+        std::string runtimeInfoFile = d_ptr->runtimeDir + "/info.json";
         if (!fs::exists(runtimeInfoFile))
         {
             KMError("can't find runtime info file : " + runtimeInfoFile);
@@ -261,7 +268,7 @@ void KMReference::appendEnvs(std::map<std::string, std::string> &envs, const std
 {
     for (auto const &[k, v] : newEnvs)
     {
-        if (v.find(string("$") + k) == string::npos)
+        if (v.find("$" + k) == std::string::npos)
         {
             envs[k] = v;
             continue;
@@ -273,7 +280,7 @@ void KMReference::appendEnvs(std::map<std::string, std::string> &envs, const std
         }
         else
         {
-            envs[k] = it->second + string(":") + v;
+            envs[k] = it->second + ":" + v;
         }
     }
 }
@@ -346,8 +353,8 @@ bool KMReference::getCommands(std::vector<std::string> &commands)
  */
 bool KMReference::getVersion(std::string &version) const
 {
-   version = d_ptr->version;
-   return true;
+    version = d_ptr->version;
+    return true;
 }
 
 /**

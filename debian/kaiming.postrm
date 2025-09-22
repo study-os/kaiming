@@ -61,6 +61,14 @@ if [ $is_V11 -eq 0 ]; then
         rm "${bin_ln_not_V11}/kaiming"
     fi
 
+    if [ -L "${bin_ln_not_V11}/km-cli" ]; then
+        rm "${bin_ln_not_V11}/km-cli"
+    fi
+
+    if [ -L "${bin_ln_not_V11}/km-run" ]; then
+        rm "${bin_ln_not_V11}/km-run"
+    fi
+    
     if [ -L "${bin_ln_not_V11}/kaiming-system-dbus" ]; then
 	    rm "${bin_ln_not_V11}/kaiming-system-dbus"
     fi
@@ -82,12 +90,23 @@ else
     if [ -L "${bin_ln_V11}/kaiming" ]; then
         rm "${bin_ln_V11}/kaiming"
     fi
+
+    if [ -L "${bin_ln_V11}/km-cli" ]; then
+        rm "${bin_ln_V11}/km-cli"
+    fi
+
+    if [ -L "${bin_ln_V11}/km-run" ]; then
+        rm "${bin_ln_V11}/km-run"
+    fi
+
     if [ -L "${bin_ln_V11}/kaiming-system-dbus" ]; then
 	    rm "${bin_ln_V11}/kaiming-system-dbus"
     fi
+
     if [ -L "${bin_ln_V11}/kaiming-sessionproxy-dbus" ]; then
         rm "${bin_ln_V11}/kaiming-sessionproxy-dbus"
     fi
+
     if [ -L "${bin_ln_V11}/kaiming-systemproxy-dbus" ]; then
         rm "${bin_ln_V11}/kaiming-systemproxy-dbus"
     fi

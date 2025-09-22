@@ -31,6 +31,7 @@
 #include "common/KMVersion.h"
 #include "app/search/KMSearch.h"
 #define YELLOW_COLOR 33
+#define CYAN_COLOR 36
 
 class KMInfoCommand::Options : public KMOption::Options
 {
@@ -282,15 +283,50 @@ bool KMInfoCommand::isValidRefId(const std::string &refId) const
  */
 void KMInfoCommand::printRefInfo(const KMLocalInfo &info)
 {
-    printBoldColorHead(YELLOW_COLOR, _("Name:"), info.name.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Id:"), info.id.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Branch:"), info.branch.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Module:"), info.module.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Version:"), info.version.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Size:"), formatFileSize(info.size).c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Description:"), info.description.c_str());
-    printBoldColorHead(YELLOW_COLOR, _("Runtime:"), info.runtime.c_str());
-    printf("\n");
+    // 获取各个字段的最大长度
+    size_t maxIdLength          = std::max<size_t>(strlen(_("Id")), info.id.size());
+    size_t maxNameLength        = std::max<size_t>(strlen(_("Name")), info.name.size());
+    size_t maxBranchLength      = std::max<size_t>(strlen(_("Branch")), info.branch.size());
+    size_t maxModuleLength      = std::max<size_t>(strlen(_("Module")), info.module.size());
+    size_t maxVersionLength     = std::max<size_t>(strlen(_("Version")), info.version.size());
+    size_t maxSizeLength        = std::max<size_t>(strlen(_("Size")), formatFileSize(info.size).size());
+    size_t maxDescriptionLength = std::max<size_t>(strlen(_("Description")), info.description.size());
+    size_t maxRuntimeLength     = std::max<size_t>(strlen(_("Runtime")), info.runtime.size());
+
+    // 动态设置每列的宽度
+    const int pad = 5;
+    int nameWidth        = static_cast<int>(maxNameLength) + pad;
+    int idWidth          = static_cast<int>(maxIdLength) + pad;
+    int branchWidth      = static_cast<int>(maxBranchLength) + pad;
+    int moduleWidth      = static_cast<int>(maxModuleLength) + pad;
+    int versionWidth     = static_cast<int>(maxVersionLength) + pad;
+    int sizeWidth        = static_cast<int>(maxSizeLength) + pad;
+    int descriptionWidth = static_cast<int>(maxDescriptionLength) + pad;
+    int runtimeWidth     = static_cast<int>(maxRuntimeLength) + 0;  
+
+    // 打印表头
+    printf("\033[%dm%-*s%-*s%-*s%-*s%-*s%-*s%-*s%-*s\033[0m\n", 
+           CYAN_COLOR,
+           nameWidth, _("Name"),
+           idWidth, _("Id"),
+           branchWidth, _("Branch"),
+           moduleWidth, _("Module"),
+           versionWidth, _("Version"),
+           sizeWidth, _("Size"),
+           descriptionWidth, _("Description"),
+           runtimeWidth, _("Runtime"));
+
+    // 打印数据行
+    printf("%-*s%-*s%-*s%-*s%-*s%-*s%-*s%-*s\n",
+           nameWidth, info.name.c_str(),
+           idWidth, info.id.c_str(),
+           branchWidth, info.branch.c_str(),
+           moduleWidth, info.module.c_str(),
+           versionWidth, info.version.c_str(),
+           sizeWidth, formatFileSize(info.size).c_str(),
+           descriptionWidth, info.description.c_str(),
+           runtimeWidth, info.runtime.c_str());
+
     if (d->m_localInfo.commitData != nullptr)
     {
         printf("\n");

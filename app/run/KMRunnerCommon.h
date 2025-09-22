@@ -6,8 +6,11 @@
  * See the LICENSE file for more details.
  */
 
-#ifndef __KMCAPABILITY_H__
-#define __KMCAPABILITY_H__
+#ifndef __KMRUNNER_COMMON_H__
+#define __KMRUNNER_COMMON_H__
+
+#include <vector>
+#include <string>
 
 constexpr int CAP_CHOWN = 0;
 constexpr int CAP_DAC_OVERRIDE = 1;
@@ -51,6 +54,69 @@ constexpr int CAP_PERFMON = 38;
 constexpr int CAP_BPF = 39;
 constexpr int CAP_CHECKPOINT_RESTORE = 40;
 
+static const std::vector<int> defCap = {
+    CAP_CHOWN,
+    CAP_DAC_READ_SEARCH,
+    CAP_FOWNER,
+    CAP_FSETID,
+    CAP_MKNOD,
+    CAP_KILL,
+    CAP_SETGID,
+    CAP_SETUID,
+    CAP_SETFCAP,
+    CAP_SETPCAP,
+    CAP_NET_BIND_SERVICE,
+    CAP_NET_ADMIN,
+    CAP_NET_RAW,
+    CAP_SYS_RAWIO,
+    CAP_SYS_CHROOT,
+    CAP_SYS_ADMIN
+};
+
+static const std::vector<int> allCap = {
+    CAP_CHOWN,
+    CAP_DAC_OVERRIDE,
+    CAP_DAC_READ_SEARCH,
+    CAP_FOWNER,
+    CAP_FSETID,
+    CAP_KILL,
+    CAP_SETGID,
+    CAP_SETUID,
+    CAP_SETPCAP,
+    CAP_LINUX_IMMUTABLE,
+    CAP_NET_BIND_SERVICE,
+    CAP_NET_BROADCAST,
+    CAP_NET_ADMIN,
+    CAP_NET_RAW,
+    CAP_IPC_LOCK,
+    CAP_IPC_OWNER,
+    CAP_SYS_MODULE,
+    CAP_SYS_RAWIO,
+    CAP_SYS_CHROOT,
+    CAP_SYS_PTRACE,
+    CAP_SYS_PACCT,
+    CAP_SYS_ADMIN,
+    CAP_SYS_BOOT,
+    CAP_SYS_NICE,
+    CAP_SYS_RESOURCE,
+    CAP_SYS_TIME,
+    CAP_SYS_TTY_CONFIG,
+    CAP_MKNOD,
+    CAP_LEASE,
+    CAP_AUDIT_WRITE,
+    CAP_AUDIT_CONTROL,
+    CAP_SETFCAP,
+    CAP_MAC_OVERRIDE,
+    CAP_MAC_ADMIN,
+    CAP_SYSLOG,
+    CAP_WAKE_ALARM,
+    CAP_BLOCK_SUSPEND,
+    CAP_AUDIT_READ,
+    CAP_PERFMON,
+    CAP_BPF,
+    CAP_CHECKPOINT_RESTORE
+};
+
 const std::vector<std::string> gpus = {
     "/etc/OpenCL/vendors",
     "/etc/vulkan/icd.d",
@@ -73,7 +139,7 @@ const std::vector<std::string> gpus = {
     // zhaoxin-cx4
     "/usr/lib/myarch-linux-gnu/cx4_driocl.so",
     "/usr/lib/myarch-linux-gnu/cx4oclasm.so",
-    "/usr/lib/myarch-linux-gnu/cx4oclcompiler.so"
+    "/usr/lib/myarch-linux-gnu/cx4oclcompiler.so",
     "/usr/lib/myarch-linux-gnu/libEGL_cx4.so.0",
     "/usr/lib/myarch-linux-gnu/libGLX_cx4.so.0",
     "/usr/lib/myarch-linux-gnu/libcx4GLSLCompiler.so",
@@ -95,7 +161,7 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/gb02",
 
     // xdxgpu
-    "/usr/lib/myarch-linux-gnu/libCL_xdxgpu.so"
+    "/usr/lib/myarch-linux-gnu/libCL_xdxgpu.so",
     "/usr/lib/myarch-linux-gnu/libCL_xdxgpu.so.1",
     "/usr/lib/myarch-linux-gnu/libEGL_xdxgpu.so",
     "/usr/lib/myarch-linux-gnu/libEGL_xdxgpu.so.0",
@@ -144,7 +210,7 @@ const std::vector<std::string> gpus = {
     // csmicro
     "/usr/lib/myarch-linux-gnu/csmicro",
     "/usr/lib/myarch-linux-gnu/libCSM.so",
-    "/usr/lib/myarch-linux-gnu/libdrm_csmicro.so"
+    "/usr/lib/myarch-linux-gnu/libdrm_csmicro.so",
     "/usr/lib/myarch-linux-gnu/libdrm_csmicro.so.1",
     "/usr/lib/myarch-linux-gnu/libutil_csmicro.so",
     "/usr/lib/myarch-linux-gnu/libutil_csmicro.so.1",
@@ -152,14 +218,19 @@ const std::vector<std::string> gpus = {
     // ljmgp
     "/usr/lib/myarch-linux-gnu/libEGL_ljm.so",
     "/usr/lib/myarch-linux-gnu/libEGL_ljm.so.0",
+    "/usr/lib/myarch-linux-gnu/libEGL_ljm.so.0.0.0",
     "/usr/lib/myarch-linux-gnu/libGLX_ljm.so",
     "/usr/lib/myarch-linux-gnu/libGLX_ljm.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_ljm.so.0.0.0",
     "/usr/lib/myarch-linux-gnu/libdrm_ljm.so",
     "/usr/lib/myarch-linux-gnu/libdrm_ljm.so.1",
+    "/usr/lib/myarch-linux-gnu/libdrm_ljm.so.1.0.0",
     "/usr/lib/myarch-linux-gnu/libutil_ljm.so",
     "/usr/lib/myarch-linux-gnu/libutil_ljm.so.1",
+    "/usr/lib/myarch-linux-gnu/libutil_ljm.so.1.0.0",
     "/usr/lib/myarch-linux-gnu/libvulkan_ljm.so",
     "/usr/lib/myarch-linux-gnu/libvulkan_ljm.so.1",
+    "/usr/lib/myarch-linux-gnu/libvulkan_ljm.so.1.3.3",
     "/usr/lib/myarch-linux-gnu/libGLES_CM_ljm.so",
     "/usr/lib/myarch-linux-gnu/libGLESv1_CM_ljm.so",
     "/usr/lib/myarch-linux-gnu/libGLESv2_ljm.so",
@@ -193,6 +264,61 @@ const std::vector<std::string> gpus = {
     "/usr/lib/i386-linux-gnu/dri",
     "/usr/lib/i386-linux-gnu/musa",
     "/usr/lib/i386-linux-gnu/gbm",
+    "/usr/lib/i386-linux-gnu/libEGL_mtgpu.so.0.0.0",
+    "/usr/lib/i386-linux-gnu/libGLX_mtgpu.so.0.0.0",
+    "/usr/lib/i386-linux-gnu/libMT_SPIRV-Tools.so",
+    "/usr/lib/i386-linux-gnu/libglapi_musa.so.0.0.0",
+    "/usr/lib/i386-linux-gnu/libmusa_mesa_wsi.so.0.0.0",
+    "/usr/lib/i386-linux-gnu/libEGL_mtgpu.so",
+    "/usr/lib/i386-linux-gnu/libEGL_mtgpu.so.0",
+    "/usr/lib/i386-linux-gnu/libGLX_mtgpu.so",
+    "/usr/lib/i386-linux-gnu/libGLX_mtgpu.so.0",
+    "/usr/lib/i386-linux-gnu/libglapi_musa.so",
+    "/usr/lib/i386-linux-gnu/libglapi_musa.so.0",
+    "/usr/lib/i386-linux-gnu/libmusa_mesa_wsi.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_mtgpu.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_mtgpu.so.0",
+    "/usr/lib/myarch-linux-gnu/libEGL_mtgpu.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CM_MUSA_MESA.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CM_MUSA_MESA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_MUSA_MESA.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_MUSA_MESA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_mtgpu.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_mtgpu.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLX_mtgpu.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libMT_SPIRV-Tools.so",
+    "/usr/lib/myarch-linux-gnu/libVK_MT.so",
+    "/usr/lib/myarch-linux-gnu/libVK_MT.so.1",
+    "/usr/lib/myarch-linux-gnu/libVK_MT.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libcapture_musa.so",
+    "/usr/lib/myarch-linux-gnu/libcapture_musa.so.2.0",
+    "/usr/lib/myarch-linux-gnu/libcapture_musa.so.2.0.0",
+    "/usr/lib/myarch-linux-gnu/libdrm_mtgpu.so",
+    "/usr/lib/myarch-linux-gnu/libdrm_mtgpu.so.1",
+    "/usr/lib/myarch-linux-gnu/libdrm_mtgpu.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libencode_musa.so",
+    "/usr/lib/myarch-linux-gnu/libencode_musa.so.2.0",
+    "/usr/lib/myarch-linux-gnu/libencode_musa.so.2.0.0",
+    "/usr/lib/myarch-linux-gnu/libglapi_musa.so",
+    "/usr/lib/myarch-linux-gnu/libglapi_musa.so.0",
+    "/usr/lib/myarch-linux-gnu/libglapi_musa.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libmusa_dri_support.so",
+    "/usr/lib/myarch-linux-gnu/libmusa_dri_support.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libmusa_mesa_wsi.so",
+    "/usr/lib/myarch-linux-gnu/libmusa_mesa_wsi.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/librogue2d_api_MUSA.so",
+    "/usr/lib/myarch-linux-gnu/librogue2d_api_MUSA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libsrv_um_MUSA.so",
+    "/usr/lib/myarch-linux-gnu/libsrv_um_MUSA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libufwriter_MUSA.so",
+    "/usr/lib/myarch-linux-gnu/libufwriter_MUSA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libusc_MUSA.so",
+    "/usr/lib/myarch-linux-gnu/libusc_MUSA.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libvideo_musa.so",
+    "/usr/lib/myarch-linux-gnu/libvideo_musa.so.1.2",
+    "/usr/lib/myarch-linux-gnu/libvideo_musa.so.1.2.10",
+    "/usr/local/musa",
+
 
     // mwv207
     "/usr/lib/myarch-linux-gnu/libdrm_jmgpu.so.1",
@@ -280,6 +406,7 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libsrv_um.so",
     "/usr/lib/myarch-linux-gnu/libufwriter.so",
     "/usr/lib/myarch-linux-gnu/libusc.so",
+    "/usr/lib/myarch-linux-gnu/fantgpu-fh2m",
 
     // mesa
     "/usr/lib/myarch-linux-gnu/libEGL_mesa.so.0",
@@ -299,6 +426,30 @@ const std::vector<std::string> gpus = {
     "/usr/lib/myarch-linux-gnu/libGLX_mesa.so.0.0.0",
     "/usr/lib/myarch-linux-gnu/libGLX_indirect.so.0",
 
+    //ftg340
+    "/usr/lib/myarch-linux-gnu/libEGL_leopard.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libGAL.so",
+    "/usr/lib/myarch-linux-gnu/libGLES_CL_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLES_CM_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CL_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv1_CM_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_leopard.so.2.0.0",
+    "/usr/lib/myarch-linux-gnu/libGLSLC.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_leopard.so.0.0.0",
+    "/usr/lib/myarch-linux-gnu/libSPIRV_ftg.so",
+    "/usr/lib/myarch-linux-gnu/libVSC.so",
+    "/usr/lib/myarch-linux-gnu/libdrm_phytium.so.1.0.0",
+    "/usr/lib/myarch-linux-gnu/libgbm_ftg.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libEGL_leopard.so.0",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLESv2_leopard.so.2",
+    "/usr/lib/myarch-linux-gnu/libGLX_leopard.so",
+    "/usr/lib/myarch-linux-gnu/libGLX_leopard.so.0",
+    "/usr/lib/myarch-linux-gnu/libdrm_phytium.so",
+    "/usr/lib/myarch-linux-gnu/libdrm_phytium.so.1",
+    "/usr/lib/myarch-linux-gnu/libdrm.so.2",
+    "/usr/lib/myarch-linux-gnu/libdrm.so.2.4.0",
 };
 
 #endif

@@ -13,6 +13,10 @@
 #include <fstream>
 #include <random>
 #include <array>
+#include <nlohmann/json.hpp>
+#include <iostream>
+
+using json = nlohmann::json;
 
 #include "KMLogger.h"
 
@@ -53,6 +57,54 @@ static map<string, string> globalRuntimeRefTypeMap = {
     { "top.wine.Sdk.gecko", "runtime" },
     { "top.wine.Sdk.mono", "runtime" },
     { "top.wine.Sdk", "runtime" },
+};
+
+struct JsonValidator : nlohmann::json::json_sax_t 
+{
+    // 处理null值
+    bool null() override { return true; }
+    
+    // 处理布尔值
+    bool boolean(bool) override { return true; }
+    
+    // 处理整数
+    bool number_integer(number_integer_t) override { return true; }
+    
+    // 处理无符号整数
+    bool number_unsigned(number_unsigned_t) override { return true; }
+    
+    // 处理浮点数（第二个参数是字符串表示）
+    bool number_float(number_float_t, const string_t&) override { return true; }
+    
+    // 处理字符串
+    bool string(string_t&) override { return true; }
+    
+    // 开始处理对象（参数是元素数量）
+    bool start_object(std::size_t) override { return true; }
+    
+    // 处理对象的键
+    bool key(string_t&) override { return true; }
+    
+    // 结束处理对象
+    bool end_object() override { return true; }
+    
+    // 开始处理数组（参数是元素数量）
+    bool start_array(std::size_t) override { return true; }
+    
+    // 结束处理数组
+    bool end_array() override { return true; }
+
+    // 处理二进制数据
+#if NLOHMANN_JSON_VERSION_MAJOR > 3 || \
+    (NLOHMANN_JSON_VERSION_MAJOR == 3 && NLOHMANN_JSON_VERSION_MINOR >= 8)
+    bool binary(binary_t&) override { return true; }
+#endif
+
+    bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception& e) override 
+    {
+        kmlogger.error("JSON parse error: %s", e.what());
+        return false; // 出错时停止解析
+    }
 };
 
 KMUtil::KMUtil()
@@ -214,30 +266,18 @@ const string KMUtil::kmGetDefaultModule()
     return string("binary");
 }
 
-bool KMUtil::isJsonFile(const string &filePath)
+bool KMUtil::isJsonFile(const std::string &filePath)
 {
     std::ifstream file(filePath);
-    if (!file.is_open())
+    if (!file.is_open()) 
     {
-        std::cerr << "Failed to open file: " << filePath << std::endl;
+        kmlogger.error("Failed to open file: %s", filePath.c_str());
         return false;
     }
 
-    try
-    {
-        json j = json::parse(file);
-        return true;
-    }
-    catch (const json::parse_error &e)
-    {
-        kmlogger.error("Failed to parse json file: %s", e.what());
-        return false;
-    }
-    catch (...)
-    {
-        kmlogger.error("Unknown error while parsing JSON");
-        return false;
-    }
+    JsonValidator validator;
+    bool ok = json::sax_parse(file, &validator, nlohmann::json::input_format_t::json, true /* strict 模式 */);
+    return ok;
 }
 
 bool KMUtil::isZero(double value, double tolerance)
@@ -1504,37 +1544,6 @@ bool KMUtil::getCwdDir(std::string &cwd)
         cwd = fs::current_path().string();
     }
     catch (const fs::filesystem_error &e)
-    {
-        return false;
-    }
-
-    return true;
-}
-
-/**
- * @brief 获取家目录
- * @param home 家目录 
- * @return true 成功 false 失败 
-*/
-bool KMUtil::getHomeDir(std::string &homeDir)
-{
-    auto home = getenv("HOME");
-    if (home == nullptr)
-    {
-        if (getuid() == 0)
-        {
-            homeDir = "/root";
-        }
-        else
-        {
-            return false;
-        }
-    }
-    else
-    {
-        homeDir = std::string(home);
-    }
-    if (!fs::exists(homeDir))
     {
         return false;
     }

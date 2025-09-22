@@ -9,7 +9,7 @@
 #include "KMRunnerOnce.h"
 
 #include "common/KMLogger.h"
-#include "common/KMUtil.h"
+#include "common/KMDirUtils.h"
 #include "common/KMConfigData.h"
 #include "common/KMCrun.h"
 #include "common/KMDbusProxyCall.h"
@@ -38,7 +38,6 @@ bool KMRunnerOnce::run(const std::string &appid, const std::string &commandArgs,
 
     if (!runCmd(cmd, appid, containerid))
     {
-        KMError("Failed to run command: " + cmd);
         return false;
     }
 
@@ -88,7 +87,13 @@ bool KMRunnerOnce::runCmd(const std::string &cmd, const std::string &appid, cons
     }
 
     auto [reti, msg] = reply;
-    return (reti == 0) ? true : false;
+    if (reti != 0)
+    {
+        KMError("[CRUN_ERROR]: " + msg);
+        return false;
+    }
+
+    return true;
 }
 
 /**
@@ -120,14 +125,12 @@ bool KMRunnerOnce::assembleRunOnceCmd(const std::string &containerid, const std:
         cmd.append(" --console-socket=").append(sockPath);
     }
 
-    if (std::string cwdDir; KMUtil::getCwdDir(cwdDir))
+    if (std::string cwdDir; KMDirUtils::getCwdDir(cwdDir))
     {
         cmd.append(" --cwd=").append(cwdDir);
     }
 
-    std::string user = std::string("--user=") + to_string(getuid()) + std::string(":") + to_string(getgid());
-    cmd.append(" ").append(user);
-
+    cmd.append(" ").append("--user=").append(std::to_string(getuid())).append(":").append(std::to_string(getgid()));
     cmd.append(" ").append(containerid).append(" ").append(commandArgs);
 
     return true;

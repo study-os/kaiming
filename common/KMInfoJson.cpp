@@ -194,13 +194,14 @@ void KMInfoJson::parseAnnotations()
         annotations.sysapp = annotions.getBoolValue("kylin.sysapp", false);
         annotations.gpu = annotions.getBoolValue("kylin.gpu", false);
         annotations.polkit = annotions.getBoolValue("kylin.polkit", false);
+        annotations.deltas = annotions.getBoolValue("kylin.deltas", false);
         annotations.depends = annotions.getStringListValue("kylin.depends");
         annotations.dependApps = annotions.getStringListValue("kylin.depend-apps");
         annotations.desktops = annotions.getStringListValue("kylin.desktop");
+        annotations.preVersion = annotions.getStringListValue("kylin.preVersion");
         // -------原生安装属性-------------
         annotations.hostapp = annotions.getBoolValue("kylin.hostapp", false);
         annotations.hostscript = annotions.getBoolValue("kylin.script", false);
-        annotations.deltas = annotions.getBoolValue("kylin.deltas", false);
         annotations.service = annotions.getStringListValue("service");
         annotations.sysgroup = annotions.getStringListValue("kylin.addsystemgroup");
         annotations.autostart = annotions.getStringListValue("kylin.autostart");
@@ -241,6 +242,7 @@ void KMInfoJson::fromJson()
     license = helper.getStringValue("license");
     homepage = helper.getStringValue("homepage");
     maintainers = helper.getStringListValue("maintainer");
+    export_plugins = helper.getStringListValue("export_plugins");
 
     // name[zh_CN]
     names = helper.fromPrefix("name[");
@@ -346,13 +348,14 @@ void KMInfoJson::annotationsToJson()
         annotationsHelper.setBoolValue("kylin.sysapp", annotations.sysapp, annotations.sysapp);
         annotationsHelper.setBoolValue("kylin.gpu", annotations.gpu, annotations.gpu);
         annotationsHelper.setBoolValue("kylin.polkit", annotations.polkit, annotations.polkit);
+        annotationsHelper.setBoolValue("kylin.deltas", annotations.deltas, annotations.deltas);
         annotationsHelper.setStringListValue("kylin.depends", annotations.depends);
         annotationsHelper.setStringListValue("kylin.depend-apps", annotations.dependApps);
         annotationsHelper.setStringListValue("kylin.desktop", annotations.desktops);
+        annotationsHelper.setStringListValue("kylin.preVersion", annotations.preVersion);
         // -------原生安装属性-------------
         annotationsHelper.setBoolValue("kylin.hostapp", annotations.hostapp, annotations.hostapp);
-        annotationsHelper.setBoolValue("kylin.script", annotations.hostscript, annotations.hostscript);
-        annotationsHelper.setBoolValue("kylin.deltas", annotations.deltas, annotations.deltas);   
+        annotationsHelper.setBoolValue("kylin.script", annotations.hostscript, annotations.hostscript);   
         annotationsHelper.setStringListValue("service", annotations.service);
         annotationsHelper.setStringListValue("kylin.addsystemgroup", annotations.sysgroup);
         annotationsHelper.setStringListValue("kylin.autostart", annotations.autostart);

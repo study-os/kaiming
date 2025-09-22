@@ -23,6 +23,7 @@
 #include "common/KMFileUtils.h"
 #include "common/KMFolder.h"
 #include "common/KMOverlay.h"
+#include "common/KMBrowserUtils.h"
 
 #define KAIMING_DBUS_SERVICE "org.kylin.kaiming"
 #define KAIMING_DBUS_PATH "/org/kylin/kaiming"
@@ -31,8 +32,7 @@
 
 KMSystemServerAdaptor::KMSystemServerAdaptor() : m_pkgManager(std::make_shared<KMPackageManager>()),
                                                  m_kmLocalInfo(std::make_shared<KMInfoCommand>()),
-                                                 m_kmList(std::make_shared<KMList>()),
-                                                 m_kmRemoteInfo(std::make_shared<KMSearch>())
+                                                 m_kmList(std::make_shared<KMList>())
 {
 }
 
@@ -254,7 +254,7 @@ gboolean KMSystemServerAdaptor::getRemoteInfomation(KaimingInterface *object, GD
     string remoteInfoJson;
     std::vector<std::string> allRemoteInfo;
     std::string remoteKind = "";
-    int errorCode = m_kmRemoteInfo->getRemoteInfo(name, remoteInfoJson, allRemoteInfo, remoteKind);
+    int errorCode = m_pkgManager->getRemoteInfo(name, remoteInfoJson, allRemoteInfo, remoteKind);
 
     kmlogger.info("before emit getRemoteInfo signal");
     // 发送 getremoteinfosignal 信号
@@ -305,7 +305,7 @@ gboolean KMSystemServerAdaptor::getAllRemoteInfo(KaimingInterface *object, GDBus
     std::string remoteKind = "";
     try
     {   
-        errorCode = m_kmRemoteInfo->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
+        errorCode = m_pkgManager->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
     }
     catch (const std::exception &e)
     {
@@ -358,7 +358,7 @@ gboolean KMSystemServerAdaptor::getAPPsRemoteInfo(KaimingInterface *object, GDBu
     int errorCode;
     try
     {   
-        errorCode = m_kmRemoteInfo->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
+        errorCode = m_pkgManager->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
     }
     catch (const std::exception &e)
     {
@@ -593,6 +593,10 @@ int main(int argc, char *argv[])
 {
     // 检查 overlay 配置文件
     KMOverlay::checkOverlayConfig();
+
+    // 获取系统上已注册的浏览器二进制文件
+    KMBrowserUtils::getAllBrowserExecutables();
+
     // 创建主循环对象
     GMainLoop *loop;
     guint owner_id;
@@ -606,6 +610,9 @@ int main(int argc, char *argv[])
 
     // 创建主循环
     loop = g_main_loop_new(NULL, FALSE);
+
+    kmlogger.info("org.kylin.kaiming service started successfully, waiting for D-Bus requests...");
+
     // 进入循环
     g_main_loop_run(loop);
 

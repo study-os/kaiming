@@ -11,6 +11,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 enum KaimingKinds
 {
@@ -52,6 +53,10 @@ typedef struct
     bool isForceInstall = false;
     bool isSysapp = false;
     bool isHostapp = false;
+    bool isDeltas = false;
+    std::vector<std::string> preVersion;
+    std::string findPreVersion;
+    std::vector<std::string> vecPlugins;
 } KMRef;
 
 

@@ -143,7 +143,7 @@ int KMUpdate::start(const vector<string> &vecName)
     {
         std::cout << _("Search matching packages... ") << std::endl;
         KMList listIds;
-        std::map<std::string, std::string> localAppsInfo = listIds.getLocalAppIds(false);
+        std::vector<KMlocalAppsInfo> localAppsInfo = listIds.getLocalAppIds(false);
 
         PackageManagerOptions pmOptions;
         pmOptions.assumeYes = d->m_options->m_assumeYes;

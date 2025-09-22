@@ -8,17 +8,15 @@
 
 #include "KMStorageDir.h"
 
-#include <cassert>
-#include <cstdlib>
-#include <sys/types.h>
 #include <pwd.h>
 #include <grp.h>
 #include <unistd.h>
 
-#include "config.h"
-#include "KMUtil.h"
+#include "KMConfig.h"
+#include "KMProcessUtils.h"
 #include "KMStringUtils.h"
 #include "KMFileUtils.h"
+#include "KMLogger.h"
 
 class KMStorageDir::Private
 {
@@ -286,5 +284,33 @@ std::string KMStorageDir::getUserDirLocation()
             return "/home/" + getLoginUser();
         }
         return std::string(home);
+    }
+}
+
+void KMStorageDir::modifyDirOwnership(const fs::path &path)
+{
+    std::string loginUser = KMStorageDir::getLoginUser();
+    if (loginUser.empty())
+    {
+        kmlogger.warn("Login user is empty, skipping ownership modification");
+        return;
+    }
+
+    std::string primaryGroup = KMStorageDir::getLoginUserPrimaryGroup();
+    if (primaryGroup.empty()) {
+        kmlogger.warn("Primary group is empty, skipping ownership modification");
+        return;
+    }
+
+    std::string ownerShip = loginUser + ":" + primaryGroup;
+    std::vector<std::string> args = {"-R", ownerShip, path.string()};
+
+    if (!KMProcessUtils::spawn("chown", args))
+    {
+        kmlogger.error("Failed to chown directory: %s", path.string().c_str());
+    }
+    else
+    {
+        kmlogger.info("Successfully changed ownership of %s to %s", path.string().c_str(), ownerShip.c_str());
     }
 }

@@ -186,8 +186,6 @@ public:
      */
     static KMVersion parse(const std::string &versionString, bool strict = false);
 
-    static bool isThreeVersion;
-
 private:
     uint64_t m_major;
     uint64_t m_minor;

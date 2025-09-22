@@ -16,7 +16,6 @@
 
 #include "app/info/KMInfoCommand.h"
 #include "app/list/KMList.h"
-#include "app/search/KMSearch.h"
 #include "common/KMPackageManager.h"
 
 typedef enum
@@ -67,7 +66,6 @@ private:
     std::shared_ptr<KMPackageManager> m_pkgManager; // 开明包管理
     std::shared_ptr<KMInfoCommand> m_kmLocalInfo;   // 获取本地信息
     std::shared_ptr<KMList> m_kmList;               // 获取列表信息
-    std::shared_ptr<KMSearch> m_kmRemoteInfo;       // 获取远程信息
 
     std::atomic<bool> m_installRunningFlag = FALSE;
     std::atomic<bool> m_updateRunningFlag = FALSE;

@@ -364,10 +364,6 @@ map<string, KMRef> KMOSTreeHandler::getLocalRefs(const string &remoteName)
         char *checksum = (char *)value;
 
         list<string> listStr = KMUtil::split(refspec, ':');
-
-      
-
-
         if (listStr.size() != 2)
         {
             continue;

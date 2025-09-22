@@ -22,7 +22,7 @@
 #include "common/KMFileUtils.h"
 #include "common/KMUnixSocketServer.h"
 #include "common/KMDbusProxyCall.h"
-#include "../run/KMCapability.h"
+#include "../run/KMRunnerCommon.h"
 
 #define DEFAULT_SHELL "/bin/sh"
 
@@ -116,23 +116,6 @@ const std::vector<std::string> KMContainerWrap::m_overlayfs = {
     "/opt",
     "/sbin",
     "/usr"
-};
-
-static const std::vector<int> defCap = {
-    CAP_CHOWN,
-    CAP_DAC_OVERRIDE,
-    CAP_FSETID,
-    CAP_FOWNER,
-    CAP_MKNOD,
-    CAP_NET_RAW,
-    CAP_SETGID,
-    CAP_SETUID,
-    CAP_SETFCAP,
-    CAP_SETPCAP,
-    CAP_NET_BIND_SERVICE,
-    CAP_SYS_CHROOT,
-    CAP_SYS_ADMIN,
-    CAP_KILL
 };
 
 class KMContainerWrap::Private
@@ -288,7 +271,11 @@ void KMContainerWrap::addEnv(const std::string &key, const std::string &value)
             keyOfEnv = keyOfEnv.substr(1);
         }
 
-        std::string old = d->m_envs[keyOfEnv];
+        std::string old;
+        if (d->m_envs.find(keyOfEnv) != d->m_envs.end())
+        {
+            old = d->m_envs[keyOfEnv];
+        }
         if (!old.empty() && KMStringUtils::endsWith(replaceKey, ":"))
         {
             old += ":";
@@ -526,6 +513,7 @@ void KMContainerWrap::setupOverlayfs(const std::string &base, const std::string 
             options.emplace_back("index=off");
         }
         d->m_container->addMount(Mount{ src, dst, type, options });
+        KMDebug("mount -t overlay overlay -o "+lowerdir+","+upperDir+","+subWordDir+" /run/user/${userid}/kaiming-builder/${id}/${uuid}/rootfs"+dst);
     }
 
     // 注意：在upper目录中，如果后面有mount到其中文件的，会生成一个新文件，这个文件会反应在uppper目录中，在最后cleanup环节需要删除掉对应的mount文件
@@ -1713,13 +1701,14 @@ void KMContainerWrap::setupUserMap()
 {
     if (isSudoOrRoot())
     {
-        d->m_container->setNameSpace({ { "mount" }, { "uts" } });
+        // d->m_container->setNameSpace({ { "mount" }, { "uts" } });
     }
     else
     {
         setUidMappings({ { getuid(), getuid(), 1 } });
         setGidMappings({ { getgid(), getgid(), 1 } });
-        d->m_container->setNameSpace({ { "mount" }, { "uts" }, { "user" } });
+        // d->m_container->setNameSpace({ { "mount" }, { "uts" }, { "user" } });
+        d->m_container->addNameSpace("user");
     }
 }
 

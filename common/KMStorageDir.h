@@ -9,16 +9,17 @@
 #ifndef __KMDIR_H__
 #define __KMDIR_H__
 
-#include <ostree.h>
-
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
+#include <filesystem>
 
-#include "KMCommonTypePrivate.h"
 #include "KMInfoJson.h"
 #include "kmtranslation.h"
+#include "KMCommonTypePrivate.h"
+
+namespace fs = std::filesystem;
 
 struct KMDeploy
 {
@@ -139,6 +140,12 @@ public:
      * @return: 用户目录
      */
     static std::string getUserDirLocation();
+
+    /**
+     * @brief 更改目录所有者
+     * @param path 要更改的目录
+     */
+    static void modifyDirOwnership(const fs::path &path);
 
 private:
     KMStorageDir(const std::string &path, bool user);

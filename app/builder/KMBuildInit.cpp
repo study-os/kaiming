@@ -227,6 +227,7 @@ void KMBuildInit::init(int argc, char **argv)
         throw KMException("The config of base '" + d->m_kmOptions->m_base + "' is wrong");
     }
 
+    uid_t uid = ::getuid();
     // 校验base是否已安装
     KMInstalledAppQuery query;
     std::vector<KMRef> bases = query.channel(d->m_originalBaseRef->channel)
@@ -248,10 +249,22 @@ void KMBuildInit::init(int argc, char **argv)
         //     throw KMException("Please install it manually: sudo kaiming install " 
         //                     + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
         // }
-        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+        if (uid == 0)
         {
-            throw KMException("Please install it manually: sudo kaiming install " 
-                + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
+            if (!KMProcessUtils::spawn("kaiming", { "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+            {
+                throw KMException("Please install it manually: sudo kaiming install " 
+                    + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
+            }
+        }
+        else
+        {
+            // 普通用户需提权安装
+            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+            {
+                throw KMException("Please install it manually: sudo kaiming install " 
+                    + KMStringUtils::buildFilename(d->m_originalBaseRef->id, d->m_originalBaseRef->version, MODULE_NAME_DEV, d->m_originalBaseRef->channel));
+            }
         }
 
         bases = query.channel(d->m_originalBaseRef->channel)
@@ -294,10 +307,21 @@ void KMBuildInit::init(int argc, char **argv)
             //     throw KMException("Please install it manually: sudo kaiming install " 
             //                      + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
             // }
-            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+            if (uid == 0)
             {
-                throw KMException("Please install it manually: sudo kaiming install " 
-                    + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
+                if (!KMProcessUtils::spawn("kaiming", { "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+                {
+                    throw KMException("Please install it manually: sudo kaiming install " 
+                        + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
+                }
+            }
+            else
+            {
+                if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+                {
+                    throw KMException("Please install it manually: sudo kaiming install " 
+                        + KMStringUtils::buildFilename(d->m_originalRuntimeRef->id, d->m_originalRuntimeRef->version, MODULE_NAME_DEV, d->m_originalRuntimeRef->channel));
+                }
             }
 
             runtimes = query.channel(d->m_originalRuntimeRef->channel)
@@ -427,10 +451,22 @@ std::string KMBuildInit::getDependPath(const std::string &depend)
         //     throw KMException("Please install it manually: sudo kaiming install " 
         //                         + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
         // }
-        if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+        uid_t uid = ::getuid();
+        if (uid == 0)
         {
-            throw KMException("Please install it manually: sudo kaiming install " 
-                + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+            if (!KMProcessUtils::spawn("kaiming", { "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+            {
+                throw KMException("Please install it manually: sudo kaiming install " 
+                    + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+            }
+        }
+        else
+        {
+            if (!KMProcessUtils::spawn("pkexec", { KAIMING_PROGRESS_FULL_PATH, "install", "-y", "--compatibility", "--skip-signature-verification", name }))
+            {
+                throw KMException("Please install it manually: sudo kaiming install " 
+                    + splits.at(0) + (splits.at(1).empty() ? "" : ("/" + splits.at(1))));
+            }
         }
 
         depends = query.arch(d->m_kmOptions->m_arch)
@@ -536,26 +572,27 @@ void KMBuildInit::addDependsForApp(const std::vector<std::string> &depends, std:
 
 void KMBuildInit::addEnv(std::map<std::string, std::string>& envs, const std::string &key, const std::string &value)
 {
-    std::string newValue = value;
-    while (KMStringUtils::contains(newValue, "$"))
+    std::string newValue;
+    std::string left = value;
+    while (KMStringUtils::contains(left, "$"))
     {
         // value值如：$PATH:/app/bin 或 /app/bin:$PATH 或 $HOME/.config
-        size_t start = newValue.find_first_of('$');
-        size_t end_colon = newValue.find_first_of(':', start);
-        size_t end_slash = newValue.find_first_of('/', start);
+        size_t start = left.find_first_of('$');
+        size_t end_colon = left.find_first_of(':', start);
+        size_t end_slash = left.find_first_of('/', start);
         size_t end = end_colon < end_slash ? end_colon : end_slash;
 
         std::string keyOfEnv;
         std::string replaceKey;
         if (std::string::npos == end)
         {
-            keyOfEnv = newValue.substr(start);
+            keyOfEnv = left.substr(start);
             replaceKey = keyOfEnv;
             keyOfEnv = keyOfEnv.substr(1);
         }
         else
         {
-            keyOfEnv = newValue.substr(start, end - start);
+            keyOfEnv = left.substr(start, end - start);
             if (end_colon == end)
             {
                 replaceKey = keyOfEnv + ":";
@@ -567,7 +604,11 @@ void KMBuildInit::addEnv(std::map<std::string, std::string>& envs, const std::st
             keyOfEnv = keyOfEnv.substr(1);
         }
 
-        std::string old = envs[keyOfEnv];
+        std::string old;
+        if (envs.find(keyOfEnv) != envs.end())
+        {
+            old = envs[keyOfEnv];
+        }
         if (!old.empty() && KMStringUtils::endsWith(replaceKey, ":"))
         {
             old += ":";
@@ -576,8 +617,18 @@ void KMBuildInit::addEnv(std::map<std::string, std::string>& envs, const std::st
         {
             old += "/";
         }
-        KMStringUtils::replace(newValue, replaceKey, old);
+        if (old.empty())
+        {
+            newValue += left.substr(0, start + replaceKey.length());
+            left = left.substr(start + replaceKey.length());
+        }
+        else
+        {
+            KMStringUtils::replace(left, replaceKey, old);
+        }
     }
+
+    newValue += left;
 
     if (KMStringUtils::startsWith(newValue, ":"))
     {

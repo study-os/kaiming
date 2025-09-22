@@ -168,6 +168,9 @@ int KMInstall::start(const vector<string> &vectorAppIds)
     pmOptions.force = d->m_options->m_force;
     pmOptions.compatible = d->m_options->m_compatibility;
     int ret = d->m_packageManager->processTask(TaskType::TASK_TYPE_INSTALL, vectorAppIds, pmOptions);
+    if (ret == KM_ERROR_ALREADY_INSTALLED ) {
+        return EXIT_SUCCESS;
+    }
 
     return ret;
 }

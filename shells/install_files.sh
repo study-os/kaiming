@@ -85,6 +85,14 @@ if [ $is_V11 -eq 0 ]; then
         ln -s "${bin_path}/kaiming" "${bin_ln_not_V11}/kaiming"
     fi
 
+    if [ ! -e "${bin_ln_not_V11}/km-cli" ]; then
+        ln -s "${bin_path}/km-cli" "${bin_ln_not_V11}/km-cli"
+    fi
+
+    if [ ! -e "${bin_ln_not_V11}/km-run" ]; then
+        ln -s "${bin_path}/km-run" "${bin_ln_not_V11}/km-run"
+    fi
+
     if [ ! -e "${bin_ln_not_V11}/kaiming-system-dbus" ]; then
 	    ln -s "${bin_path}/kaiming-system-dbus" "${bin_ln_not_V11}/kaiming-system-dbus"
     fi
@@ -106,6 +114,15 @@ else
         fi
         ln -s "${bin_path}/kaiming" "${bin_ln_V11}/kaiming"
     fi
+
+    if [ ! -e "${bin_ln_V11}/km-cli" ]; then
+	    ln -s "${bin_path}/km-cli" "${bin_ln_V11}/km-cli"
+    fi
+
+    if [ ! -e "${bin_ln_V11}/km-run" ]; then
+	    ln -s "${bin_path}/km-run" "${bin_ln_V11}/km-run"
+    fi
+
     if [ ! -e "${bin_ln_V11}/kaiming-system-dbus" ]; then
 	    ln -s "${bin_path}/kaiming-system-dbus" "${bin_ln_V11}/kaiming-system-dbus"
     fi

@@ -40,6 +40,7 @@
 #include "common/KMProcessUtils.h"
 #include "common/KMHostAppDeploy.h"
 #include "KMLibHandle.h"
+#include "app/list/KMList.h"
 
 #define BASE_REOMTE "kaiming-repo"
 
@@ -251,6 +252,14 @@ public:
     int update(const std::vector<std::string> &vectorIds, PackageManagerOptions pmOptions);
 
     /**
+     * @brief 获取需要upgrade的软件包
+     * 
+     * @param pmOptions 用户输入的参数
+     * @return std::vector<std::string>
+     */
+    std::vector<std::string> getUpgradeInfo(PackageManagerOptions pmOptions);
+
+    /**
      * @brief 过滤已安装但summary.json不存在的应用
      * 
      * @param pmOptions 
@@ -265,7 +274,7 @@ public:
      * @param pmOptions 用户输入的参数
      * @return int 执行返回
      */
-    int getUpgradableList(const std::map<std::string, std::string> &localAppsInfo, PackageManagerOptions pmOptions);
+    int getUpgradableList(const std::vector<KMlocalAppsInfo> &localAppsInfo, PackageManagerOptions pmOptions);
 
     /**
      * @brief 搜索远程所有软件包
@@ -291,6 +300,17 @@ public:
      * @return int KM_ERROR_NO: 成功; 其它失败
      */
     int searchInfo(const std::string &strID, PackageManagerOptions pmOptions, std::vector<std::string> &strCompletePath);
+
+    /**
+     * @brief 获取远程包信息，供dbus服务使用
+     *
+     * @param name 包名
+     * @param strRemoteInfoJson 返回的JSON信息
+     * @param allRemoteInfoJson 返回的所有远程信息列表
+     * @param remoteKind 包类型
+     * @return int 返回操作结果
+     */
+    int getRemoteInfo(const std::string &name, std::string &strRemoteInfoJson, std::vector<std::string> &allRemoteInfoJson, std::string &remoteKind);
 
     /**
      * @brief 对于已安装软件包中存在损坏的文件进行修复
@@ -622,7 +642,7 @@ public:
      */
     bool createExportBinShellScript(KMPMRef pmRef, std::string fileName);
 
-    bool createInstalledFile(string fileName);
+    bool createInstalledFile(string fileName, bool append);
 
     /**
      * @brief: 安装文件写入列表
@@ -669,12 +689,6 @@ public:
 
     //本地进度条安装函数
     static void monitorProgress(FILE *pipe);
-
-    /**
-     * @brief 更改目录所有者 
-     * @param path 要更改的目录
-     */
-    void modifyDirOwnership(const fs::path &path);
 
     /**
      * @brief 在线包&&离线包验签
@@ -837,6 +851,26 @@ public:
      * @return false 
      */
     bool removeUserDesktopShortcutsByMd5(const std::string &id);
+
+    /**
+     * @brief copy directory files
+     * 
+     * @param source 源目录
+     * @param destination 目标目录
+     */
+    bool copyDirectory(const fs::path& source, const fs::path& destination);
+
+    std::string processDeleteLine(const std::string& line, KMRef& ref);
+
+    /**
+     * @brief 处理增量包需删除的文件
+     * 
+     * @param filename 目录路径
+     * @param ref 包相关信息
+     */
+    bool processDeleteFile(const std::string& filename, KMRef& ref);
+
+    void upgradeDirectory(const std::string& newDir, const std::string& oldDir);
 
 
 private:

@@ -9,9 +9,9 @@
 #ifndef __KMINSTALLEDAPPQUERY_H__
 #define __KMINSTALLEDAPPQUERY_H__
 
-#include "KMStorageDir.h"
-#include "common/KMFolder.h"
-#include "common/KMLogger.h"
+#include "KMLogger.h"
+#include "KMCommonTypePrivate.h"
+
 /**
  * @brief : 根据设置的条件查询已安装的开明包(包括base\runtime\app)列表
  * @note  : 使用场景：
@@ -127,7 +127,6 @@ private:
 private:
     KMRef m_condition;
     std::string m_baseDir;
-    std::unique_ptr<KMFolder> m_folder;
 };
 
 #endif // !__KMINSTALLEDAPPQUERY_H__

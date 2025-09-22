@@ -18,7 +18,8 @@
 #include "common/KMDbusProxyCall.h"
 #include "common/KMCrun.h"
 #include "common/KMLogger.h"
-#include "common/KMUtil.h"
+#include "common/KMDirUtils.h"
+#include "common/kmtranslation.h"
 #include "common/KMUnixSocketServer.h"
 
 REGISTER_SUBCOMMAND_DYNCREATE(enter, KMEnter)
@@ -52,7 +53,7 @@ private:
 public:
     bool m_bHelp;
     std::string ref;
-    std::vector<string> args;
+    std::vector<std::string> args;
     std::string m_splitOfArgs;
 };
 
@@ -107,14 +108,14 @@ void KMEnter::Options::addOptions()
 class KMEnter::Private
 {
 public:
-    shared_ptr<Options> m_options;
-    vector<string> commandArg;
+    std::shared_ptr<Options> m_options;
+    std::vector<std::string> commandArg;
     std::string sockPath;
     KMUnixSocketServer server;
 };
 
 KMEnter::KMEnter()
-    : d_ptr(make_shared<Private>())
+    : d_ptr(std::make_shared<Private>())
 {
     init();
 }
@@ -199,10 +200,10 @@ bool KMEnter::getCmd(std::string &cmd)
 
     bool isFind = false;
     std::string containerId;
-    string id = d_ptr->m_options->ref;
+    std::string id = d_ptr->m_options->ref;
     for (const auto &i : psInfos.infolist)
     {
-        if (id == i.cid || id == i.appid || id == to_string(i.pid))
+        if (id == i.cid || id == i.appid || id == std::to_string(i.pid))
         {
             containerId = i.cid;
             isFind = true;
@@ -257,7 +258,7 @@ bool KMEnter::enter(std::string cmd)
  */
 bool KMEnter::start()
 {
-    string cmd;
+    std::string cmd;
     if (!startUnixSocketServer())
     {
         KMError("start unix socket server failed");
@@ -305,9 +306,9 @@ bool KMEnter::assembleCommand(const std::string &containerId, std::string &cmd)
         cmd.append(" --tty --console-socket=").append(d_ptr->sockPath);
     }
 
-    cmd.append(" ").append("--user=").append(to_string(uid)).append(":").append(to_string(gid));
+    cmd.append(" ").append("--user=").append(std::to_string(uid)).append(":").append(std::to_string(gid));
 
-    if (std::string cwdDir; KMUtil::getCwdDir(cwdDir))
+    if (std::string cwdDir; KMDirUtils::getCwdDir(cwdDir))
     {
         cmd.append(" ").append("--cwd=").append(cwdDir);
     }
@@ -325,7 +326,7 @@ bool KMEnter::assembleCommand(const std::string &containerId, std::string &cmd)
 
 void KMEnter::init()
 {
-    d_ptr->m_options = make_shared<Options>();
+    d_ptr->m_options = std::make_shared<Options>();
 }
 
 bool KMEnter::startUnixSocketServer()

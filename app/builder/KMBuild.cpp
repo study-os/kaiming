@@ -257,24 +257,25 @@ void KMBuild::init(int argc, char **argv)
 
     // 获取build上层目录
     d->m_appIdDir = KMStorageDir::getDataDir(d->m_id);
-    const char *home = std::getenv("HOME");
-    std::string homeDir;
-    if (nullptr != home && *home != '0')
-    {
-        homeDir = home;
-    }
+    // 出现/home各个子目录属于不同分区的场景，故修改upperdir和workdir的路径，确保和构建结果build目录在同一文件系统。
+    // const char *home = std::getenv("HOME");
+    // std::string homeDir;
+    // if (nullptr != home && *home != '0')
+    // {
+    //     homeDir = home;
+    // }
     std::string overlaydir;
-    if (d->m_infoJson->annotations.sysapp || !KMStringUtils::startsWith(d->m_kmOptions->m_directory, homeDir))
-    {
+    // if (d->m_infoJson->annotations.sysapp || !KMStringUtils::startsWith(d->m_kmOptions->m_directory, homeDir))
+    // {
         // workdir和upperdir需要在同一文件系统中
         fs::path directory = d->m_kmOptions->m_directory;
         fs::path directory_parent = directory.parent_path();
         overlaydir = KMStringUtils::buildFilename(directory_parent, ".kaiming-builder", "overlaydir");
-    }
-    else
-    {
-        overlaydir = KMStringUtils::buildFilename(d->m_appIdDir, "overlaydir");
-    }
+    // }
+    // else
+    // {
+    //     overlaydir = KMStringUtils::buildFilename(d->m_appIdDir, "overlaydir");
+    // }
     if (!fs::exists(overlaydir))
     {
         fs::create_directories(overlaydir);
@@ -451,22 +452,12 @@ void KMBuild::setupAppInfo()
 
     if (d->m_infoJson->annotations.sysapp)
     {
-        d->m_container->addEnv("APP_INSTALL_PREFIX", "/usr");
-        d->m_container->addEnv("APP_ID", d->m_id);
-        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
-        d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
-        d->m_container->addEnv("APP_DIRECTORY", "/app");
         d->m_container->addMount(d->m_resFiles, "/app", "bind", { "rbind", "rprivate" });
     }
     else
     {
         std::string appDest = "/opt/apps/" + d->m_id + "/files";
         d->m_container->addMount(d->m_resFiles, appDest, "bind", { "rbind", "rprivate" });
-        d->m_container->addEnv("APP_DIRECTORY", appDest);
-        d->m_container->addEnv("APP_INSTALL_PREFIX", appDest);
-        d->m_container->addEnv("APP_ID", d->m_id);
-        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
-        d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
         d->m_container->addEnv("PATH", appDest + "/local/bin:" + appDest + "/bin:");
         d->m_container->addEnv("LIBRARY_PATH", appDest + "/local/lib:" + appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
         d->m_container->addEnv("LD_LIBRARY_PATH", appDest + "/local/lib:" + appDest + "/lib:" + appDest + "/lib64:" + appDest + "/lib32:");
@@ -511,13 +502,29 @@ int KMBuild::run()
     d->m_container = std::make_unique<KMContainerWrap>();
     d->m_container->setAppID(d->m_id);
     d->m_container->initMinimalEnvs(true, false);
+    if (d->m_infoJson->annotations.sysapp)
+    {
+        d->m_container->addEnv("APP_INSTALL_PREFIX", "/usr");
+        d->m_container->addEnv("APP_ID", d->m_id);
+        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
+        d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
+        d->m_container->addEnv("APP_DIRECTORY", "/app");
+    }
+    else
+    {
+        std::string appDest = "/opt/apps/" + d->m_id + "/files";
+        d->m_container->addEnv("APP_DIRECTORY", appDest);
+        d->m_container->addEnv("APP_INSTALL_PREFIX", appDest);
+        d->m_container->addEnv("APP_ID", d->m_id);
+        d->m_container->addEnv("APP_VERSION", d->m_infoJson->version);
+        d->m_container->addEnv("APP_ARCH", d->m_baseDeploy->m_ref.arch);
+    }
     
     std::vector<std::string> depends_paths;
     if (d->m_infoJson->kind == BASE_TYPE_APP)
     {
         depends_paths.push_back(KMStringUtils::buildFilename(d->m_kmOptions->m_directory, "depends"));
     }
-
     d->m_container->setUpperdir(d->m_upperdir);
     d->m_container->setupOverlayfs(d->m_baseFiles, d->m_runtimeFiles, d->m_upperdir, d->m_workdir, depends_paths);
     d->m_container->setupBase(d->m_baseDeploy);

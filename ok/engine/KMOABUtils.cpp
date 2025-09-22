@@ -23,6 +23,12 @@
 
 namespace fs = std::filesystem;
 
+#define IGNORE_RETURN(func_call) \
+    do { \
+        /* 使用编译器特定属性标记变量为未使用 */ \
+        __attribute__((unused)) auto unused_result = (func_call); \
+    } while(0)
+
 /**
  * @brief : 执行外部程序
  * @param : [in] exec, 外部程序
@@ -81,7 +87,7 @@ bool KMOABUtils::spawn(const std::string &exec, const std::vector<std::string> &
         // 从管道读取数据并输出到标准输出
         while ((count = ::read(pipefd[0], buffer, sizeof(char) * 1024)) > 0)
         {
-            ::write(STDOUT_FILENO, buffer, count);
+            IGNORE_RETURN(::write(STDOUT_FILENO, buffer, count));
             ::memset(buffer, 0, 1025);
         }
         ::close(pipefd[0]); // 关闭读端
@@ -619,7 +625,7 @@ std::string KMOABUtils::getPulseRuntimeDir()
     if (val != nullptr)
     {
         char resolved_path[PATH_MAX];
-        ::realpath(val, resolved_path);
+        IGNORE_RETURN(::realpath(val, resolved_path));
         return resolved_path;
     }
 
@@ -631,7 +637,7 @@ std::string KMOABUtils::getPulseRuntimeDir()
             if (fs::is_directory(dir))
             {
                 char resolved_path[PATH_MAX];
-                ::realpath(dir.c_str(), resolved_path);
+                IGNORE_RETURN(::realpath(dir.c_str(), resolved_path));
                 return resolved_path;
             }
         }
@@ -647,7 +653,7 @@ std::string KMOABUtils::getPulseRuntimeDir()
             if (fs::is_directory(dir))
             {
                 char resolved_path[PATH_MAX];
-                ::realpath(dir.c_str(), resolved_path);
+                IGNORE_RETURN(::realpath(dir.c_str(), resolved_path));
                 return resolved_path;
             }
         }
@@ -731,6 +737,6 @@ std::string KMOABUtils::getPulseMachineId()
 std::string KMOABUtils::realpath(const std::string &path)
 {
     char resolved_path[PATH_MAX];
-    ::realpath(path.c_str(), resolved_path);
+    IGNORE_RETURN(::realpath(path.c_str(), resolved_path));
     return resolved_path;
 }

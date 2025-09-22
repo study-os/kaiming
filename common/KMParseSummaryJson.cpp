@@ -915,11 +915,6 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
                 if (!pmRef.ref.kind.empty() && pmRef.ref.kind != kindKey)
                     continue;
 
-                if (kindKey == "depend" && pmRef.ref.module.empty())
-                {
-                    pmRef.ref.module = "devel";
-                }
-
                 for (const auto &[idKey, idData] : kindData.idInfo)
                 {
                     if (!pmRef.ref.id.empty() && pmRef.ref.id != idKey)
@@ -927,6 +922,11 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
 
                     for (const auto &[moduleKey, moduleData] : idData.moduleInfo)
                     {
+                        if (pmRef.ref.module.empty())
+                        {
+                            pmRef.ref.module = moduleKey;
+                        }
+
                         searchPath = channelKey + "/" + archKey + "/" + kindKey + "/" + idKey + "/" + moduleKey + "/";
 
                         if (matchVersions(moduleKey, moduleData, searchPath))
