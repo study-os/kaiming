@@ -17,6 +17,7 @@
 #include <gio/gio.h>
 #include <unistd.h>
 #include <iostream>
+#include <malloc.h>
 
 #include "common/KMLogger.h"
 #include "common/KMError.h"
@@ -30,10 +31,35 @@
 #define KAIMING_DBUS_INTERFACE "org.kylin.kaiming.interface"
 
 
-KMSystemServerAdaptor::KMSystemServerAdaptor() : m_pkgManager(std::make_shared<KMPackageManager>()),
-                                                 m_kmLocalInfo(std::make_shared<KMInfoCommand>()),
-                                                 m_kmList(std::make_shared<KMList>())
+KMSystemServerAdaptor::KMSystemServerAdaptor()
 {
+}
+
+KMPackageManager *KMSystemServerAdaptor::getPackageManager()
+{
+    if (!m_pkgManager)
+    {
+        m_pkgManager = std::make_unique<KMPackageManager>();
+    }
+    return m_pkgManager.get();
+}
+
+KMInfoCommand *KMSystemServerAdaptor::getKMInfoCommand()
+{
+    if (!m_kmLocalInfo)
+    {
+        m_kmLocalInfo = std::make_unique<KMInfoCommand>();
+    }
+    return m_kmLocalInfo.get();
+}
+
+KMList *KMSystemServerAdaptor::getKMList()
+{
+    if (!m_kmList)
+    {
+        m_kmList = std::make_unique<KMList>();
+    }
+    return m_kmList.get();
 }
 
 bool KMSystemServerAdaptor::validateInputName(const gchar *name)
@@ -74,7 +100,7 @@ gboolean KMSystemServerAdaptor::install(KaimingInterface *object, GDBusMethodInv
 
     std::vector<std::string> refs;
     // 调用真实安装函数，并传递回调函数,不阻塞主线程，在子线程中异步处理
-    int ret = m_pkgManager->installSoftwareCenter(name, branch, callback, refs);
+    int ret = getPackageManager()->installSoftwareCenter(name, branch, callback, refs);
 
     // 发送 finishsignal 信号    g_signal_emit_by_name:通过名称触发一个信号
     g_signal_emit_by_name(object, "finishsignal", name, KM_INSTALL_OPERATION, ret, KMErrorMsg::getErrorMessage(ret).c_str());
@@ -111,7 +137,7 @@ gboolean KMSystemServerAdaptor::installOfflinePackage(KaimingInterface *object, 
     };
 
     std::vector<std::string> refs;
-    int ret = m_pkgManager->installSoftwareCenter(name, branch, callback, refs);
+    int ret = getPackageManager()->installSoftwareCenter(name, branch, callback, refs);
     std::string errorInfo = KMErrorMsg::getErrorMessage(ret);
 
     if (ret == KM_ERROR_NOT_INSTALLED)
@@ -152,7 +178,7 @@ gboolean KMSystemServerAdaptor::update(KaimingInterface *object, GDBusMethodInvo
         g_signal_emit_by_name(object, "progresschangesignal", progressJson.c_str());
     };
 
-    int ret = m_pkgManager->updateSoftwareCenter(name, branch, updatecallback);
+    int ret = getPackageManager()->updateSoftwareCenter(name, branch, updatecallback);
 
     g_signal_emit_by_name(object, "finishsignal", name, KM_UPDATE_OPERATION, ret, KMErrorMsg::getErrorMessage(ret).c_str());
     m_updateRunningFlag.store(FALSE);
@@ -173,7 +199,7 @@ gboolean KMSystemServerAdaptor::uninstall(KaimingInterface *object, GDBusMethodI
     }
 
     m_uninstallRunningFlag.store(TRUE);
-    int ret = m_pkgManager->uninstallSoftwareCenter(name);
+    int ret = getPackageManager()->uninstallSoftwareCenter(name);
 
     g_signal_emit_by_name(object, "finishsignal", name, KM_UNINSTALL_OPERATION, ret, KMErrorMsg::getErrorMessage(ret).c_str());
     m_uninstallRunningFlag.store(FALSE);
@@ -188,7 +214,7 @@ gboolean KMSystemServerAdaptor::getLocalInfomation(KaimingInterface *object, GDB
     kmlogger.info("begin call getLocalInfo api");
 
     int errorCode;
-    string localInfoJson = m_kmLocalInfo->getLocalInfo(name, errorCode);
+    string localInfoJson = getKMInfoCommand()->getLocalInfo(name, errorCode);
 
     kmlogger.info("before emit getLocalInfo signal");
     g_signal_emit_by_name(object, "getlocalinfosignal", name, localInfoJson.c_str(), errorCode, KMErrorMsg::getErrorMessage(errorCode).c_str());
@@ -205,22 +231,15 @@ gboolean KMSystemServerAdaptor::getAllLocalInfo(KaimingInterface *object, GDBusM
 {
     kmlogger.info("begin call getAllLocalInfo api");
 
-    std::vector<std::string> localInfoList = m_kmList->getAllLocalInfo();
+    std::vector<std::string> localInfoList = getKMList()->getAllLocalInfo();
+
+    // for (const auto &item : localInfoList) {
+    //     kmlogger.info("%s", item.c_str());
+    // }
 
     kmlogger.info("before emit getAllLocalInfo signal");
-
-    // 将 std::vector<string> 转换为 GVariant 格式的字符串数组
-    GVariantBuilder builder;
-    g_variant_builder_init(&builder, G_VARIANT_TYPE("as"));
-
-    for (const auto &item : localInfoList)
-    {
-        g_variant_builder_add(&builder, "s", item.c_str());
-        kmlogger.info("%s", item.c_str());
-    }
-
     int errorCode = 0;
-    // 转换 std::vector<std::string> 为 GStrv
+    // 转换 std::vector<std::string> 为 GStrv（信号与返回值都用这批数据）
     gchar **strv = g_new0(gchar *, localInfoList.size() + 1);
     for (size_t i = 0; i < localInfoList.size(); ++i)
     {
@@ -230,11 +249,16 @@ gboolean KMSystemServerAdaptor::getAllLocalInfo(KaimingInterface *object, GDBusM
     g_signal_emit_by_name(object, "getalllocalinfosignal", "", strv, errorCode, KMErrorMsg::getErrorMessage(errorCode).c_str());
     kmlogger.info("end emit getalllocalinfosignal signal");
 
-    // 释放 GStrv
+    // 使用 g_variant_new_strv 生成数组，并尽早释放 GStrv
+    GVariant *array_variant = g_variant_new_strv((const gchar * const *)strv, (gssize)localInfoList.size());
     g_strfreev(strv);
 
-    // 封装结果（返回一个字符串数组 as）
-    GVariant *result = g_variant_new("(as)", &builder);
+    // 用完源数据后，主动释放局部容器内存
+    std::vector<std::string>().swap(localInfoList);
+    malloc_trim(0);
+
+    // 打包为元组返回（零拷贝封装已有变体）
+    GVariant *result = g_variant_new("(@as)", array_variant);
 
     // 返回给调用方
     g_dbus_method_invocation_return_value(invocation, result);
@@ -254,7 +278,7 @@ gboolean KMSystemServerAdaptor::getRemoteInfomation(KaimingInterface *object, GD
     string remoteInfoJson;
     std::vector<std::string> allRemoteInfo;
     std::string remoteKind = "";
-    int errorCode = m_pkgManager->getRemoteInfo(name, remoteInfoJson, allRemoteInfo, remoteKind);
+    int errorCode = getPackageManager()->getRemoteInfo(name, remoteInfoJson, allRemoteInfo, remoteKind);
 
     kmlogger.info("before emit getRemoteInfo signal");
     // 发送 getremoteinfosignal 信号
@@ -280,7 +304,7 @@ gboolean KMSystemServerAdaptor::getRemotePackageStatus(KaimingInterface *object,
     }
     int errorCode;
     std::string remoteStatusInfo;
-    errorCode = m_pkgManager->getRemoteStatusInfo(name, version, branch, remoteStatusInfo, errorCode);
+    errorCode = getPackageManager()->getRemoteStatusInfo(name, version, branch, remoteStatusInfo, errorCode);
 
     kmlogger.info("before emit getRemotePackageStatus signal");
     // 发送 getremotepackagestatussignal 信号
@@ -305,7 +329,7 @@ gboolean KMSystemServerAdaptor::getAllRemoteInfo(KaimingInterface *object, GDBus
     std::string remoteKind = "";
     try
     {   
-        errorCode = m_pkgManager->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
+        errorCode = getPackageManager()->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
     }
     catch (const std::exception &e)
     {
@@ -314,16 +338,7 @@ gboolean KMSystemServerAdaptor::getAllRemoteInfo(KaimingInterface *object, GDBus
 
     kmlogger.info("before emit getAllRemoteInfo signal");
 
-    // 构造字符串数组（as）用于返回值
-    GVariantBuilder builder;
-    g_variant_builder_init(&builder, G_VARIANT_TYPE("as"));
-    for (const auto &item : allRemoteInfo)
-    {
-        g_variant_builder_add(&builder, "s", item.c_str());
-        //kmlogger.info("%s", item.c_str());
-    }
-
-    // 转换 std::vector<std::string> 为 GStrv
+    // 转换 std::vector<std::string> 为 GStrv（信号与返回值都用这批数据）
     gchar **strv = g_new0(gchar *, allRemoteInfo.size() + 1);
     for (size_t i = 0; i < allRemoteInfo.size(); ++i)
     {
@@ -333,16 +348,16 @@ gboolean KMSystemServerAdaptor::getAllRemoteInfo(KaimingInterface *object, GDBus
     g_signal_emit_by_name(object, "getallremoteinfosignal", "", strv, errorCode, KMErrorMsg::getErrorMessage(errorCode).c_str());
     kmlogger.info("end emit getallremoteinfosignal signal");
 
-    // 释放 GStrv
+    // 使用 g_variant_new_strv 生成数组，并尽早释放 GStrv
+    GVariant *array_variant = g_variant_new_strv((const gchar * const *)strv, (gssize)allRemoteInfo.size());
     g_strfreev(strv);
 
+    // 用完源数据后，主动释放局部容器内存
+    std::vector<std::string>().swap(allRemoteInfo);
+    malloc_trim(0);
+
     // 封装返回值并返回给调用方
-    GVariant *result = g_variant_new("(as)", &builder);
-    
-    gchar *result_str = g_variant_print(result, TRUE);
-    kmlogger.info("GVariant result: %s", result_str);
-    g_free(result_str);
-    
+    GVariant *result = g_variant_new("(@as)", array_variant);
     g_dbus_method_invocation_return_value(invocation, result);
 
     return TRUE;
@@ -358,7 +373,7 @@ gboolean KMSystemServerAdaptor::getAPPsRemoteInfo(KaimingInterface *object, GDBu
     int errorCode;
     try
     {   
-        errorCode = m_pkgManager->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
+        errorCode = getPackageManager()->getRemoteInfo("", remoteInfoJson, allRemoteInfo, remoteKind);
     }
     catch (const std::exception &e)
     {
@@ -367,15 +382,7 @@ gboolean KMSystemServerAdaptor::getAPPsRemoteInfo(KaimingInterface *object, GDBu
 
     kmlogger.info("before emit getAPPsRemoteInfo signal");
 
-    // 构造字符串数组（as）用于返回值
-    GVariantBuilder builder;
-    g_variant_builder_init(&builder, G_VARIANT_TYPE("as"));
-    for (const auto &item : allRemoteInfo)
-    {
-        g_variant_builder_add(&builder, "s", item.c_str());
-    }
-
-    // 转换 std::vector<std::string> 为 GStrv
+    // 转换 std::vector<std::string> 为 GStrv（信号与返回值都用这批数据）
     gchar **strv = g_new0(gchar *, allRemoteInfo.size() + 1);
     for (size_t i = 0; i < allRemoteInfo.size(); ++i)
     {
@@ -385,16 +392,16 @@ gboolean KMSystemServerAdaptor::getAPPsRemoteInfo(KaimingInterface *object, GDBu
     g_signal_emit_by_name(object, "getappsremoteinfosignal", "", strv, errorCode, KMErrorMsg::getErrorMessage(errorCode).c_str());
     kmlogger.info("end emit getappsremoteinfosignal signal");
 
-    // 释放 GStrv
+    // 使用 g_variant_new_strv 生成数组，并尽早释放 GStrv
+    GVariant *array_variant = g_variant_new_strv((const gchar * const *)strv, (gssize)allRemoteInfo.size());
     g_strfreev(strv);
 
+    // 用完源数据后，主动释放局部容器内存
+    std::vector<std::string>().swap(allRemoteInfo);
+    malloc_trim(0);
+
     // 封装返回值并返回给调用方
-    GVariant *result = g_variant_new("(as)", &builder);
-    
-    gchar *result_str = g_variant_print(result, TRUE);
-    kmlogger.info("GVariant result: %s", result_str);
-    g_free(result_str);
-    
+    GVariant *result = g_variant_new("(@as)", array_variant);
     g_dbus_method_invocation_return_value(invocation, result);
 
     return TRUE;
@@ -411,7 +418,7 @@ gboolean KMSystemServerAdaptor::isInstalled(KaimingInterface *object, GDBusMetho
         return TRUE;
     }
 
-    int ret = m_pkgManager->isInstalled(name);
+    int ret = getPackageManager()->isInstalled(name);
     g_signal_emit_by_name(object, "isinstalledsignal", name, ret, 0, KMErrorMsg::getErrorMessage(ret).c_str());
     kmlogger.info("end emit isInstalled signal");
 
@@ -430,7 +437,7 @@ gboolean KMSystemServerAdaptor::isUpgradable(KaimingInterface *object, GDBusMeth
         return TRUE;
     }
 
-    int ret = m_pkgManager->isUpgradabled(name);
+    int ret = getPackageManager()->isUpgradabled(name);
     g_signal_emit_by_name(object, "isupgradablesignal", name, ret, 0, KMErrorMsg::getErrorMessage(ret).c_str());
     kmlogger.info("end emit isUpgradable signal");
 
@@ -446,13 +453,13 @@ gboolean KMSystemServerAdaptor::getRemoteSummary(KaimingInterface *object, GDBus
     folder.ensureRepoForSudo(FALSE);
 
     // 下载和解析清单依赖文件 summary.json
-    string ostreeRepoUrl = m_pkgManager->getRemoteUrl(REPO_NAME);
+    string ostreeRepoUrl = getPackageManager()->getRemoteUrl(REPO_NAME);
     std::string summaryUrl = ostreeRepoUrl.append("/").append("summary.json");
 
     fs::path basePath = folder.getPath();
     fs::path summaryJsonPath = basePath / "summary.json";
     bool isSummaryJsonExpired = KMFileUtils::isFileExpired(summaryJsonPath, 3600);
-    int errorCode = m_pkgManager->getRemoteSummary(summaryUrl, isSummaryJsonExpired);
+    int errorCode = getPackageManager()->getRemoteSummary(summaryUrl, isSummaryJsonExpired);
 
     // 发送 getremotesummarysignal 信号
     g_signal_emit_by_name(object, "getremotesummarysignal", summaryUrl, errorCode, KMErrorMsg::getErrorMessage(errorCode).c_str());

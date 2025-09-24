@@ -13,10 +13,10 @@ appDir=$1
 runtimeDir=$2
 baseDir=$3
 arch=$4
-shift 4                      
-exec_bin=$1                   
-shift                       
-exec_args=("$@")             
+shift 4
+exec_bin=$1
+shift
+exec_args=("$@")
 
 export LD_LIBRARY_PATH="${appDir}/files/lib:${runtimeDir}/files/usr/lib:${baseDir}/files/usr/lib:${appDir}/depends/usr/lib/${arch}:${runtimeDir}/files/usr/lib/${arch}"
 export QT_PLUGIN_PATH="${runtimeDir}/files/usr/lib/${arch}/qt5/plugins"

@@ -501,6 +501,7 @@ int KMPackageManager::installOfflinePackage(const vector<string> &vectorIds, Pac
             return getSummaryState;
         }
 
+        pmOptions.compatible = true;
         int getFuzzyMatchState = getAllFuzzyMatchRefVector(onlinePackageIds, pmOptions, TaskType::TASK_TYPE_INSTALL);
 
         if (!d->m_pmCanNotInstallVector.empty())
@@ -1508,6 +1509,7 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                                 dependRef.module = info.module;
                                 dependRef.arch = d->m_pmUninstallVector[0].arch;
                                 dependRef.version = info.version;
+				dependRef.channel = info.channel;
                                 dependRef.baseInstallDir = fs::path(KMStorageDir::getUserBaseDirLocation());
                                 isUninstallable = removeDepend(pmRef.ref.id, dependRef, willUninstallVector);
 
@@ -1536,6 +1538,8 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                     UninstallVector.insert(UninstallVector.end(), willUninstallVector.begin(), willUninstallVector.end());
                 }
 
+		KMUtil::removeDuplicateValues(dependVector);
+		KMUtil::removeDuplicateValues(UninstallVector);
                 printUninstallDependsOnList(dependVector);
 
                 if (dependVector.empty() || isContinueUninstall())
@@ -1547,15 +1551,6 @@ int KMPackageManager::uninstall(const vector<string> &vectorIds, PackageManagerO
                         deleteSpecificRefsFromRepo(uninstallStr);
                     }
                 }
-            }
-        }
-
-        if (!UninstallVector.empty())
-        {
-            for (auto &uninstallIt : UninstallVector)
-            {
-                KMEntry entry = cutRef(uninstallIt);
-                removePackageInfoFromList(entry.id, entry.version, entry.arch, entry.module);
             }
         }
     }
@@ -2900,7 +2895,7 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
         // 从远程依赖文件查找对应的包是否存在，并获取所有的依赖列表
         d->m_parseSummaryJson->fuzzyMatchCompletedRef(pmRef, fuzzyMatchRefs);
         string notInstallable = d->m_parseSummaryJson->getNotInstallable();
-        vector<std::string> notFind = d->m_parseSummaryJson->getNotFind();
+        vector<std::string> notFoundAppIds = d->m_parseSummaryJson->getNotFoundAppIds();
 
         if (!notInstallable.empty())
         {
@@ -2917,18 +2912,25 @@ int KMPackageManager::repair(const vector<string> &vectorIds, PackageManagerOpti
             continue;
         }
 
-        if (!notFind.empty())
+        if (!notFoundAppIds.empty())
         {
-            if (notFind[0] == pmRef.ref.id)
+            // notFoundAppIds items may be in form "id/version/module/channel/arch"; compare only id prefix
+            auto isSameId = [&](const std::string &entry) {
+                auto pos = entry.find('/');
+                const std::string prefix = (pos == std::string::npos) ? entry : entry.substr(0, pos);
+                return prefix == pmRef.ref.id;
+            };
+
+            if (isSameId(notFoundAppIds[0]))
             {
                 std::cout << _("Not find this online package ") << pmRef.ref.id << std::endl;
             }
             else
             {
                 std::cout << pmRef.ref.id << _(" Can not find the dependencies of this package:") << std::endl;
-                for (auto it : notFind)
+                for (const auto &it : notFoundAppIds)
                 {
-                    if (it == pmRef.ref.id)
+                    if (isSameId(it))
                     {
                         continue;
                     }
@@ -3661,7 +3663,7 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
         // 从远程依赖文件查找对应的包是否存在，并获取所有的依赖列表
         isMatchedRefFlag = d->m_parseSummaryJson->fuzzyMatchCompletedRef(pmRef, fuzzyMatchRefs);
         string notInstallable = d->m_parseSummaryJson->getNotInstallable();
-        vector<std::string> notFind = d->m_parseSummaryJson->getNotFind();
+        vector<std::string> notFoundAppIds = d->m_parseSummaryJson->getNotFoundAppIds();
 
         bool installed = d->m_isOffInstall ? d->m_parseSummaryJson->currentFuzzyRefIsInstalled(pmRef) : currentRefIsInstalled(pmRef);
 
@@ -3688,22 +3690,28 @@ int KMPackageManager::getAllFuzzyMatchRefVector(const vector<string> &vectorIds,
             d->m_parseSummaryJson->clearNotInstallable();
             continue;
         }
-        if (!notFind.empty())
+        if (!notFoundAppIds.empty())
         {
             if (!installed)
             {
                 d->m_pmCanNotInstallVector.push_back(name);
 
-                if (notFind[0] == pmRef.ref.id)
+                auto isSameId = [&](const std::string &entry) {
+                    auto pos = entry.find('/');
+                    const std::string prefix = (pos == std::string::npos) ? entry : entry.substr(0, pos);
+                    return prefix == pmRef.ref.id;
+                };
+
+                if (isSameId(notFoundAppIds[0]))
                 {
                     std::cout << _("Not find this online package ") << name << std::endl;
                 }
                 else
                 {
                     std::cout << name << _(" Can not find the dependencies of this package:") << std::endl;
-                    for (auto it : notFind)
+                    for (const auto &it : notFoundAppIds)
                     {
-                        if (it == pmRef.ref.id)
+                        if (isSameId(it))
                         {
                             continue;
                         }
@@ -4088,6 +4096,7 @@ bool KMPackageManager::printAssumeYesChoice(PackageManagerOptions pmOptions)
         {
             yesOption = std::cin.get();
 
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
             // 检查是否遇到 EOF(Ctrl+D)
             if (std::cin.eof())
             {

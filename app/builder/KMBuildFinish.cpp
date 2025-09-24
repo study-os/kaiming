@@ -194,6 +194,7 @@ void KMBuildFinish::collectExports()
 
     std::vector<std::string> paths = {
         "home",
+        "etc",
         "etc/ukui/ukui-notification",         /* Copy .json files */
         "share/applications",                 /* Copy desktop files */
         "share/mime/packages",                /* Copy MIME Type files */
@@ -259,7 +260,7 @@ void KMBuildFinish::collectExports()
         std::set<std::string> allowed_prefixes;
         bool require_exact_match;
 
-        if (path == "home" || path == "home" || path == "etc/ukui/ukui-notification")
+        if (path == "home" || path == "etc" || path == "etc/ukui/ukui-notification")
         {
             std::string src = KMStringUtils::buildFilename(d->m_filesDir, path);
             if ( !KMFileUtils::pathExists(src) || KMFileUtils::isEmptyDir(src))

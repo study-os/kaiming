@@ -278,6 +278,7 @@ void KMBuildInit::init(int argc, char **argv)
     d->m_baseRef = bases.at(0);
     std::string baseDeployPath = KMStorageDir::getDeployedDir(d->m_baseRef);
     d->m_baseFiles = KMStringUtils::buildFilename(baseDeployPath, "files");
+    d->m_appDepends.push_back("[base]: " + d->m_baseRef.id + "/" + d->m_baseRef.version);
 
     // 解析runtime，并校验是否已经安装
     if (!d->m_kmOptions->m_runtime.empty())
@@ -335,7 +336,6 @@ void KMBuildInit::init(int argc, char **argv)
         d->m_runtimeRef = runtimes.at(0);
 
         //  app的base和runtime的base要保持一致
-
         std::string runtimeDeployPath = KMStorageDir::getDeployedDir(d->m_runtimeRef);
         std::string infoPath = KMStringUtils::buildFilename(runtimeDeployPath, "info.json");
 
@@ -344,6 +344,7 @@ void KMBuildInit::init(int argc, char **argv)
             throw KMException("The appBase and the runtimeBase is not matched");
         }
         d->m_runtimeFiles = KMStringUtils::buildFilename(runtimeDeployPath, "files");
+        d->m_appDepends.push_back("[runtime]: " + d->m_runtimeRef.id + "/" + d->m_runtimeRef.version);
     }
 
     d->m_filesDir = d->m_kmOptions->m_buildDir + "/files";

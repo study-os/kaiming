@@ -76,10 +76,6 @@ if [ -e /opt/kaiming-tools/bin/start.sh ]; then
 	chmod +x /opt/kaiming-tools/bin/start.sh
 fi
 
-if [ -e /opt/kaiming-tools/bin/trialmode.sh ]; then
-	chmod +x /opt/kaiming-tools/bin/trialmode.sh
-fi
-
 if [ -e /opt/kaiming-tools/bin/dbus-cli.sh ]; then
 	chmod +x /opt/kaiming-tools/bin/dbus-cli.sh
 fi

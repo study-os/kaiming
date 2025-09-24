@@ -163,19 +163,6 @@ bool KMRunner::start()
         return false;
     }
 
-    // 试用模式处理
-    if (isTrialMode())
-    {
-        std::string cmd = "/opt/kaiming-tools/bin/trialmode.sh " + d_ptr->appDir + " " + d_ptr->runtimeDir + " " + d_ptr->baseDir + " " + KMDirUtils::getLibraryDir() + " " + d_ptr->runCommands;
-        int ret = system(cmd.c_str());
-        if (ret != 0)
-        {
-            KMError("Failed to run trial mode");
-            return false;
-        }
-        return true;
-    }
-
     // 判断是否已经运行,若已经运行则进入已运行的容器环境内运行
     if (KMRunnerOnce::run(d_ptr->appId, d_ptr->runCommands, d_ptr->sockPath, d_ptr->envs))
     {
@@ -385,24 +372,6 @@ bool KMRunner::getLayersDirs()
     KMDebug("app dir: " + d_ptr->appDir + ", base dir: " + d_ptr->baseDir + ", runtime dir: " + d_ptr->runtimeDir);
 
     return true;
-}
-
-/**
- * @brief 是否试用模式
- * @return true 成功 false 失败
- */
-bool KMRunner::isTrialMode()
-{
-    std::ifstream cmdline("/proc/cmdline");
-    if (!cmdline.is_open())
-    {
-        KMError("failed to open /proc/cmdline");
-        return false;
-    }
-
-    std::string line;
-    std::getline(cmdline, line);
-    return line.find("live") != std::string::npos;
 }
 
 /**

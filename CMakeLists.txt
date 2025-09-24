@@ -408,7 +408,7 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/org.kylin.kaiming.policy
 
 #安装kaiming-manifests.json
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/kaiming-manifests.json
-    DESTINATION /var/opt/update-manifests
+    DESTINATION /opt/update-manifests
 )
 
 # 安装 XDG_DATA_DIRS 环境变量设置脚本
@@ -463,15 +463,6 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/pulse-config
 
 #  安装 crun 分离检查脚本
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/start.sh
-        PERMISSIONS
-        OWNER_READ OWNER_WRITE OWNER_EXECUTE
-        GROUP_READ GROUP_EXECUTE
-        WORLD_READ WORLD_EXECUTE
-        DESTINATION /opt/kaiming-tools/bin
-)
-
-#  安装试用模式脚本
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/shells/trialmode.sh
         PERMISSIONS
         OWNER_READ OWNER_WRITE OWNER_EXECUTE
         GROUP_READ GROUP_EXECUTE

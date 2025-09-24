@@ -315,9 +315,9 @@ void KMBuild::init(int argc, char **argv)
         {
             // KMFileUtils::rmRfAll(d->m_upperdir);
             fs::remove_all(d->m_upperdir);
-            KMInfo("Clear cache : " + d->m_upperdir);
+            KMDebug("Clear cache : " + d->m_upperdir);
         }
-        KMInfo("mkpath : " + d->m_upperdir);
+        KMDebug("mkpath : " + d->m_upperdir);
         if (!KMFileUtils::mkpath(d->m_upperdir, ec))
         {
             throw KMException(d->m_upperdir + _(" create failed, error: ") + ec.message());

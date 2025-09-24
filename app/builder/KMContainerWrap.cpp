@@ -24,7 +24,7 @@
 #include "common/KMDbusProxyCall.h"
 #include "../run/KMRunnerCommon.h"
 
-#define DEFAULT_SHELL "/bin/sh"
+#define DEFAULT_SHELL "/bin/bash"
 
 const std::map<std::string, std::string> KMContainerWrap::m_defalutEnvs = {
     // 注意：里面注释掉的属于非overlay模式时使用的
@@ -35,7 +35,7 @@ const std::map<std::string, std::string> KMContainerWrap::m_defalutEnvs = {
     { "XDG_CONFIG_DIRS", "/etc/xdg" },
     { "XDG_DATA_DIRS", "/usr/local/share:/usr/share:/run/host/user-share:/run/host/share" },
     { "LD_LIBRARY_PATH", "" },
-    { "SHELL", "/bin/sh" },
+    { "SHELL", "/bin/bash" },
     { "TEMP", "" },
     { "TEMPDIR", "" },
     { "TMP", "" },

@@ -79,7 +79,7 @@ typedef struct PackageManagerOptions
     bool skipSignatureVerification = false; // 默认不跳过签名验证
     bool upgradable = false;                // 默认不列出可更新软件包
     bool isGetDevel = false;                // complete 默认不获取devel
-    bool compatible = false;                //安装兼容版本
+    bool compatible = false;                // 安装兼容版本
 } PackageManagerOptions;
 
 /**

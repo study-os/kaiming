@@ -7,12 +7,30 @@
  */
 
 #include <fnmatch.h>
+#include <algorithm>
 #include "KMParseSummaryJson.h"
 
 #include "common/KMLogger.h"
 #include "common/KMInstalledAppQuery.h"
 #include "common/KMVersion.h"
 #include "common/KMFormatter.h"
+#include "common/KMUtil.h"
+
+ static inline void addAppidNotFound(std::vector<std::string> &vec, const KMRef &ref)
+ {
+     std::string entry = ref.id;
+     if (!ref.version.empty() && ref.version[0] != '-')
+     {
+         const std::string module = ref.module.empty() ? KMUtil::kmGetDefaultModule() : ref.module;
+         const std::string channel = ref.channel.empty() ? KMUtil::kmGetDefaultChannel() : ref.channel;
+         const std::string arch = ref.arch.empty() ? KMUtil::kmGetArch() : ref.arch;
+         entry = ref.id + "/" + ref.version + "/" + module + "/" + channel + "/" + arch;
+     }
+     if (std::find(vec.begin(), vec.end(), entry) == vec.end())
+     {
+         vec.push_back(entry);
+     }
+ }
 
 class KMParseSummaryJson::Private
 {
@@ -942,7 +960,7 @@ bool KMParseSummaryJson::fuzzyMatchCompletedRef(KMPMRef pmRef, vector<string> &f
 
     if (!isSearched)
     {
-        d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
+        addAppidNotFound(d->m_vecNotFoundAppid, pmRef.ref);
     }
 
     return isSearched;
@@ -960,7 +978,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
         if (!getMaxVersionStrFlag)
         {
-            d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
+            addAppidNotFound(d->m_vecNotFoundAppid, pmRef.ref);
             return isSearched;
         }
 
@@ -1099,7 +1117,7 @@ bool KMParseSummaryJson::matchVersionData(KMPMRef pmRef, string moduleKey, Modul
 
     if (isSearched == false)
     {
-        d->m_vecNotFoundAppid.push_back(pmRef.ref.id);
+        addAppidNotFound(d->m_vecNotFoundAppid, pmRef.ref);
     }
 
     return isSearched;
@@ -1255,7 +1273,7 @@ std::string KMParseSummaryJson::getNotInstallable()
     return d->m_notInstallable;
 }
 
-vector<std::string> KMParseSummaryJson::getNotFind()
+vector<std::string> KMParseSummaryJson::getNotFoundAppIds()
 {
     return d->m_vecNotFoundAppid;
 }

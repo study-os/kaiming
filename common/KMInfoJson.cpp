@@ -391,6 +391,7 @@ void KMInfoJson::toJson()
     helper.add(descriptions);
     helper.setStringMapValue("env", envs);
     helper.setStringListValue("maintainer", maintainers);
+    helper.setStringListValue("export_plugins", export_plugins);
 
     permissionToJson();
 

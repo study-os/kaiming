@@ -244,7 +244,7 @@ public:
      * @brief: summary未找到的包
      * @return summary未找到的包
      */
-    vector<std::string> getNotFind();
+    vector<std::string> getNotFoundAppIds();
 
     /**
      * @brief:清空不可安装队列

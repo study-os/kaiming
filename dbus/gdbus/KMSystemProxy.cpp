@@ -85,8 +85,6 @@ static gboolean onHandleStartBinaryAsUser(ProxySystem *object, GDBusMethodInvoca
 
 static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellable *)
 {
-    auto data = static_cast<TaskRunParams *>(taskData);
-
     int pipefd[2];
     if (pipe(pipefd) == -1)
     {
@@ -108,9 +106,10 @@ static void onCommandAsync(GTask *task, gpointer, gpointer taskData, GCancellabl
         dup2(pipefd[1], STDERR_FILENO);
         close(pipefd[1]);
 
+        auto data = static_cast<TaskRunParams *>(taskData);
         std::string cmd;
         cmd.append(KAIMING_BOX).append(" ").append(data->command);
-        const char *args[] = {"/bin/bash", "-c", cmd.c_str(), nullptr};
+        const char *args[] = { "/bin/bash", "-c", cmd.c_str(), nullptr };
         execv("/bin/bash", const_cast<char *const *>(args));
         KMError("exec command failed !");
         exit(EXIT_FAILURE);

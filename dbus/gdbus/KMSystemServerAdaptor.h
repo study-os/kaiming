@@ -63,9 +63,13 @@ private:
     bool validateInputName(const gchar *name);
     bool checkOperationRunning(std::atomic<bool> &flag);
 
-    std::shared_ptr<KMPackageManager> m_pkgManager; // 开明包管理
-    std::shared_ptr<KMInfoCommand> m_kmLocalInfo;   // 获取本地信息
-    std::shared_ptr<KMList> m_kmList;               // 获取列表信息
+    std::unique_ptr<KMPackageManager> m_pkgManager; // 开明包管理
+    std::unique_ptr<KMInfoCommand> m_kmLocalInfo;   // 获取本地信息
+    std::unique_ptr<KMList> m_kmList;               // 获取列表信息
+
+    KMPackageManager *getPackageManager();
+    KMInfoCommand *getKMInfoCommand();
+    KMList *getKMList();
 
     std::atomic<bool> m_installRunningFlag = FALSE;
     std::atomic<bool> m_updateRunningFlag = FALSE;

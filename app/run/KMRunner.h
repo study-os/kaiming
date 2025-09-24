@@ -58,12 +58,6 @@ private:
     bool getLayersDirs();
 
     /**
-     * @brief 是否试用模式
-     * @return true 成功 false 失败
-     */
-    bool isTrialMode();
-
-    /**
      * @brief 创建appdate子目录
      * @return true 成功 false 失败
      */

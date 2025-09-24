@@ -1,3 +1,18 @@
+kaiming (1.0.0-ok1k0.34) v11-2603-preview; urgency=medium
+
+  * BUG: #419571 【开明包】开机后存在km-run进程cpu占用率100%
+         #419451 【版本组自测】【不可变】v11-rc1版本因ostree在/var/opt目录新增内容导致版本编译失败
+  * 任务: 无
+  * 需求: 无
+  * 其他改动说明: 1. 修复开明升级清单文件安装路径
+                2. 修复服务进程导致cpu占用率100%的问题
+                3. 构建/bin/sh改为/bin/bash
+                4. 构建增加export_plugins
+                5. 删除试用模式代码及脚本
+  * 其他改动影响域: 安装、运行、构建
+
+ -- luchaoyang <luchaoyang@kylinos.cn>  Wed, 24 Sep 2025 14:00:46 +0800
+
 kaiming (1.0.0-ok1k0.33) v11-2603-preview; urgency=medium
 
   * BUG: 无

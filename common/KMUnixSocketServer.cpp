@@ -249,8 +249,15 @@ bool KMUnixSocketServer::handleConnection(int connfd)
         FD_ZERO(&fds);
         FD_SET(ptyfd, &fds);
         FD_SET(m_efd, &fds);
-        FD_SET(STDIN_FILENO, &fds);
-        int maxfd = std::max({ ptyfd, m_efd, STDIN_FILENO }) + 1;
+
+        int maxfd = std::max({ ptyfd, m_efd }) + 1;
+
+        // 非交互tty环境不需要监控STDIN_FILENO
+        if (isatty(fileno(stdin)) == 1)
+        {
+            FD_SET(STDIN_FILENO, &fds);
+            maxfd = std::max({ ptyfd, m_efd, STDIN_FILENO }) + 1;
+        }
 
         int ret = select(maxfd, &fds, nullptr, nullptr, nullptr);
         if (ret == -1)
@@ -266,8 +273,7 @@ bool KMUnixSocketServer::handleConnection(int connfd)
             ssize_t n = read(ptyfd, buffer, sizeof(buffer));
             if (n > 0)
             {
-                processPtyOutput(buffer, n, isInteractiveShell,
-                                 outputBuffer, lastChunk, currChunk);
+                processPtyOutput(buffer, n, isInteractiveShell, outputBuffer, lastChunk, currChunk);
             }
             else
             {

@@ -43,6 +43,7 @@ Depends:
         adduser,
         rsync,
         squashfs-tools,
+        xdelta3,
         ${misc:Depends},
 Description: Application deployment framework for desktop apps
 
